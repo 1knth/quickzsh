@@ -45,6 +45,11 @@ final class CrispTextLayer: CATextLayer {
         currentAlignment = alignment
         currentMaxLines = maxLines
         isWrapped = maxLines > 1
+        switch alignment {
+        case .center: alignmentMode = .center
+        case .right: alignmentMode = .right
+        default: alignmentMode = .left
+        }
 
         let para = NSMutableParagraphStyle()
         para.alignment = alignment
@@ -72,13 +77,16 @@ final class MarqueeTextLayer: CALayer {
     private var textHeight: CGFloat = 16
     private var scrollPhase: CGFloat = 0
     private var needsScroll = false
-    private let gap: CGFloat = 36
-    private let pauseDuration: CGFloat = 1.8
+    private let gap: CGFloat = 40
+    private let pauseDuration: CGFloat = 1.4
     private let scrollSpeed: CGFloat = 26
+    private let rampDuration: CGFloat = 0.45
 
     override init() {
         super.init()
         masksToBounds = true
+        first.truncationMode = .none
+        second.truncationMode = .none
         addSublayer(first)
         addSublayer(second)
         second.isHidden = true
@@ -102,14 +110,14 @@ final class MarqueeTextLayer: CALayer {
         self.color = color
 
         let sz = IslandFont.measure(text, font: font)
-        textWidth = sz.width
+        textWidth = sz.width + 4
         textHeight = sz.height
         first.configure(text: text, font: font, color: color, scale: scale)
         second.configure(text: text, font: font, color: color, scale: scale)
         if changed {
             scrollPhase = 0
         }
-        updateLayout(scrollOffset: 0)
+        updateLayout(scrollOffset: currentOffset())
     }
 
     func resetScroll() {
@@ -147,9 +155,7 @@ final class MarqueeTextLayer: CALayer {
             return false
         }
 
-        let cycleDistance = textWidth + gap
-        let moveDuration = cycleDistance / scrollSpeed
-        let totalCycle = pauseDuration + moveDuration
+        let totalCycle = pauseDuration + moveDuration()
         scrollPhase += dt
         if scrollPhase >= totalCycle {
             scrollPhase -= totalCycle
@@ -158,47 +164,65 @@ final class MarqueeTextLayer: CALayer {
         return true
     }
 
+    private func moveDuration() -> CGFloat {
+        let dist = textWidth + gap
+        let cruise = max(0, dist - scrollSpeed * rampDuration)
+        return rampDuration * 2 + cruise / scrollSpeed
+    }
+
     private func currentOffset() -> CGFloat {
         guard needsScroll, scrollPhase > pauseDuration else { return 0 }
-        return (scrollPhase - pauseDuration) * scrollSpeed
+        let dist = textWidth + gap
+        let t = scrollPhase - pauseDuration
+        let totalMove = moveDuration()
+        if t >= totalMove { return 0 }
+
+        let ramp = min(rampDuration, totalMove / 2)
+        let cruiseTime = max(0, totalMove - 2 * ramp)
+        let peakSpeed = dist / (ramp + cruiseTime)
+
+        if t < ramp {
+            let u = t / ramp
+            return peakSpeed * ramp * (u * u * 0.5)
+        } else if t < ramp + cruiseTime {
+            return peakSpeed * ramp * 0.5 + peakSpeed * (t - ramp)
+        } else {
+            let u = (totalMove - t) / ramp
+            return dist - peakSpeed * ramp * (u * u * 0.5)
+        }
     }
 
     private func updateLayout(scrollOffset: CGFloat) {
         needsScroll = textWidth > bounds.width + 1 && bounds.width > 20
         let y = (bounds.height - textHeight) / 2
         if !needsScroll {
-            first.frame = CGRect(x: 0, y: y, width: max(bounds.width, textWidth), height: textHeight + 2)
+            first.frame = CGRect(x: 0, y: y, width: max(bounds.width, textWidth + 12), height: textHeight + 2)
             second.isHidden = true
             mask = nil
             return
         }
 
-        let w = textWidth + 4
+        let w = textWidth + 24
         first.frame = CGRect(x: -scrollOffset, y: y, width: w, height: textHeight + 2)
         second.isHidden = false
         second.frame = CGRect(x: -scrollOffset + textWidth + gap, y: y, width: w, height: textHeight + 2)
 
         let bw = max(bounds.width, 1)
         let fadeW = min(14, bw * 0.18) / bw
-        let leftFade: NSNumber = scrollOffset > 1 ? NSNumber(value: Double(fadeW)) : 0
         let rightStart = NSNumber(value: Double(max(0.5, 1.0 - fadeW)))
+        let cycleDist = textWidth + gap
+        let distFromRest = min(scrollOffset, max(0, cycleDist - scrollOffset))
+        let leftStrength = min(1, distFromRest / 18.0)
+        let leftEdge = NSColor(white: 1, alpha: 1 - leftStrength).cgColor
+
         maskGrad.frame = bounds
-        if scrollOffset > 1 {
-            maskGrad.colors = [
-                NSColor.clear.cgColor,
-                NSColor.white.cgColor,
-                NSColor.white.cgColor,
-                NSColor.clear.cgColor
-            ]
-            maskGrad.locations = [0, leftFade, rightStart, 1]
-        } else {
-            maskGrad.colors = [
-                NSColor.white.cgColor,
-                NSColor.white.cgColor,
-                NSColor.clear.cgColor
-            ]
-            maskGrad.locations = [0, rightStart, 1]
-        }
+        maskGrad.colors = [
+            leftEdge,
+            NSColor.white.cgColor,
+            NSColor.white.cgColor,
+            NSColor.clear.cgColor
+        ]
+        maskGrad.locations = [0, NSNumber(value: Double(fadeW)), rightStart, 1]
         if mask !== maskGrad {
             mask = maskGrad
         }
