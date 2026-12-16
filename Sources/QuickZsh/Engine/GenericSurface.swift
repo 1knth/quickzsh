@@ -35,13 +35,19 @@ final class GenericSurfaceController {
 
     func update(spec: GenericSurfaceSpec, root: UINode?) {
         let screenModeChanged = self.spec.screen != spec.screen
+        let specChanged = self.spec != spec
         self.spec = spec
         self.root = root
         guard !slots.isEmpty else { return }
         if screenModeChanged {
             rebuildSlots()
-        } else {
+        } else if specChanged {
             syncScreens()
+        } else {
+            let radius = CGFloat(spec.radius ?? 12)
+            for slot in slots {
+                slot.view.update(node: root, background: spec.background, radius: radius)
+            }
         }
     }
 

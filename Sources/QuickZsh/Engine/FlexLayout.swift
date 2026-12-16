@@ -7,7 +7,16 @@ struct LayoutBox {
 }
 
 enum FlexLayout {
+    private struct MeasuredNode {
+        let size: CGSize
+        let children: [MeasuredNode]
+    }
+
     static func layout(node: UINode, in bounds: CGRect, scale: CGFloat) -> LayoutBox {
+        place(node: node, measured: measure(node, scale: scale), in: bounds)
+    }
+
+    private static func place(node: UINode, measured: MeasuredNode, in bounds: CGRect) -> LayoutBox {
         let width = node.width.map { CGFloat($0) } ?? bounds.width
         let height = node.height.map { CGFloat($0) } ?? bounds.height
         let frame = CGRect(
@@ -37,12 +46,13 @@ enum FlexLayout {
             let justify = node.justify ?? "center"
             for entry in flowing {
                 let child = entry.element
-                let measured = intrinsic(child, scale: scale)
-                let w = child.width.map { CGFloat($0) } ?? (align == "stretch" ? inner.width : min(inner.width, measured.width > 0 ? measured.width : inner.width))
-                let h = child.height.map { CGFloat($0) } ?? (justify == "stretch" ? inner.height : min(inner.height, measured.height > 0 ? measured.height : inner.height))
+                let childMeasured = measured.children[entry.offset]
+                let childSize = childMeasured.size
+                let w = child.width.map { CGFloat($0) } ?? (align == "stretch" ? inner.width : min(inner.width, childSize.width > 0 ? childSize.width : inner.width))
+                let h = child.height.map { CGFloat($0) } ?? (justify == "stretch" ? inner.height : min(inner.height, childSize.height > 0 ? childSize.height : inner.height))
                 let x = align == "start" ? inner.minX : align == "end" ? inner.maxX - w : inner.midX - w / 2
                 let y = justify == "start" ? inner.minY : justify == "end" ? inner.maxY - h : inner.midY - h / 2
-                boxes[entry.offset] = layout(node: child, in: CGRect(x: x, y: y, width: w, height: h), scale: scale)
+                boxes[entry.offset] = place(node: child, measured: childMeasured, in: CGRect(x: x, y: y, width: w, height: h))
             }
         } else {
             let row = node.type == .row
@@ -50,7 +60,7 @@ enum FlexLayout {
             let main = row ? inner.width : inner.height
             let cross = row ? inner.height : inner.width
 
-            let measuredSizes = flowing.map { intrinsic($0.element, scale: scale) }
+            let measuredSizes = flowing.map { measured.children[$0.offset].size }
             let base = flowing.enumerated().map { idx, entry -> CGFloat in
                 let child = entry.element
                 let explicit = row ? child.width : child.height
@@ -111,14 +121,15 @@ enum FlexLayout {
                 let childFrame = row
                     ? CGRect(x: inner.minX + cursor, y: inner.minY + crossOrigin, width: childMain, height: childCross)
                     : CGRect(x: inner.minX + crossOrigin, y: inner.minY + cursor, width: childCross, height: childMain)
-                boxes[entry.offset] = layout(node: child, in: childFrame, scale: scale)
+                boxes[entry.offset] = place(node: child, measured: measured.children[entry.offset], in: childFrame)
                 cursor += childMain + gap + between + around
             }
         }
 
         for entry in absolute {
             let child = entry.element
-            let size = intrinsic(child, scale: scale)
+            let childMeasured = measured.children[entry.offset]
+            let size = childMeasured.size
             let w = CGFloat(child.width ?? Double(size.width))
             let h = CGFloat(child.height ?? Double(size.height))
             let x: CGFloat
@@ -137,13 +148,15 @@ enum FlexLayout {
             } else {
                 y = 0
             }
-            boxes[entry.offset] = layout(node: child, in: CGRect(x: inner.minX + x, y: inner.minY + y, width: w, height: h), scale: scale)
+            boxes[entry.offset] = place(node: child, measured: childMeasured, in: CGRect(x: inner.minX + x, y: inner.minY + y, width: w, height: h))
         }
 
         return LayoutBox(frame: frame, children: boxes)
     }
 
-    static func intrinsic(_ node: UINode, scale: CGFloat) -> CGSize {
+    private static func measure(_ node: UINode, scale: CGFloat) -> MeasuredNode {
+        let children = node.children ?? []
+        let measuredChildren = children.map { measure($0, scale: scale) }
         let base: CGSize
         switch node.type {
         case .text, .marquee:
@@ -178,9 +191,12 @@ enum FlexLayout {
             base = .zero
         case .row, .column, .box, .stack:
             let insets = paddingInsets(for: node)
-            let flowing = (node.children ?? []).filter { $0.position != "absolute" }
             let gap = CGFloat(node.gap ?? 0)
-            let childSizes = flowing.map { intrinsic($0, scale: scale) }
+            var childSizes: [CGSize] = []
+            childSizes.reserveCapacity(children.count)
+            for (index, child) in children.enumerated() where child.position != "absolute" {
+                childSizes.append(measuredChildren[index].size)
+            }
             let contentW: CGFloat
             let contentH: CGFloat
             if node.type == .row {
@@ -196,10 +212,11 @@ enum FlexLayout {
             base = CGSize(width: contentW + insets.left + insets.right, height: contentH + insets.top + insets.bottom)
         }
 
-        return CGSize(
+        let size = CGSize(
             width: bounded(CGFloat(node.width ?? Double(base.width)), min: node.minWidth, max: node.maxWidth),
             height: bounded(CGFloat(node.height ?? Double(base.height)), min: node.minHeight, max: node.maxHeight)
         )
+        return MeasuredNode(size: size, children: measuredChildren)
     }
 
     private static func isAutoSpacer(_ node: UINode) -> Bool {

@@ -169,7 +169,38 @@ enum IslandFont {
         return CGSize(width: ceil(bounds.width) + 2, height: ceil(font.ascender - font.descender))
     }
 
+    private struct SymbolKey: Hashable {
+        let name: String
+        let pointSize: Int
+        let weight: Int
+        let r: UInt8
+        let g: UInt8
+        let b: UInt8
+        let a: UInt8
+        let scale: Int
+    }
+
+    private static var symbolCache: [SymbolKey: CGImage] = [:]
+    private static var symbolCacheOrder: [SymbolKey] = []
+    private static let maxSymbolCacheEntries = 256
+
     static func symbolImage(_ name: String, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor, scale: CGFloat) -> CGImage? {
+        let cacheKey = color.usingColorSpace(.sRGB).map { srgb in
+            SymbolKey(
+                name: name,
+                pointSize: Int((pointSize * 100).rounded()),
+                weight: Int((weight.rawValue * 1000).rounded()),
+                r: UInt8((max(0, min(1, srgb.redComponent)) * 255).rounded()),
+                g: UInt8((max(0, min(1, srgb.greenComponent)) * 255).rounded()),
+                b: UInt8((max(0, min(1, srgb.blueComponent)) * 255).rounded()),
+                a: UInt8((max(0, min(1, srgb.alphaComponent)) * 255).rounded()),
+                scale: Int((scale * 100).rounded())
+            )
+        }
+        if let cacheKey, let cached = symbolCache[cacheKey] {
+            return cached
+        }
+
         let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
         guard let sym = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else {
             return nil
@@ -198,7 +229,16 @@ enum IslandFont {
         ctx.setBlendMode(.sourceIn)
         ctx.setFillColor(color.cgColor)
         ctx.fill(rect)
-        return ctx.makeImage()
+        guard let image = ctx.makeImage() else { return nil }
+        if let cacheKey {
+            symbolCache[cacheKey] = image
+            symbolCacheOrder.append(cacheKey)
+            if symbolCacheOrder.count > maxSymbolCacheEntries {
+                let evicted = symbolCacheOrder.removeFirst()
+                symbolCache.removeValue(forKey: evicted)
+            }
+        }
+        return image
     }
 }
 

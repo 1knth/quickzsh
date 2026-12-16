@@ -11,6 +11,7 @@ final class NodeLayerTree {
         let pathKey: String
         let layer: CALayer
         var node: UINode
+        var configuredScale: CGFloat = 0
         var frame = CGRect.zero
         var localFrame = CGRect.zero
         var opacitySpring: SpringValue?
@@ -178,13 +179,19 @@ final class NodeLayerTree {
         live.insert(scopedKey)
 
         let entry: Entry
+        let isNew: Bool
+        let previousNode: UINode?
         if let current = entries[scopedKey], layerMatches(current.layer, node: node) {
             entry = current
+            isNew = false
+            previousNode = current.node
             entry.node = node
         } else {
             entries[scopedKey]?.layer.removeFromSuperlayer()
             entry = Entry(pathKey: scopedKey, layer: makeLayer(node), node: node)
             entries[scopedKey] = entry
+            isNew = true
+            previousNode = nil
         }
 
         if entry.layer.superlayer !== parent {
@@ -230,7 +237,10 @@ final class NodeLayerTree {
             entry.layer.masksToBounds = node.clip ?? (node.type == .image && (node.radius ?? 0) > 0)
         }
 
-        configure(entry, node: node)
+        if isNew || entry.configuredScale != scale || previousNode != node || node.type == .slider {
+            configure(entry, node: node)
+            entry.configuredScale = scale
+        }
         if entry.frameSprings == nil {
             applyGeometry(local, to: entry)
         }
@@ -295,32 +305,34 @@ final class NodeLayerTree {
     }
 
     private func configure(_ entry: Entry, node: UINode) {
-        let color = IslandPalette.parseColor(node.color ?? node.tint)
-        let font = IslandFont.make(
-            size: CGFloat(node.size ?? 12),
-            weight: IslandFont.weight(node.weight),
-            tabular: node.tabular ?? false,
-            monospace: node.monospace ?? false
-        )
-
         switch node.type {
-        case .text:
-            (entry.layer as? CrispTextLayer)?.configure(
-                text: node.text ?? "",
-                font: font,
-                color: color,
-                alignment: alignment(node.textAlign),
-                maxLines: node.maxLines ?? 1,
-                scale: scale
+        case .text, .marquee:
+            let color = IslandPalette.parseColor(node.color ?? node.tint)
+            let font = IslandFont.make(
+                size: CGFloat(node.size ?? 12),
+                weight: IslandFont.weight(node.weight),
+                tabular: node.tabular ?? false,
+                monospace: node.monospace ?? false
             )
-        case .marquee:
-            (entry.layer as? MarqueeTextLayer)?.configure(
-                text: node.text ?? "",
-                font: font,
-                color: color,
-                scale: scale
-            )
+            if node.type == .text {
+                (entry.layer as? CrispTextLayer)?.configure(
+                    text: node.text ?? "",
+                    font: font,
+                    color: color,
+                    alignment: alignment(node.textAlign),
+                    maxLines: node.maxLines ?? 1,
+                    scale: scale
+                )
+            } else {
+                (entry.layer as? MarqueeTextLayer)?.configure(
+                    text: node.text ?? "",
+                    font: font,
+                    color: color,
+                    scale: scale
+                )
+            }
         case .icon:
+            let color = IslandPalette.parseColor(node.color ?? node.tint)
             entry.layer.contentsScale = scale
             entry.layer.contents = IslandFont.symbolImage(
                 node.name ?? node.icon ?? "questionmark",
@@ -340,6 +352,7 @@ final class NodeLayerTree {
                     tint: node.tint.map { IslandPalette.parseColor($0) }
                 )
             } else if let button = entry.layer as? SymbolButtonLayer {
+                let color = IslandPalette.parseColor(node.color ?? node.tint)
                 button.configure(
                     symbol: node.icon ?? node.name ?? "circle",
                     pointSize: CGFloat(node.size ?? 14),
@@ -364,7 +377,7 @@ final class NodeLayerTree {
         case .equalizer:
             if let eq = entry.layer as? EqualizerLayer {
                 eq.isPlaying = node.playing ?? false
-                eq.accentColor = color
+                eq.accentColor = IslandPalette.parseColor(node.color ?? node.tint)
             }
         case .image:
             configureImage(entry, source: node.src)

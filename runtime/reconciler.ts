@@ -291,7 +291,11 @@ function commit() {
   const serialized = JSON.stringify(surfaces);
   if (serialized === lastCommit) return;
   lastCommit = serialized;
-  root.send({ type: "commit", surfaces });
+  if (root.send === sendToHost) {
+    process.stdout.write(`{"type":"commit","surfaces":${serialized}}\n`);
+  } else {
+    root.send({ type: "commit", surfaces });
+  }
 }
 
 export function render(vnode: VNode, send: Send = sendToHost) {

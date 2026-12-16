@@ -9,6 +9,7 @@ final class ShellHost {
     private var genericSurfaces: [String: GenericSurfaceController] = [:]
     private var surfaceOrder: [String] = []
     private var surfaceKinds: [String: SurfaceKind] = [:]
+    private var lastDescriptors: [String: SurfaceDescriptor] = [:]
     private var pendingCtl: [String: (String) -> Void] = [:]
     private var nextCtlID: Int = 1
 
@@ -55,6 +56,7 @@ final class ShellHost {
             surface.shutdown()
         }
         genericSurfaces.removeAll()
+        lastDescriptors.removeAll()
     }
 
     private func applyCommit(_ descriptors: [SurfaceDescriptor]) {
@@ -62,9 +64,11 @@ final class ShellHost {
 
         for id in Array(notchIslands.keys) where !nextIDs.contains(id) {
             notchIslands.removeValue(forKey: id)?.shutdown()
+            lastDescriptors.removeValue(forKey: id)
         }
         for id in Array(genericSurfaces.keys) where !nextIDs.contains(id) {
             genericSurfaces.removeValue(forKey: id)?.shutdown()
+            lastDescriptors.removeValue(forKey: id)
         }
 
         surfaceOrder = descriptors.map(\.id)
@@ -72,6 +76,10 @@ final class ShellHost {
 
         for desc in descriptors {
             surfaceKinds[desc.id] = desc.kind
+            if lastDescriptors[desc.id] == desc {
+                continue
+            }
+            lastDescriptors[desc.id] = desc
             switch desc.kind {
             case .notchIsland:
                 if let existingGeneric = genericSurfaces.removeValue(forKey: desc.id) {

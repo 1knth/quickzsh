@@ -260,4 +260,24 @@ describe("serialization", () => {
       },
     ]);
   });
+
+  test("default stdout transport emits valid NDJSON without double-stringifying", () => {
+    const writes: string[] = [];
+    const originalWrite = process.stdout.write.bind(process.stdout);
+    process.stdout.write = ((chunk: string | Uint8Array) => {
+      writes.push(String(chunk));
+      return true;
+    }) as typeof process.stdout.write;
+    try {
+      render(jsx(Surface, { id: "pill", children: jsx(Text, { children: "hi" }) }));
+    } finally {
+      process.stdout.write = originalWrite;
+    }
+    expect(writes).toHaveLength(1);
+    expect(writes[0]!.endsWith("\n")).toBe(true);
+    expect(JSON.parse(writes[0]!)).toStrictEqual({
+      type: "commit",
+      surfaces: [{ kind: "surface", id: "pill", surface: {}, root: { type: "text", text: "hi" } }],
+    });
+  });
 });

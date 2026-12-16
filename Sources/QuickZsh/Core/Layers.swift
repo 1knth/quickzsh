@@ -347,6 +347,12 @@ final class PresetPillLayer: CALayer {
     private var labelSize: CGSize = CGSize(width: 0, height: 14)
     private var iconSize: CGFloat = 0
     private var hasIcon = false
+    private var currentTitle = ""
+    private var currentActive: Bool?
+    private var currentScale: CGFloat = 0
+    private var currentFontSize: CGFloat = 0
+    private var currentIcon: String?
+    private var currentTint: NSColor?
 
     func configure(
         title: String,
@@ -356,6 +362,21 @@ final class PresetPillLayer: CALayer {
         icon: String? = nil,
         tint: NSColor? = nil
     ) {
+        let changed = currentActive == nil
+            || title != currentTitle
+            || active != currentActive
+            || scale != currentScale
+            || fontSize != currentFontSize
+            || icon != currentIcon
+            || tint != currentTint
+        guard changed else { return }
+
+        currentTitle = title
+        currentActive = active
+        currentScale = scale
+        currentFontSize = fontSize
+        currentIcon = icon
+        currentTint = tint
         self.isActive = active
         let font = IslandFont.make(size: fontSize, weight: .semibold)
         labelSize = IslandFont.measure(title, font: font)
