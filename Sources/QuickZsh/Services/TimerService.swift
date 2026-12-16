@@ -22,16 +22,27 @@ final class TimerService {
     var durationMs: Int64 = 1_500_000
     var endEpochMs: Int64 = 0
     var leftMs: Int64 = 1_500_000
+    var presets: [Int] = [5, 15, 25]
     var onChange: (() -> Void)?
     var onFinished: (() -> Void)?
 
     private let statePath: String
     private var tickTimer: Timer?
 
-    init() {
+    init(presets: [Int]? = nil) {
         self.statePath = "\(NSTemporaryDirectory())sketchybar-music-\(getuid()).timer"
+        if let presets, !presets.isEmpty {
+            self.presets = Array(presets.prefix(3))
+        }
         load()
         syncTickTimer()
+    }
+
+    func configure(presets: [Int]?) {
+        let next = (presets?.isEmpty == false) ? Array(presets!.prefix(3)) : [5, 15, 25]
+        guard next != self.presets else { return }
+        self.presets = next
+        onChange?()
     }
 
     var remainingMs: Int64 {

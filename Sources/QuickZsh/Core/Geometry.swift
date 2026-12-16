@@ -2,44 +2,6 @@ import AppKit
 import CoreGraphics
 import CoreText
 
-enum IslandExpansion: Int, CaseIterable {
-    case idle
-    case peek
-    case panel
-}
-
-enum IslandMode: String, CaseIterable {
-    case music
-    case weather
-    case timer
-    case off
-
-    var index: Int {
-        switch self {
-        case .music: return 0
-        case .weather: return 1
-        case .timer: return 2
-        case .off: return 3
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .music: return "music.note"
-        case .weather: return "cloud.sun.fill"
-        case .timer: return "timer"
-        case .off: return "minus.circle"
-        }
-    }
-}
-
-enum ContentKind: Equatable {
-    case music
-    case none
-    case weather
-    case timer
-}
-
 struct NotchMetrics {
     var screenFrame: CGRect
     var displayID: CGDirectDisplayID
@@ -93,6 +55,12 @@ struct NotchMetrics {
             notchCenterX: notchCX
         )
     }
+
+    static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map {
+            CGDirectDisplayID($0.uint32Value)
+        } ?? CGMainDisplayID()
+    }
 }
 
 enum IslandPalette {
@@ -105,12 +73,85 @@ enum IslandPalette {
     static let track = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.18)
     static let rim = NSColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.11)
     static let spotifyGreen = NSColor(srgbRed: 0.118, green: 0.843, blue: 0.376, alpha: 1.0)
+
+    static func parseColor(_ raw: String?, fallback: NSColor = primary) -> NSColor {
+        guard let raw else { return fallback }
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch s.lowercased() {
+        case "primary": return primary
+        case "dim": return dim
+        case "faint": return faint
+        case "ink": return ink
+        case "surface": return surface
+        case "track": return track
+        case "rim": return rim
+        case "notch", "black": return notchBlack
+        case "accent", "green": return spotifyGreen
+        case "white": return .white
+        case "clear", "transparent": return .clear
+        default: break
+        }
+        if s.hasPrefix("#") {
+            let hex = String(s.dropFirst())
+            var val: UInt64 = 0
+            guard Scanner(string: hex).scanHexInt64(&val) else { return fallback }
+            switch hex.count {
+            case 6:
+                let r = CGFloat((val >> 16) & 0xFF) / 255
+                let g = CGFloat((val >> 8) & 0xFF) / 255
+                let b = CGFloat(val & 0xFF) / 255
+                return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+            case 8:
+                let r = CGFloat((val >> 24) & 0xFF) / 255
+                let g = CGFloat((val >> 16) & 0xFF) / 255
+                let b = CGFloat((val >> 8) & 0xFF) / 255
+                let a = CGFloat(val & 0xFF) / 255
+                return NSColor(srgbRed: r, green: g, blue: b, alpha: a)
+            case 3:
+                let r = CGFloat(((val >> 8) & 0xF) * 17) / 255
+                let g = CGFloat(((val >> 4) & 0xF) * 17) / 255
+                let b = CGFloat((val & 0xF) * 17) / 255
+                return NSColor(srgbRed: r, green: g, blue: b, alpha: 1)
+            default:
+                return fallback
+            }
+        }
+        if s.lowercased().hasPrefix("rgba("), s.hasSuffix(")") {
+            let inner = s.dropFirst(5).dropLast()
+            let parts = inner.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+            if parts.count == 4 {
+                return NSColor(
+                    srgbRed: CGFloat(parts[0] / 255),
+                    green: CGFloat(parts[1] / 255),
+                    blue: CGFloat(parts[2] / 255),
+                    alpha: CGFloat(parts[3])
+                )
+            }
+        }
+        return fallback
+    }
 }
 
 enum IslandFont {
-    static func make(size: CGFloat, weight: NSFont.Weight, tabular: Bool = false) -> NSFont {
-        let base = NSFont.systemFont(ofSize: size, weight: weight)
-        guard tabular else { return base }
+    static func weight(_ name: String?) -> NSFont.Weight {
+        switch name?.lowercased() {
+        case "ultralight": return .ultraLight
+        case "thin": return .thin
+        case "light": return .light
+        case "regular": return .regular
+        case "medium": return .medium
+        case "semibold": return .semibold
+        case "bold": return .bold
+        case "heavy": return .heavy
+        default: return .regular
+        }
+    }
+
+    static func make(size: CGFloat, weight: NSFont.Weight, tabular: Bool = false, monospace: Bool = false) -> NSFont {
+        let base = monospace
+            ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+            : NSFont.systemFont(ofSize: size, weight: weight)
+        guard tabular && !monospace else { return base }
         let desc = base.fontDescriptor.addingAttributes([
             .featureSettings: [[
                 NSFontDescriptor.FeatureKey.typeIdentifier: kNumberSpacingType,
@@ -128,7 +169,38 @@ enum IslandFont {
         return CGSize(width: ceil(bounds.width) + 2, height: ceil(font.ascender - font.descender))
     }
 
+    private struct SymbolKey: Hashable {
+        let name: String
+        let pointSize: Int
+        let weight: Int
+        let r: UInt8
+        let g: UInt8
+        let b: UInt8
+        let a: UInt8
+        let scale: Int
+    }
+
+    private static var symbolCache: [SymbolKey: CGImage] = [:]
+    private static var symbolCacheOrder: [SymbolKey] = []
+    private static let maxSymbolCacheEntries = 256
+
     static func symbolImage(_ name: String, pointSize: CGFloat, weight: NSFont.Weight, color: NSColor, scale: CGFloat) -> CGImage? {
+        let cacheKey = color.usingColorSpace(.sRGB).map { srgb in
+            SymbolKey(
+                name: name,
+                pointSize: Int((pointSize * 100).rounded()),
+                weight: Int((weight.rawValue * 1000).rounded()),
+                r: UInt8((max(0, min(1, srgb.redComponent)) * 255).rounded()),
+                g: UInt8((max(0, min(1, srgb.greenComponent)) * 255).rounded()),
+                b: UInt8((max(0, min(1, srgb.blueComponent)) * 255).rounded()),
+                a: UInt8((max(0, min(1, srgb.alphaComponent)) * 255).rounded()),
+                scale: Int((scale * 100).rounded())
+            )
+        }
+        if let cacheKey, let cached = symbolCache[cacheKey] {
+            return cached
+        }
+
         let cfg = NSImage.SymbolConfiguration(pointSize: pointSize, weight: weight)
         guard let sym = NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(cfg) else {
             return nil
@@ -157,7 +229,16 @@ enum IslandFont {
         ctx.setBlendMode(.sourceIn)
         ctx.setFillColor(color.cgColor)
         ctx.fill(rect)
-        return ctx.makeImage()
+        guard let image = ctx.makeImage() else { return nil }
+        if let cacheKey {
+            symbolCache[cacheKey] = image
+            symbolCacheOrder.append(cacheKey)
+            if symbolCacheOrder.count > maxSymbolCacheEntries {
+                let evicted = symbolCacheOrder.removeFirst()
+                symbolCache.removeValue(forKey: evicted)
+            }
+        }
+        return image
     }
 }
 

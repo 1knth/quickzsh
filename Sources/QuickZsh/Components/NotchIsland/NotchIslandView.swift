@@ -1,6 +1,20 @@
 import AppKit
 import QuartzCore
 
+enum IslandExpansion: Int, CaseIterable {
+    case idle
+    case peek
+    case panel
+}
+
+enum IslandContentKind: Equatable {
+    case music
+    case none
+    case weather
+    case timer
+    case custom(String)
+}
+
 enum HitZone: Equatable {
     case none
     case background
@@ -12,10 +26,11 @@ enum HitZone: Equatable {
     case timerStart
     case timerReset
     case timerPreset(Int)
-    case switcher(IslandMode)
+    case switcher(String)
+    case custom
 }
 
-final class IslandView: NSView {
+final class NotchIslandView: NSView {
     override var isFlipped: Bool { true }
 
     private let rootLayer = CALayer()
@@ -24,6 +39,9 @@ final class IslandView: NSView {
     private let rimLayer = CAShapeLayer()
     private let contentLayer = CALayer()
     private let contentMaskLayer = CAShapeLayer()
+
+    private let customContainer = CALayer()
+    private let customTree: NodeLayerTree
 
     private let artContainer = CALayer()
     private let artLayer = CALayer()
@@ -59,9 +77,7 @@ final class IslandView: NSView {
     private let tmStatusSub = CrispTextLayer()
     private let tmStartBtn = SymbolButtonLayer()
     private let tmResetBtn = SymbolButtonLayer()
-    private let tmPreset5 = PresetPillLayer()
-    private let tmPreset15 = PresetPillLayer()
-    private let tmPreset25 = PresetPillLayer()
+    private var tmPresets: [PresetPillLayer] = [PresetPillLayer(), PresetPillLayer(), PresetPillLayer()]
 
     private let modeSwitcher = ModeSwitcherLayer()
 
@@ -109,6 +125,7 @@ final class IslandView: NSView {
 
     private var volAlpha = SpringValue(0, config: .snappy)
     private var switcherAlpha = SpringValue(0, config: .snappy)
+    private var customAlpha = SpringValue(0, config: .snappy)
 
     private var noneBoxAlpha = SpringValue(0, config: .snappy)
     private var noneGlyphAlpha = SpringValue(0, config: .snappy)
@@ -154,17 +171,19 @@ final class IslandView: NSView {
     var metrics: NotchMetrics
     var notchCenterLocal: CGFloat
     var expansion: IslandExpansion = .idle
-    var mode: IslandMode = .music
-    var contentKind: ContentKind = .none
+    var activeTabID: String = "music"
+    var tabs: [NotchTabSpec] = []
+    var contentKind: IslandContentKind = .none
     var track = TrackState()
     var weather = WeatherState()
     var timerPhase: FocusTimerPhase = .idle
     var timerRemainingText: String = "25:00"
     var timerPresetMinutes: Int = 25
+    var timerPresetOptions: [Int] = [5, 15, 25]
     var noticeText: String?
 
     var onToggleExpand: ((CGPoint) -> Void)?
-    var onSelectMode: ((IslandMode) -> Void)?
+    var onSelectTab: ((String) -> Void)?
     var onMusicAction: ((HitZone) -> Void)?
     var onSeek: ((Double) -> Void)?
     var onVolumeDragBegan: (() -> Void)?
@@ -173,6 +192,7 @@ final class IslandView: NSView {
     var onTimerToggle: (() -> Void)?
     var onTimerReset: (() -> Void)?
     var onTimerPreset: ((Int) -> Void)?
+    var onCustomEvent: ((_ handlerId: String, _ value: Double?) -> Void)?
     var onNeedAnimation: (() -> Void)?
 
     private var hoveredZone: HitZone = .none
@@ -183,10 +203,11 @@ final class IslandView: NSView {
     private var layoutDirty = true
     private var lastPillKey: (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (-1, -1, -1, -1, -1)
     private var wrappedTitleLines: (String, String) = ("", "")
-    private var lastContentKind: ContentKind = .none
+    private var lastContentKind: IslandContentKind = .none
+    private var customBounds: CGRect = .zero
 
     var isDragging: Bool {
-        pressedZone == .timeline || pressedZone == .volume
+        pressedZone == .timeline || pressedZone == .volume || customTree.isDragging
     }
 
     var currentPillRect: CGRect {
@@ -206,6 +227,7 @@ final class IslandView: NSView {
     init(frame: CGRect, metrics: NotchMetrics, notchCenterLocal: CGFloat) {
         self.metrics = metrics
         self.notchCenterLocal = notchCenterLocal
+        self.customTree = NodeLayerTree(scale: metrics.scale)
         super.init(frame: frame)
         layer = rootLayer
         wantsLayer = true
@@ -241,6 +263,15 @@ final class IslandView: NSView {
 
         contentLayer.mask = contentMaskLayer
         rootLayer.addSublayer(contentLayer)
+
+        customContainer.addSublayer(customTree.rootLayer)
+        contentLayer.addSublayer(customContainer)
+        customTree.onEvent = { [weak self] handlerId, value in
+            self?.onCustomEvent?(handlerId, value)
+        }
+        customTree.onNeedAnimation = { [weak self] in
+            self?.onNeedAnimation?()
+        }
 
         artContainer.masksToBounds = true
         artContainer.cornerCurve = .continuous
@@ -345,9 +376,9 @@ final class IslandView: NSView {
         contentLayer.addSublayer(tmStartBtn)
         contentLayer.addSublayer(tmResetBtn)
 
-        contentLayer.addSublayer(tmPreset5)
-        contentLayer.addSublayer(tmPreset15)
-        contentLayer.addSublayer(tmPreset25)
+        for pill in tmPresets {
+            contentLayer.addSublayer(pill)
+        }
         contentLayer.addSublayer(modeSwitcher)
     }
 
@@ -357,6 +388,22 @@ final class IslandView: NSView {
             artPop.snap(0.84)
             artPop.set(1.0, config: .open)
             onNeedAnimation?()
+        }
+    }
+
+    private func activeCustomTab() -> NotchTabSpec? {
+        guard case .custom(let id) = contentKind else { return nil }
+        return tabs.first(where: { $0.id == id })
+    }
+
+    private func switcherSymbol(for tab: NotchTabSpec) -> String {
+        if let icon = tab.icon, !icon.isEmpty { return icon }
+        switch tab.builtin ?? tab.id {
+        case "music": return "music.note"
+        case "weather": return weather.symbolName
+        case "timer": return "timer"
+        case "off": return "minus.circle"
+        default: return "square.grid.2x2"
         }
     }
 
@@ -384,6 +431,8 @@ final class IslandView: NSView {
 
     func refreshContentTexts() {
         let sc = metrics.scale
+        customTree.scale = sc
+
         let titleFont = IslandFont.make(size: 15, weight: .semibold)
         let artistFont = IslandFont.make(size: 12.5, weight: .medium)
         let titleColor = track.isPlaying ? IslandPalette.primary : IslandPalette.dim
@@ -445,11 +494,47 @@ final class IslandView: NSView {
         tmTime.configure(text: timerRemainingText, font: IslandFont.make(size: 34, weight: .semibold, tabular: true), color: IslandPalette.primary, scale: sc)
         tmStatusSub.configure(text: "Focus timer · \(timerPhase.statusLabel)", font: IslandFont.make(size: 12.5, weight: .medium), color: IslandPalette.dim, scale: sc)
         tmStartBtn.configure(symbol: timerPhase == .run ? "pause.fill" : "play.fill", pointSize: 14, weight: .semibold, tint: IslandPalette.primary, scale: sc)
-        tmPreset5.configure(title: "5m", active: timerPresetMinutes == 5, scale: sc)
-        tmPreset15.configure(title: "15m", active: timerPresetMinutes == 15, scale: sc)
-        tmPreset25.configure(title: "25m", active: timerPresetMinutes == 25, scale: sc)
 
-        modeSwitcher.configure(selected: mode, weatherSymbol: weather.symbolName, scale: sc, animated: expansion == .panel)
+        let presets = timerPresetOptions.isEmpty ? [5, 15, 25] : Array(timerPresetOptions.prefix(3))
+        for i in 0..<tmPresets.count {
+            if i < presets.count {
+                let mins = presets[i]
+                tmPresets[i].isHidden = false
+                tmPresets[i].configure(title: "\(mins)m", active: timerPresetMinutes == mins, scale: sc)
+            } else {
+                tmPresets[i].isHidden = true
+            }
+        }
+
+        let switcherItems = tabs.map { SwitcherItem(id: $0.id, symbolName: switcherSymbol(for: $0)) }
+        modeSwitcher.configure(items: switcherItems, selectedID: activeTabID, scale: sc, animated: expansion == .panel)
+
+        if let custom = activeCustomTab() {
+            let node: UINode?
+            let targetRect: CGRect
+            switch expansion {
+            case .idle:
+                node = custom.idle
+                let wingW = max(24, (dims.idleW - metrics.notchWidth) / 2)
+                targetRect = CGRect(x: cx + metrics.notchWidth / 2, y: 0, width: wingW, height: dims.idleH)
+            case .peek:
+                node = custom.peek ?? custom.idle
+                let wingW = max(60, (dims.peekW - metrics.notchWidth) / 2 - 10)
+                targetRect = CGRect(x: cx - dims.peekW / 2 + 10, y: 6, width: wingW, height: dims.peekH - 12)
+            case .panel:
+                node = custom.panel ?? custom.peek ?? custom.idle
+                let topInset = metrics.notchHeight + 6
+                targetRect = CGRect(x: cx - dims.panelW / 2 + 18, y: topInset, width: dims.panelW - 36, height: max(20, dims.panelH - topInset - 12))
+            }
+            customBounds = targetRect
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            customContainer.frame = targetRect
+            CATransaction.commit()
+            customTree.update(node: node, in: CGRect(origin: .zero, size: targetRect.size), animated: true)
+        } else {
+            customTree.update(node: nil, in: .zero, animated: false)
+        }
     }
 
     private func updateTimeLabels(ms: Double) {
@@ -467,6 +552,10 @@ final class IslandView: NSView {
         String(format: "%d:%02d", seconds / 60, seconds % 60)
     }
 
+    private func isOffTab(_ id: String) -> Bool {
+        tabs.first(where: { $0.id == id })?.isOff ?? false
+    }
+
     private func computeDimensions() -> (idleW: CGFloat, idleH: CGFloat, peekW: CGFloat, peekH: CGFloat, panelW: CGFloat, panelH: CGFloat) {
         let nw = metrics.notchWidth
         let nh = metrics.notchHeight
@@ -478,8 +567,10 @@ final class IslandView: NSView {
         } else if contentKind == .weather {
             let tw = IslandFont.measure(weather.tempText, font: IslandFont.make(size: 13, weight: .semibold)).width
             idleWing = max(40, 8 + tw + 11)
+        } else if let custom = activeCustomTab() {
+            idleWing = CGFloat(custom.idleWingWidth ?? 52)
         }
-        let idleW = (mode == .off && expansion == .idle) ? max(nw - 8, 160) : (nw + 2 * idleWing)
+        let idleW = (isOffTab(activeTabID) && expansion == .idle) ? max(nw - 8, 160) : (nw + 2 * idleWing)
 
         let peekWing: CGFloat
         if contentKind == .music {
@@ -489,15 +580,27 @@ final class IslandView: NSView {
             let leftNeed = 60 + textW
             let rightNeed: CGFloat = 156
             peekWing = max(leftNeed, rightNeed)
+        } else if let custom = activeCustomTab() {
+            peekWing = CGFloat(custom.peekWingWidth ?? 154)
         } else {
             peekWing = 154
         }
         let peekW = nw + 2 * peekWing
-        let peekH: CGFloat = contentKind == .music ? 52 : 48
+        let peekH: CGFloat
+        if let custom = activeCustomTab(), let h = custom.peekHeight {
+            peekH = CGFloat(h)
+        } else {
+            peekH = contentKind == .music ? 52 : 48
+        }
 
         let panelHalf = max(340, nw / 2 + peekWing + 24)
         let panelW = min(bounds.width - 28, panelHalf * 2)
-        let panelH: CGFloat = (contentKind == .music || contentKind == .weather) ? 114 : 88
+        let panelH: CGFloat
+        if let custom = activeCustomTab(), let h = custom.panelHeight {
+            panelH = min(bounds.height - 12, CGFloat(h))
+        } else {
+            panelH = (contentKind == .music || contentKind == .weather) ? 114 : 88
+        }
 
         return (idleW, idleH, peekW, peekH, panelW, panelH)
     }
@@ -507,7 +610,7 @@ final class IslandView: NSView {
         layoutDirty = true
         let cx = notchCenterLocal
         let dims = computeDimensions()
-        let isOffIdle = (mode == .off && expansion == .idle)
+        let isOffIdle = (isOffTab(activeTabID) && expansion == .idle)
 
         let targetW: CGFloat
         let targetH: CGFloat
@@ -566,6 +669,8 @@ final class IslandView: NSView {
         let isNone = contentKind == .none && !isOffIdle
         let isWx = contentKind == .weather && !isOffIdle
         let isTm = contentKind == .timer && !isOffIdle
+        let isCustom: Bool
+        if case .custom = contentKind, !isOffIdle { isCustom = true } else { isCustom = false }
 
         let twoLineTitle = !wrappedTitleLines.1.isEmpty
         let peekTextX = pl + 38
@@ -652,7 +757,8 @@ final class IslandView: NSView {
         set(&ctlAlpha, (isMusic && expansion != .idle) ? 1 : 0, .snappy)
         set(&trackAlpha, (isMusic && expansion != .idle) ? 1 : 0, .snappy)
         set(&volAlpha, (isMusic && expansion == .panel && track.supportsVolume) ? 1 : 0, .snappy)
-        set(&switcherAlpha, expansion == .panel ? 1 : 0, .snappy)
+        set(&switcherAlpha, (expansion == .panel && tabs.count > 1) ? 1 : 0, .snappy)
+        set(&customAlpha, isCustom ? 1 : 0, .snappy)
 
         timelineSlider.baseHeight = expansion == .panel ? 4 : 3
         timelineSlider.hoverHeight = expansion == .panel ? 6 : 3
@@ -790,7 +896,7 @@ final class IslandView: NSView {
         s(&artistX); s(&artistY); s(&artistW); s(&artistScale); s(&artistAlpha)
         s(&panelMetaAlpha); s(&ctlAlpha); s(&ctlCenterX); s(&ctlY); s(&ctlStep); s(&ctlDiameter)
         s(&trackAlpha); s(&trackX); s(&trackY); s(&trackW)
-        s(&volAlpha); s(&switcherAlpha)
+        s(&volAlpha); s(&switcherAlpha); s(&customAlpha)
         s(&noneBoxAlpha); s(&noneGlyphAlpha); s(&noneTextAlpha)
         s(&noneBoxX); s(&noneBoxY); s(&noneBoxS); s(&noneBoxR); s(&noneGlyphScale)
         s(&noneTextX); s(&noneTextY); s(&noneTextScale)
@@ -807,10 +913,9 @@ final class IslandView: NSView {
         if nextBtn.step(dt: dt) { active = true }
         if tmStartBtn.step(dt: dt) { active = true }
         if tmResetBtn.step(dt: dt) { active = true }
-        if tmPreset5.step(dt: dt) { active = true }
-        if tmPreset15.step(dt: dt) { active = true }
-        if tmPreset25.step(dt: dt) { active = true }
+        for pill in tmPresets where pill.step(dt: dt) { active = true }
         if modeSwitcher.step(dt: dt) { active = true }
+        if customTree.step(dt: dt) { active = true }
 
         if contentKind == .music && track.isPlaying && !isScrubbingTimeline && track.durationMs > 0 {
             let nowMs = track.currentProgressMs()
@@ -867,6 +972,9 @@ final class IslandView: NSView {
                 shadowLayer.shadowOpacity = Float(0.45 * sh)
             }
         }
+
+        customContainer.opacity = Float(max(0, min(1, customAlpha.value)))
+        customContainer.isHidden = customAlpha.value < 0.005
 
         let dims = computeDimensions()
         let le = cx - dims.panelW / 2
@@ -1018,18 +1126,18 @@ final class IslandView: NSView {
         tmStartBtn.opacity = tbA
         tmResetBtn.opacity = tbA
 
-        tmPreset25.setRect(CGRect(x: cr - 40, y: 44, width: 40, height: 24))
-        tmPreset15.setRect(CGRect(x: cr - 86, y: 44, width: 40, height: 24))
-        tmPreset5.setRect(CGRect(x: cr - 132, y: 44, width: 40, height: 24))
-        tmPreset5.opacity = tpaA
-        tmPreset15.opacity = tpaA
-        tmPreset25.opacity = tpaA
+        let count = min(tmPresets.count, max(1, timerPresetOptions.count))
+        for i in 0..<count {
+            let offsetFromRight = CGFloat(count - 1 - i) * 46
+            tmPresets[i].setRect(CGRect(x: cr - 40 - offsetFromRight, y: 44, width: 40, height: 24))
+            tmPresets[i].opacity = tpaA
+        }
     }
 
     func hitZone(at p: CGPoint) -> HitZone {
         guard currentPillRect.insetBy(dx: -4, dy: -4).contains(p) else { return .none }
 
-        if expansion == .panel, let seg = modeSwitcher.segmentAt(pointInParent: p) {
+        if expansion == .panel, tabs.count > 1, let seg = modeSwitcher.segmentAt(pointInParent: p) {
             return .switcher(seg)
         }
 
@@ -1045,16 +1153,28 @@ final class IslandView: NSView {
             if tmStartBtn.contains(point: p) { return .timerStart }
             if tmResetBtn.contains(point: p) { return .timerReset }
             if expansion == .panel {
-                if tmPreset5.frame.contains(p) { return .timerPreset(5) }
-                if tmPreset15.frame.contains(p) { return .timerPreset(15) }
-                if tmPreset25.frame.contains(p) { return .timerPreset(25) }
+                let presets = timerPresetOptions.isEmpty ? [5, 15, 25] : Array(timerPresetOptions.prefix(3))
+                for i in 0..<min(tmPresets.count, presets.count) {
+                    if tmPresets[i].frame.contains(p) { return .timerPreset(i) }
+                }
             }
         }
 
         return .background
     }
 
+    private func toCustomLocal(_ p: CGPoint) -> CGPoint {
+        CGPoint(x: p.x - customBounds.minX, y: p.y - customBounds.minY)
+    }
+
     func updateHover(at point: CGPoint?) {
+        if case .custom = contentKind, !customContainer.isHidden {
+            if let point, customBounds.contains(point) {
+                customTree.handleHover(at: toCustomLocal(point))
+            } else {
+                customTree.handleHover(at: nil)
+            }
+        }
         let next = point.map { hitZone(at: $0) } ?? .none
         guard next != hoveredZone else { return }
         applyHover(zone: hoveredZone, active: false)
@@ -1072,10 +1192,9 @@ final class IslandView: NSView {
         case .volume: volumeSlider.isHovered = active
         case .timerStart: tmStartBtn.isHovered = active
         case .timerReset: tmResetBtn.isHovered = active
-        case .timerPreset(5): tmPreset5.isHovered = active
-        case .timerPreset(15): tmPreset15.isHovered = active
-        case .timerPreset(25): tmPreset25.isHovered = active
-        case .switcher(let m): modeSwitcher.setHover(index: active ? m.index : nil, pressed: false)
+        case .timerPreset(let idx):
+            if idx >= 0 && idx < tmPresets.count { tmPresets[idx].isHovered = active }
+        case .switcher(let id): modeSwitcher.setHover(id: active ? id : nil, pressed: false)
         default: break
         }
     }
@@ -1089,10 +1208,9 @@ final class IslandView: NSView {
         case .volume: volumeSlider.isDragging = pressed
         case .timerStart: tmStartBtn.isPressed = pressed
         case .timerReset: tmResetBtn.isPressed = pressed
-        case .timerPreset(5): tmPreset5.isPressed = pressed
-        case .timerPreset(15): tmPreset15.isPressed = pressed
-        case .timerPreset(25): tmPreset25.isPressed = pressed
-        case .switcher(let m): modeSwitcher.setHover(index: m.index, pressed: pressed)
+        case .timerPreset(let idx):
+            if idx >= 0 && idx < tmPresets.count { tmPresets[idx].isPressed = pressed }
+        case .switcher(let id): modeSwitcher.setHover(id: id, pressed: pressed)
         default: break
         }
     }
@@ -1100,6 +1218,21 @@ final class IslandView: NSView {
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
         let zone = hitZone(at: p)
+        if case .switcher = zone {
+            pressedZone = zone
+            applyPress(zone: zone, pressed: true)
+            onNeedAnimation?()
+            return
+        }
+
+        if case .custom = contentKind, !customContainer.isHidden, customBounds.contains(p) {
+            if customTree.handleMouseDown(at: toCustomLocal(p)) {
+                pressedZone = .custom
+                onNeedAnimation?()
+                return
+            }
+        }
+
         pressedZone = zone
         applyPress(zone: zone, pressed: true)
 
@@ -1115,7 +1248,9 @@ final class IslandView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        if pressedZone == .timeline {
+        if pressedZone == .custom {
+            customTree.handleMouseDragged(at: toCustomLocal(p))
+        } else if pressedZone == .timeline {
             scrubTimeline(at: p)
         } else if pressedZone == .volume {
             scrubVolume(at: p)
@@ -1125,9 +1260,17 @@ final class IslandView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        let endZone = hitZone(at: p)
         let started = pressedZone
         pressedZone = .none
+
+        if started == .custom {
+            _ = customTree.handleMouseUp(at: toCustomLocal(p))
+            updateHover(at: p)
+            onNeedAnimation?()
+            return
+        }
+
+        let endZone = hitZone(at: p)
         applyPress(zone: started, pressed: false)
 
         switch started {
@@ -1144,13 +1287,16 @@ final class IslandView: NSView {
             if endZone == started { onTimerToggle?() }
         case .timerReset:
             if endZone == started { onTimerReset?() }
-        case .timerPreset(let mins):
-            if endZone == started { onTimerPreset?(mins) }
+        case .timerPreset(let idx):
+            let presets = timerPresetOptions.isEmpty ? [5, 15, 25] : Array(timerPresetOptions.prefix(3))
+            if endZone == started, idx >= 0, idx < presets.count {
+                onTimerPreset?(presets[idx])
+            }
         case .switcher(let target):
-            if endZone == started { onSelectMode?(target) }
+            if endZone == started { onSelectTab?(target) }
         case .background:
             if endZone == .background { onToggleExpand?(p) }
-        case .none:
+        case .none, .custom:
             break
         }
 

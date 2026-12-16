@@ -13,6 +13,18 @@ struct SpringConfig {
     static let snappy = SpringConfig(stiffness: 560, damping: 35)
     static let crisp = SpringConfig(stiffness: 650, damping: 42)
     static let soft = SpringConfig(stiffness: 300, damping: 30)
+
+    static func named(_ name: String?) -> SpringConfig? {
+        switch name {
+        case "open": return .open
+        case "close": return .close
+        case "snappy": return .snappy
+        case "crisp": return .crisp
+        case "soft": return .soft
+        case "none", nil: return nil
+        default: return .snappy
+        }
+    }
 }
 
 struct SpringValue {
@@ -102,8 +114,8 @@ final class DisplayClock {
         CVDisplayLinkSetOutputCallback(dl, { _, _, _, _, _, userInfo in
             guard let userInfo else { return kCVReturnSuccess }
             let clock = Unmanaged<DisplayClock>.fromOpaque(userInfo).takeUnretainedValue()
-            DispatchQueue.main.async {
-                clock.fire()
+            DispatchQueue.main.async { [weak clock] in
+                clock?.fire()
             }
             return kCVReturnSuccess
         }, opaque)

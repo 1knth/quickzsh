@@ -1,0 +1,17 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "quickzsh",
+    "strict": true,
+    "noEmit": true,
+    "paths": {
+      "quickzsh": ["./index.ts"],
+      "quickzsh/jsx-runtime": ["./jsx-runtime.ts"],
+      "quickzsh/jsx-dev-runtime": ["./jsx-runtime.ts"],
+      "quickzsh/components": ["./components/index.ts"]
+    }
+  }
+}

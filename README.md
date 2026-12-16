@@ -1,39 +1,129 @@
-# NotchIsland (`quickzsh`)
+# quickzsh
 
-A native macOS Dynamic Island for notched MacBooks built with Swift, AppKit, and Core Animation.
+A native macOS desktop shell toolkit where building status bars, islands, overlays, and widgets feels just like writing React components — rendered directly on AppKit and Core Animation at 60Hz/120Hz ProMotion with zero WebView or npm bloat.
 
-`NotchIsland` replaces the top SketchyBar island with a single GPU-composited, non-activating `NSPanel` anchored flush to the physical hardware notch. All geometry, pill morphing, typography, controls, and ambient animations run at the display's native refresh rate (60Hz / 120Hz ProMotion) via a VSync-locked RK4 spring solver, sleeping to 0% CPU when idle.
+`quickzsh` pairs a custom zero-dependency TSX component runtime (powered by Bun with instant hot-reload on save) with a native Swift GPU-composited shell host (`CVDisplayLink` RK4 spring physics, SF Symbols, hardware notch anchoring, click-through `NSPanel` windows, and Unix socket IPC).
 
-## Features
+## Quick Example
 
-- **Hardware-anchored & multi-monitor safe:** Queries the built-in notched `NSScreen` (`auxiliaryTopLeftArea` / `auxiliaryTopRightArea` / `safeAreaInsets.top`), pins the window's top edge strictly to `screen.frame.maxY` (`Y = 0`), and expands exclusively downward so it never spills onto a display arranged above.
-- **Native interruptible spring physics:** Every transition (`idle <-> peek <-> panel`, hover highlights, button press bounce, slider thickening, mode switcher capsule) runs on a `CVDisplayLink`-driven RK4 spring solver with velocity continuity when interrupted mid-flight.
-- **Fluid reused components:** Album art, equalizer bars, song title and artist, playback controls, timeline bar, weather glyph/temperature/condition, and timer digits reuse single `CALayer`s that smoothly glide and scale across states instead of cross-fading duplicates.
-- **Zero-lag interaction & click-through:** Uses global + local `NSEvent` monitors to toggle `ignoresMouseEvents` dynamically outside the pill bounds, and suppresses the auto-hidden macOS menu bar while hovering the island via SkyLight (`SLSSetMenuBarInsetAndAlpha`).
-- **Four built-in modes:**
-  - **Music (Spotify):** Live playback via Spotify Web API (15s poll) plus instant local updates via `com.spotify.client.PlaybackStateChanged`, in-process Retina album art decoding + vivid accent color extraction (<2ms), 60fps marquee scrolling with `CAGradientLayer` edge fade masks, 4-bar accent equalizer, interactive timeline scrubber, interactive volume slider, and real Spotify API error notices.
-  - **Weather:** Open-Meteo current conditions, daily high/low, and 5-hour forecast rendered with native SF Symbols (refreshes every 10 minutes and on wake).
-  - **Focus Timer:** `5m` / `15m` / `25m` presets, start/pause/reset, persistent state across restarts, Glass chime + automatic 2.5s peek on completion.
-  - **Off:** Tucks cleanly behind the physical notch while remaining wakeable on hover/click.
-- **Fast Unix socket CLI (`ctl`):** Inspect live state, switch modes, trigger refreshes, or toggle expansion in <1ms.
+```tsx
+import { Shell, Surface, Row, Column, Text, Icon, Button, useState, useInterval, render } from "quickzsh";
+import { NotchIsland, NotchTab, MusicTab, WeatherTab, TimerTab, OffTab } from "quickzsh/components";
+
+function ClockTab() {
+  const [now, setNow] = useState(() => new Date());
+  useInterval(() => setNow(new Date()), 1000);
+  const time = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+  return (
+    <NotchTab
+      id="clock"
+      icon="clock.fill"
+      idle={
+        <Row paddingX={10} align="center" justify="between">
+          <Icon name="clock.fill" size={13} />
+          <Text size={12} weight="semibold" tabular>{time}</Text>
+        </Row>
+      }
+      panel={
+        <Column gap={4} padding={8}>
+          <Text size={26} weight="semibold" tabular>{now.toLocaleTimeString()}</Text>
+          <Text size={12} color="dim">{now.toDateString()}</Text>
+        </Column>
+      }
+    />
+  );
+}
+
+function StatusPill() {
+  const [count, setCount] = useState(0);
+  return (
+    <Surface id="counter" anchor="bottom" width={180} height={34} marginY={28}>
+      <Row background="#000000ee" radius={17} paddingX={12} gap={8} align="center" justify="between">
+        <Text size={12} weight="medium" tabular>Clicks: {count}</Text>
+        <Button icon="plus" size={11} diameter={22} onClick={() => setCount((c) => c + 1)} />
+      </Row>
+    </Surface>
+  );
+}
+
+render(
+  <Shell>
+    <NotchIsland
+      id="island"
+      defaultMode="music"
+      weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
+      timerPresets={[5, 15, 25]}
+    >
+      <MusicTab />
+      <WeatherTab />
+      <TimerTab />
+      <ClockTab />
+      <OffTab />
+    </NotchIsland>
+    <StatusPill />
+  </Shell>
+);
+```
+
+## Components & Primitives
+
+### Core Primitives (`quickzsh`)
+
+- **`<Shell>`**: Root container for your desktop shell surfaces.
+- **`<Surface>`**: Spawns a borderless non-activating `NSPanel` window anchored to `"top"`, `"bottom"`, `"left"`, `"right"`, `"top-left"`, `"top-right"`, `"bottom-left"`, `"bottom-right"`, `"center"`, or `"notch"`, targeting `"main"`, `"builtin"`, or `"all"` screens.
+- **Layout**: `<Box>`, `<Row>`, `<Column>`, `<Stack>`, `<Spacer>` with flexbox alignment, padding, gap, borders, continuous corner radii, absolute positioning, and optional RK4 spring animation (`spring="open" | "close" | "snappy" | "crisp" | "soft"`).
+- **Display & Controls**: `<Text>`, `<Marquee>`, `<Icon>` (SF Symbols), `<Button>` (icon or pill button with hover/press springs), `<Slider>` (60fps live scrub + `onChange`/`onCommit`), `<Equalizer>`, `<Image>`.
+- **Hooks**: `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `useInterval`, `useCommand` (run shell commands reactively), and `useControl` (expose custom `quickzsh ctl <surface-id> ...` commands).
+
+### Built-in Components (`quickzsh/components`)
+
+- **`<NotchIsland>`**: A hardware-anchored macOS Dynamic Island component that fuses flush to the MacBook notch (`auxiliaryTopLeftArea` / `auxiliaryTopRightArea` / `safeAreaInsets.top`), expands exclusively downward (multi-monitor safe), suppresses the auto-hidden menu bar on hover via SkyLight, and runs on a VSync-locked RK4 spring solver that sleeps to 0% CPU when idle.
+  - **Built-in tabs**: `<MusicTab />` (Spotify Web API + `DistributedNotificationCenter`, Retina album art + accent color extraction, marquee, equalizer, interactive timeline & volume scrubbers), `<WeatherTab />` (Open-Meteo current + 5-hour forecast), `<TimerTab />` (configurable presets + persistent focus timer + chime), and `<OffTab />`.
+  - **Custom tabs**: Compose any `<NotchTab id icon idle peek panel />` right alongside the built-in tabs — `quickzsh` dynamically adapts the mode switcher and renders your TSX component tree inside the morphing notch pill.
 
 ## Requirements
 
 - macOS 14+ (Apple Silicon or Intel)
 - Swift 5.10+ / Xcode Command Line Tools (`swift build`)
-- Optional: Spotify developer credentials in `~/.config/.env` for Music mode (see [`.env.example`](.env.example))
+- [Bun](https://bun.sh) (runs `.tsx` configs directly with zero build step)
+- Optional: Spotify credentials in `~/.config/.env` for `<MusicTab />` (see [`.env.example`](.env.example))
 
 ## Build & Run
 
 ```bash
 swift build -c release
-cp .build/release/NotchIsland ~/.config/sketchybar/bin/NotchIsland
-~/.config/sketchybar/bin/NotchIsland
+.build/release/quickzsh init
+.build/release/quickzsh run
 ```
 
-### SketchyBar Integration
+`quickzsh init` creates `~/.config/quickzsh/shell.tsx` and `tsconfig.json` (with full JSX/TypeScript types). Editing and saving `shell.tsx` hot-reloads your running shell automatically.
 
-To run `NotchIsland` as the top island while keeping a separate bottom SketchyBar instance (`bottombar`) managed by Homebrew's `sh.brew.sketchybar` LaunchAgent, configure `~/.config/sketchybar/sketchybarrc` to build/launch `NotchIsland`, hide the top SketchyBar bar (`sketchybar --bar hidden=on`), and reload `bottombar`. Running `sketchybar --reload` then rebuilds `NotchIsland` automatically whenever Swift sources change.
+You can also run any config file directly:
+
+```bash
+.build/release/quickzsh run examples/shell.tsx
+.build/release/quickzsh run examples/custom-shell.tsx
+```
+
+## CLI
+
+`quickzsh` exposes a Unix domain socket at `$TMPDIR/quickzsh-$UID.sock`:
+
+```bash
+quickzsh run [path/to/shell.tsx]    # start shell daemon and watch config for hot-reload
+quickzsh init [dir]                 # scaffold shell.tsx + tsconfig.json
+quickzsh status                     # inspect daemon PID, active config, and all surfaces
+quickzsh list                       # list mounted surface IDs and kinds
+quickzsh reload                     # manually hot-reload the active shell config
+quickzsh ctl island peek            # expand the NotchIsland component to peek
+quickzsh ctl island panel           # expand to full panel
+quickzsh ctl island idle            # collapse to idle
+quickzsh ctl island mode weather    # switch to any built-in or custom tab ID
+quickzsh ctl island refresh         # force-refresh Spotify + Weather services
+quickzsh ctl <surface-id> <cmd...>  # dispatch to any custom Surface's useControl() handler
+quickzsh stop                       # stop the running daemon
+```
 
 ## Spotify Configuration
 
@@ -45,33 +135,8 @@ CLIENT_SECRET=your_spotify_client_secret
 REFRESH_TOKEN=your_spotify_refresh_token
 ```
 
-The access token is refreshed automatically and cached with `0600` permissions at `$TMPDIR/sketchybar-music-$UID.token`.
-
-## Interaction
-
-| Gesture | Behavior |
-| --- | --- |
-| **Hover notch / idle wings** | Expands smoothly to **Peek** (~14ms debounce) |
-| **Click idle or peek body** | Expands smoothly to **Panel** |
-| **Click panel background** | Collapses to **Peek** (if within peek height) or **Idle** |
-| **Move pointer away** | Collapses to **Idle** after a short grace period (`110ms` peek / `240ms` panel; suspended while dragging sliders) |
-| **Drag timeline / volume** | Live 60fps scrub with thickened track and scaled knob; seeks on release, throttles volume API updates during drag |
-| **Mode switcher (panel top-right)** | Switches between Music, Weather, Timer, and Off with a sliding capsule indicator |
-
-## Control CLI
-
-`NotchIsland` exposes a Unix domain socket at `$TMPDIR/notch-island-$UID.sock`:
-
-```bash
-NotchIsland ctl status
-NotchIsland ctl peek
-NotchIsland ctl panel
-NotchIsland ctl idle
-NotchIsland ctl mode music     # music | weather | timer | off
-NotchIsland ctl refresh
-NotchIsland ctl quit
-```
+Tokens are refreshed automatically and cached with `0600` permissions at `$TMPDIR/sketchybar-music-$UID.token`.
 
 ## Documentation
 
-- [Architecture & Internals](docs/ARCHITECTURE.md) — window anchoring, coordinate system, Core Animation layer hierarchy, RK4 spring physics, services, and IPC protocol.
+- [Architecture & Internals](docs/ARCHITECTURE.md) — custom TSX reconciler, NDJSON bridge, native layout & Core Animation layer engine, RK4 spring physics, and `<NotchIsland>` internals.
