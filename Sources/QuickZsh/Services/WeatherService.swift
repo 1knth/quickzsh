@@ -22,19 +22,40 @@ final class WeatherService {
     var state = WeatherState()
     var onChange: (() -> Void)?
 
+    private var locationName: String
+    private var latitude: Double
+    private var longitude: Double
     private let cachePath: String
     private let session: URLSession
     private var timer: Timer?
     private var wakeObserver: NSObjectProtocol?
 
-    init() {
+    init(config: WeatherConfig? = nil) {
+        self.locationName = config?.location ?? "Markham"
+        self.latitude = config?.latitude ?? 43.8561
+        self.longitude = config?.longitude ?? -79.3370
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 10
         self.session = URLSession(configuration: cfg)
         self.cachePath = "\(NSTemporaryDirectory())sketchybar-weather-\(getuid()).json"
+        self.state.location = self.locationName
         if let data = try? Data(contentsOf: URL(fileURLWithPath: cachePath)) {
             parse(data)
         }
+    }
+
+    func configure(_ config: WeatherConfig?) {
+        let nextLoc = config?.location ?? "Markham"
+        let nextLat = config?.latitude ?? 43.8561
+        let nextLon = config?.longitude ?? -79.3370
+        let changed = nextLoc != locationName || nextLat != latitude || nextLon != longitude
+        guard changed else { return }
+        locationName = nextLoc
+        latitude = nextLat
+        longitude = nextLon
+        state.location = nextLoc
+        onChange?()
+        fetch()
     }
 
     func start() {
@@ -61,7 +82,7 @@ final class WeatherService {
     }
 
     func fetch() {
-        let urlStr = "https://api.open-meteo.com/v1/forecast?latitude=43.8561&longitude=-79.3370&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&forecast_hours=6&timezone=auto"
+        let urlStr = "https://api.open-meteo.com/v1/forecast?latitude=\(latitude)&longitude=\(longitude)&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,precipitation,is_day&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&forecast_hours=6&timezone=auto"
         guard let url = URL(string: urlStr) else { return }
         Task { [weak self] in
             guard let self,
@@ -128,7 +149,7 @@ final class WeatherService {
             condition: Self.conditionText(code: code),
             highText: Self.formatTemp(hi),
             lowText: Self.formatTemp(lo),
-            location: "Markham",
+            location: locationName,
             hourly: hourlyList,
             hasData: true
         )

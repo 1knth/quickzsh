@@ -3,14 +3,14 @@ import Foundation
 
 final class ControlServer {
     static var socketPath: String {
-        "\(NSTemporaryDirectory())notch-island-\(getuid()).sock"
+        "\(NSTemporaryDirectory())quickzsh-\(getuid()).sock"
     }
 
     private var fd: Int32 = -1
     private var source: DispatchSourceRead?
-    private let handler: ([String]) -> String
+    private let handler: ([String], @escaping (String) -> Void) -> Void
 
-    init(handler: @escaping ([String]) -> String) {
+    init(handler: @escaping ([String], @escaping (String) -> Void) -> Void) {
         self.handler = handler
     }
 
@@ -44,7 +44,7 @@ final class ControlServer {
                 bind(sock, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
             }
         }
-        guard bindRes == 0, listen(sock, 8) == 0 else {
+        guard bindRes == 0, listen(sock, 16) == 0 else {
             close(sock)
             return
         }
@@ -73,20 +73,25 @@ final class ControlServer {
         guard fd >= 0 else { return }
         let client = accept(fd, nil, nil)
         guard client >= 0 else { return }
-        defer { close(client) }
         _ = fcntl(client, F_SETFL, 0)
         var tv = timeval(tv_sec: 0, tv_usec: 500_000)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 
-        var buf = [UInt8](repeating: 0, count: 1024)
+        var buf = [UInt8](repeating: 0, count: 2048)
         let n = read(client, &buf, buf.count - 1)
-        guard n > 0 else { return }
+        guard n > 0 else {
+            close(client)
+            return
+        }
         let cmd = String(bytes: buf[0..<n], encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let parts = cmd.split(separator: " ").map(String.init)
-        let reply = handler(parts) + "\n"
-        _ = reply.withCString { cstr in
-            write(client, cstr, strlen(cstr))
+        handler(parts) { reply in
+            let out = reply.hasSuffix("\n") ? reply : reply + "\n"
+            _ = out.withCString { cstr in
+                write(client, cstr, strlen(cstr))
+            }
+            close(client)
         }
     }
 
@@ -118,9 +123,12 @@ final class ControlServer {
         _ = payload.withCString { write(sock, $0, strlen($0)) }
 
         var buf = [UInt8](repeating: 0, count: 4096)
-        let n = read(sock, &buf, buf.count)
-        if n > 0, let text = String(bytes: buf[0..<n], encoding: .utf8) {
-            print(text, terminator: "")
+        while true {
+            let n = read(sock, &buf, buf.count)
+            if n <= 0 { break }
+            if let text = String(bytes: buf[0..<n], encoding: .utf8) {
+                print(text, terminator: "")
+            }
         }
         return 0
     }

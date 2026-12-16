@@ -310,6 +310,7 @@ final class SymbolButtonLayer: CALayer {
 
 final class PresetPillLayer: CALayer {
     private let bgLayer = CALayer()
+    private let iconLayer = CALayer()
     private let labelLayer = CrispTextLayer()
     private var hoverSpring = SpringValue(0, config: .snappy)
     private var pressSpring = SpringValue(0, config: .crisp)
@@ -329,6 +330,9 @@ final class PresetPillLayer: CALayer {
         super.init()
         bgLayer.cornerCurve = .continuous
         addSublayer(bgLayer)
+        iconLayer.contentsGravity = .center
+        iconLayer.isHidden = true
+        addSublayer(iconLayer)
         addSublayer(labelLayer)
     }
 
@@ -340,23 +344,61 @@ final class PresetPillLayer: CALayer {
         fatalError()
     }
 
-    private var labelHeight: CGFloat = 14
+    private var labelSize: CGSize = CGSize(width: 0, height: 14)
+    private var iconSize: CGFloat = 0
+    private var hasIcon = false
 
-    func configure(title: String, active: Bool, scale: CGFloat) {
+    func configure(
+        title: String,
+        active: Bool,
+        scale: CGFloat,
+        fontSize: CGFloat = 11.5,
+        icon: String? = nil,
+        tint: NSColor? = nil
+    ) {
         self.isActive = active
-        let font = IslandFont.make(size: 11.5, weight: .semibold)
-        labelHeight = IslandFont.measure(title, font: font).height
-        let color = active ? IslandPalette.ink : IslandPalette.primary
-        labelLayer.configure(text: title, font: font, color: color, alignment: .center, scale: scale)
+        let font = IslandFont.make(size: fontSize, weight: .semibold)
+        labelSize = IslandFont.measure(title, font: font)
+        let color = active ? IslandPalette.ink : (tint ?? IslandPalette.primary)
+        labelLayer.configure(text: title, font: font, color: color, alignment: icon == nil ? .center : .left, scale: scale)
+
+        if let icon, !icon.isEmpty {
+            hasIcon = true
+            iconSize = fontSize + 1
+            iconLayer.isHidden = false
+            iconLayer.contentsScale = scale
+            iconLayer.contents = IslandFont.symbolImage(icon, pointSize: fontSize, weight: .semibold, color: color, scale: scale)
+        } else {
+            hasIcon = false
+            iconSize = 0
+            iconLayer.isHidden = true
+            iconLayer.contents = nil
+        }
     }
 
-    func setRect(_ rect: CGRect) {
+    func setRect(_ rect: CGRect, cornerRadius: CGFloat? = nil) {
         if anchorPoint != CGPoint(x: 0.5, y: 0.5) { anchorPoint = CGPoint(x: 0.5, y: 0.5) }
         bounds = CGRect(origin: .zero, size: rect.size)
         position = CGPoint(x: rect.midX, y: rect.midY)
         bgLayer.frame = bounds
-        bgLayer.cornerRadius = rect.height / 2
-        labelLayer.frame = CGRect(x: 0, y: (rect.height - labelHeight) / 2, width: rect.width, height: labelHeight + 2)
+        bgLayer.cornerRadius = cornerRadius ?? rect.height / 2
+
+        let labelH = labelSize.height
+        if hasIcon {
+            let gap: CGFloat = 5
+            let contentW = iconSize + gap + labelSize.width
+            let startX = max(8, (rect.width - contentW) / 2)
+            iconLayer.frame = CGRect(x: startX, y: (rect.height - iconSize) / 2, width: iconSize, height: iconSize)
+            let labelX = startX + iconSize + gap
+            labelLayer.frame = CGRect(
+                x: labelX,
+                y: (rect.height - labelH) / 2,
+                width: max(0, rect.width - labelX - 6),
+                height: labelH + 2
+            )
+        } else {
+            labelLayer.frame = CGRect(x: 0, y: (rect.height - labelH) / 2, width: rect.width, height: labelH + 2)
+        }
     }
 
     func step(dt: CGFloat) -> Bool {
@@ -427,7 +469,7 @@ final class EqualizerLayer: CALayer {
             for i in 0..<4 { levels[i] = 3.0 }
         }
 
-        let totalH: CGFloat = 14
+        let totalH: CGFloat = bounds.height > 0 ? bounds.height : 14
         let color = isPlaying ? accentColor.cgColor : IslandPalette.faint.cgColor
         for i in 0..<4 {
             let h = levels[i]
@@ -452,6 +494,16 @@ final class SliderLayer: CALayer {
     var knobSize: CGFloat = 10
     var knobDragSize: CGFloat = 13
     var showKnobOnHover = true
+
+    var trackColor: NSColor = IslandPalette.track {
+        didSet { trackLayer.backgroundColor = trackColor.cgColor }
+    }
+    var fillColor: NSColor = IslandPalette.primary {
+        didSet {
+            fillLayer.backgroundColor = fillColor.cgColor
+            knobLayer.backgroundColor = fillColor.cgColor
+        }
+    }
 
     var isHovered = false {
         didSet { hoverSpring.set(isHovered ? 1 : 0, config: .snappy) }
@@ -478,11 +530,11 @@ final class SliderLayer: CALayer {
 
     override init() {
         super.init()
-        trackLayer.backgroundColor = IslandPalette.track.cgColor
+        trackLayer.backgroundColor = trackColor.cgColor
         trackLayer.cornerCurve = .continuous
-        fillLayer.backgroundColor = IslandPalette.primary.cgColor
+        fillLayer.backgroundColor = fillColor.cgColor
         fillLayer.cornerCurve = .continuous
-        knobLayer.backgroundColor = IslandPalette.primary.cgColor
+        knobLayer.backgroundColor = fillColor.cgColor
         knobLayer.shadowColor = NSColor.black.cgColor
         knobLayer.shadowOpacity = 0.35
         knobLayer.shadowRadius = 2.5
@@ -543,6 +595,11 @@ final class SliderLayer: CALayer {
     }
 }
 
+struct SwitcherItem: Equatable {
+    var id: String
+    var symbolName: String
+}
+
 final class ModeSwitcherLayer: CALayer {
     private let bgLayer = CALayer()
     private let hoverLayer = CALayer()
@@ -554,14 +611,16 @@ final class ModeSwitcherLayer: CALayer {
     private var hoverX = SpringValue(2, config: .crisp)
     private var pressScale = SpringValue(1, config: .crisp)
 
-    private var selectedMode: IslandMode = .music
+    private var items: [SwitcherItem] = []
+    private var selectedID: String = ""
     private var hoveredIndex: Int?
-    private var weatherSymbol: String = "cloud.sun.fill"
     private var scale: CGFloat = 2
 
     let segWidth: CGFloat = 30
-    let totalWidth: CGFloat = 124
     let totalHeight: CGFloat = 24
+    var totalWidth: CGFloat {
+        max(34, 4 + CGFloat(items.count) * segWidth)
+    }
 
     override init() {
         super.init()
@@ -580,13 +639,6 @@ final class ModeSwitcherLayer: CALayer {
         indicatorLayer.cornerRadius = 10
         indicatorLayer.cornerCurve = .continuous
         addSublayer(indicatorLayer)
-
-        for _ in IslandMode.allCases {
-            let l = CALayer()
-            l.contentsGravity = .center
-            addSublayer(l)
-            iconLayers.append(l)
-        }
     }
 
     override init(layer: Any) {
@@ -597,12 +649,29 @@ final class ModeSwitcherLayer: CALayer {
         fatalError()
     }
 
-    func configure(selected: IslandMode, weatherSymbol: String, scale: CGFloat, animated: Bool) {
-        self.selectedMode = selected
-        self.weatherSymbol = weatherSymbol
+    func configure(items: [SwitcherItem], selectedID: String, scale: CGFloat, animated: Bool) {
+        let countChanged = items.count != self.items.count
+        self.items = items
+        self.selectedID = selectedID
         self.scale = scale
-        let tx = 2 + CGFloat(selected.index) * segWidth
-        if animated {
+
+        if countChanged {
+            for layer in iconLayers { layer.removeFromSuperlayer() }
+            iconLayers = []
+            for _ in items {
+                let l = CALayer()
+                l.contentsGravity = .center
+                addSublayer(l)
+                iconLayers.append(l)
+            }
+            if let hoveredIndex, hoveredIndex >= items.count {
+                self.hoveredIndex = nil
+            }
+        }
+
+        let selIdx = items.firstIndex(where: { $0.id == selectedID }) ?? 0
+        let tx = 2 + CGFloat(selIdx) * segWidth
+        if animated && !countChanged {
             indicatorX.set(tx, config: .snappy)
         } else {
             indicatorX.snap(tx)
@@ -611,10 +680,12 @@ final class ModeSwitcherLayer: CALayer {
         layoutNow()
     }
 
-    func setHover(index: Int?, pressed: Bool) {
+    func setHover(id: String?, pressed: Bool) {
+        let index = id.flatMap { target in items.firstIndex(where: { $0.id == target }) }
         let changed = index != hoveredIndex
         hoveredIndex = index
-        if let idx = index, idx != selectedMode.index {
+        let selIdx = items.firstIndex(where: { $0.id == selectedID })
+        if let idx = index, idx != selIdx {
             let tx = 2 + CGFloat(idx) * segWidth
             if hoverAlpha.value < 0.05 {
                 hoverX.snap(tx)
@@ -631,14 +702,12 @@ final class ModeSwitcherLayer: CALayer {
     }
 
     func refreshIcons() {
-        for mode in IslandMode.allCases {
-            let idx = mode.index
-            let sym = mode == .weather ? weatherSymbol : mode.symbolName
-            let isSel = mode == selectedMode
+        for (idx, item) in items.enumerated() where idx < iconLayers.count {
+            let isSel = item.id == selectedID
             let isHov = hoveredIndex == idx && !isSel
             let tint = isSel ? IslandPalette.ink : (isHov ? IslandPalette.primary : IslandPalette.dim)
             iconLayers[idx].contentsScale = scale
-            iconLayers[idx].contents = IslandFont.symbolImage(sym, pointSize: 11.5, weight: .semibold, color: tint, scale: scale)
+            iconLayers[idx].contents = IslandFont.symbolImage(item.symbolName, pointSize: 11.5, weight: .semibold, color: tint, scale: scale)
         }
     }
 
@@ -659,16 +728,17 @@ final class ModeSwitcherLayer: CALayer {
         hoverLayer.transform = CATransform3DMakeScale(s, s, 1)
 
         indicatorLayer.frame = CGRect(x: indicatorX.value, y: 2, width: segWidth, height: totalHeight - 4)
+        indicatorLayer.isHidden = items.isEmpty
         for i in 0..<iconLayers.count {
             iconLayers[i].frame = CGRect(x: 2 + CGFloat(i) * segWidth, y: 0, width: segWidth, height: totalHeight)
         }
     }
 
-    func segmentAt(pointInParent p: CGPoint) -> IslandMode? {
-        guard frame.contains(p) else { return nil }
+    func segmentAt(pointInParent p: CGPoint) -> String? {
+        guard frame.contains(p), !items.isEmpty else { return nil }
         let localX = p.x - frame.minX - 2
         let idx = Int(floor(localX / segWidth))
-        guard idx >= 0, idx < IslandMode.allCases.count else { return nil }
-        return IslandMode.allCases[idx]
+        guard idx >= 0, idx < items.count else { return nil }
+        return items[idx].id
     }
 }

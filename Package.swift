@@ -2,12 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "NotchIsland",
+    name: "quickzsh",
     platforms: [.macOS(.v14)],
+    products: [
+        .executable(name: "quickzsh", targets: ["QuickZsh"])
+    ],
     targets: [
         .executableTarget(
-            name: "NotchIsland",
-            path: "Sources/NotchIsland",
+            name: "QuickZsh",
+            path: "Sources/QuickZsh",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("QuartzCore"),

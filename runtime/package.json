@@ -1,0 +1,11 @@
+{
+  "name": "quickzsh",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./jsx-runtime": "./jsx-runtime.ts",
+    "./jsx-dev-runtime": "./jsx-runtime.ts",
+    "./components": "./components/index.ts"
+  }
+}

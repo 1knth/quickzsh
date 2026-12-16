@@ -10,22 +10,28 @@ final class IslandPanel: NSPanel {
     }
 }
 
-final class IslandController: NSObject {
+final class NotchIslandSurface: NSObject {
+    let id: String
+    var onEvent: ((_ surfaceId: String, _ handlerId: String, _ value: Double?) -> Void)?
+
+    private var spec: NotchIslandSpec
+    private var tabs: [NotchTabSpec]
     private var metrics: NotchMetrics
     private let panel: IslandPanel
-    private let islandView: IslandView
+    private let islandView: NotchIslandView
     private let clock = DisplayClock()
-    private let spotify = SpotifyService()
-    private let weather = WeatherService()
-    private let timer = TimerService()
+    private let spotify: SpotifyService
+    private let weather: WeatherService
+    private let timer: TimerService
     private let menuBarGuard = MenuBarGuard()
-    private var controlServer: ControlServer?
 
-    private var mode: IslandMode = .music
+    private var activeTabID: String = "music"
     private var modeSource: String = "auto"
-    private var lastNonOffMode: IslandMode = .music
+    private var lastNonOffTabID: String = "music"
     private var expansion: IslandExpansion = .idle
     private var wasPlaying = false
+    private var spotifyStarted = false
+    private var weatherStarted = false
 
     private var globalMonitor: Any?
     private var localMonitor: Any?
@@ -40,10 +46,17 @@ final class IslandController: NSObject {
     private let modePath: String
     private let windowHeight: CGFloat = 156
 
-    override init() {
+    init(id: String, spec: NotchIslandSpec) {
+        self.id = id
+        self.spec = spec
+        self.tabs = Self.normalizedTabs(from: spec)
         let initialMetrics = NotchMetrics.current()
         self.metrics = initialMetrics
-        self.modePath = "\(NSTemporaryDirectory())sketchybar-music-\(getuid()).mode"
+        self.modePath = "\(NSTemporaryDirectory())quickzsh-\(id)-\(getuid()).mode"
+
+        self.spotify = SpotifyService(envPath: spec.spotifyEnvPath)
+        self.weather = WeatherService(config: spec.weather)
+        self.timer = TimerService(presets: spec.timerPresets)
 
         let frame = Self.panelFrame(for: initialMetrics, height: windowHeight)
         self.panel = IslandPanel(
@@ -52,7 +65,7 @@ final class IslandController: NSObject {
             backing: .buffered,
             defer: false
         )
-        self.islandView = IslandView(
+        self.islandView = NotchIslandView(
             frame: CGRect(origin: .zero, size: frame.size),
             metrics: initialMetrics,
             notchCenterLocal: initialMetrics.notchCenterX - frame.minX
@@ -60,9 +73,27 @@ final class IslandController: NSObject {
 
         super.init()
 
+        self.activeTabID = spec.defaultMode ?? tabs.first?.id ?? "music"
+        self.lastNonOffTabID = tabs.first(where: { !$0.isOff })?.id ?? activeTabID
+
         configurePanel()
-        loadMode()
+        if spec.defaultMode == nil {
+            loadMode()
+        }
+        ensureValidActiveTab()
         wireCallbacks()
+    }
+
+    private static func normalizedTabs(from spec: NotchIslandSpec) -> [NotchTabSpec] {
+        if let tabs = spec.tabs, !tabs.isEmpty {
+            return tabs
+        }
+        return [
+            NotchTabSpec(id: "music", builtin: "music"),
+            NotchTabSpec(id: "weather", builtin: "weather"),
+            NotchTabSpec(id: "timer", builtin: "timer"),
+            NotchTabSpec(id: "off", builtin: "off")
+        ]
     }
 
     private static func panelFrame(for m: NotchMetrics, height: CGFloat) -> CGRect {
@@ -110,8 +141,8 @@ final class IslandController: NSObject {
             }
         }
 
-        islandView.onSelectMode = { [weak self] next in
-            self?.selectMode(next, byUser: true)
+        islandView.onSelectTab = { [weak self] nextID in
+            self?.selectTab(nextID, byUser: true)
         }
 
         islandView.onMusicAction = { [weak self] action in
@@ -152,6 +183,11 @@ final class IslandController: NSObject {
             self?.timer.setPreset(minutes: mins)
         }
 
+        islandView.onCustomEvent = { [weak self] handlerId, value in
+            guard let self else { return }
+            self.onEvent?(self.id, handlerId, value)
+        }
+
         spotify.onChange = { [weak self] trackChanged in
             self?.handleSpotifyChange(trackChanged: trackChanged)
         }
@@ -171,16 +207,17 @@ final class IslandController: NSObject {
             self.islandView.timerPhase = self.timer.phase
             self.islandView.timerRemainingText = self.timer.formattedRemaining
             self.islandView.timerPresetMinutes = self.timer.presetMinutes
+            self.islandView.timerPresetOptions = self.timer.presets
             self.syncViewState(animated: true)
         }
 
         timer.onFinished = { [weak self] in
-            guard let self else { return }
-            if self.mode == .off {
-                self.lastNonOffMode = .timer
+            guard let self, let timerTab = self.tabs.first(where: { $0.builtinKind == "timer" }) else { return }
+            if self.isActiveOff {
+                self.lastNonOffTabID = timerTab.id
                 self.saveMode()
             } else {
-                self.mode = .timer
+                self.activeTabID = timerTab.id
                 self.modeSource = "auto"
                 self.saveMode()
             }
@@ -200,15 +237,15 @@ final class IslandController: NSObject {
     }
 
     func start() {
+        islandView.tabs = tabs
         islandView.weather = weather.state
         islandView.timerPhase = timer.phase
         islandView.timerRemainingText = timer.formattedRemaining
         islandView.timerPresetMinutes = timer.presetMinutes
+        islandView.timerPresetOptions = timer.presets
         syncViewState(animated: false)
 
-        spotify.start()
-        weather.start()
-
+        syncBuiltinServices()
         installEventMonitors()
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
@@ -217,11 +254,20 @@ final class IslandController: NSObject {
         ) { [weak self] _ in
             self?.reanchorForScreenChange()
         }
+    }
 
-        controlServer = ControlServer { [weak self] args in
-            self?.handleControl(args) ?? "err"
-        }
-        controlServer?.start()
+    func update(spec next: NotchIslandSpec) {
+        self.spec = next
+        self.tabs = Self.normalizedTabs(from: next)
+        spotify.configure(envPath: next.spotifyEnvPath)
+        weather.configure(next.weather)
+        timer.configure(presets: next.timerPresets)
+        ensureValidActiveTab()
+        syncBuiltinServices()
+
+        islandView.tabs = tabs
+        islandView.timerPresetOptions = timer.presets
+        syncViewState(animated: true)
     }
 
     func shutdown() {
@@ -230,11 +276,48 @@ final class IslandController: NSObject {
         weather.stop()
         timer.stop()
         menuBarGuard.restore()
-        controlServer?.stop()
         safetyTimer?.invalidate()
+        safetyTimer = nil
+        hoverInWork?.cancel()
+        hoverOutWork?.cancel()
+        noticeWork?.cancel()
+        timerPeekWork?.cancel()
         if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
         if let localMonitor { NSEvent.removeMonitor(localMonitor) }
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        panel.orderOut(nil)
+    }
+
+    private func syncBuiltinServices() {
+        let hasMusic = tabs.contains(where: { $0.builtinKind == "music" })
+        let hasWeather = tabs.contains(where: { $0.builtinKind == "weather" })
+        if hasMusic && !spotifyStarted {
+            spotifyStarted = true
+            spotify.start()
+        } else if !hasMusic && spotifyStarted {
+            spotifyStarted = false
+            spotify.stop()
+        }
+        if hasWeather && !weatherStarted {
+            weatherStarted = true
+            weather.start()
+        } else if !hasWeather && weatherStarted {
+            weatherStarted = false
+            weather.stop()
+        }
+    }
+
+    private func ensureValidActiveTab() {
+        if !tabs.contains(where: { $0.id == activeTabID }) {
+            activeTabID = spec.defaultMode.flatMap { id in tabs.contains(where: { $0.id == id }) ? id : nil } ?? tabs.first?.id ?? "music"
+        }
+        if !tabs.contains(where: { $0.id == lastNonOffTabID && !$0.isOff }) {
+            lastNonOffTabID = tabs.first(where: { !$0.isOff })?.id ?? activeTabID
+        }
+    }
+
+    private var isActiveOff: Bool {
+        tabs.first(where: { $0.id == activeTabID })?.isOff ?? false
     }
 
     private func ensureAnimating() {
@@ -367,15 +450,17 @@ final class IslandController: NSObject {
 
     private func handleSpotifyChange(trackChanged: Bool) {
         let playing = spotify.state.isPlaying
-        let activeSel = mode == .off ? lastNonOffMode : mode
-        if playing && !wasPlaying && activeSel != .music && modeSource != "user-play" {
-            if mode == .off {
-                lastNonOffMode = .music
-            } else {
-                mode = .music
-                modeSource = "auto"
+        if let musicTab = tabs.first(where: { $0.builtinKind == "music" }) {
+            let activeSel = isActiveOff ? lastNonOffTabID : activeTabID
+            if playing && !wasPlaying && activeSel != musicTab.id && modeSource != "user-play" {
+                if isActiveOff {
+                    lastNonOffTabID = musicTab.id
+                } else {
+                    activeTabID = musicTab.id
+                    modeSource = "auto"
+                }
+                saveMode()
             }
-            saveMode()
         }
         wasPlaying = playing
 
@@ -384,33 +469,39 @@ final class IslandController: NSObject {
         syncViewState(animated: true)
     }
 
-    private func selectMode(_ next: IslandMode, byUser: Bool) {
+    private func selectTab(_ nextID: String, byUser: Bool) {
+        guard let target = tabs.first(where: { $0.id == nextID }) else { return }
         if byUser {
             modeSource = spotify.state.isPlaying ? "user-play" : "user-idle"
         }
-        if next == .off {
-            if mode != .off { lastNonOffMode = mode }
-            mode = .off
+        if target.isOff {
+            if !isActiveOff { lastNonOffTabID = activeTabID }
+            activeTabID = target.id
         } else {
-            mode = next
-            lastNonOffMode = next
+            activeTabID = target.id
+            lastNonOffTabID = target.id
         }
         saveMode()
         syncViewState(animated: true)
     }
 
-    private func resolveContentKind() -> ContentKind {
-        let effective = mode == .off ? lastNonOffMode : mode
-        switch effective {
-        case .weather: return .weather
-        case .timer: return .timer
-        case .music, .off: return spotify.state.hasTrack ? .music : .none
+    private func resolveContentKind() -> IslandContentKind {
+        let effectiveID = isActiveOff ? lastNonOffTabID : activeTabID
+        guard let tab = tabs.first(where: { $0.id == effectiveID }) else {
+            return spotify.state.hasTrack ? .music : .none
+        }
+        switch tab.builtinKind {
+        case "weather": return .weather
+        case "timer": return .timer
+        case "music": return spotify.state.hasTrack ? .music : .none
+        case "off": return .none
+        default: return .custom(tab.id)
         }
     }
 
     private func syncViewState(animated: Bool) {
         islandView.expansion = expansion
-        islandView.mode = mode
+        islandView.activeTabID = activeTabID
         islandView.contentKind = resolveContentKind()
         islandView.syncTargets(animated: animated)
         ensureAnimating()
@@ -435,31 +526,38 @@ final class IslandController: NSObject {
     private func loadMode() {
         guard let text = try? String(contentsOfFile: modePath, encoding: .utf8) else { return }
         let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
-        if let first = parts.first, let m = IslandMode(rawValue: String(first)) {
-            mode = m
+        if let first = parts.first {
+            activeTabID = String(first)
         }
         if parts.count >= 2 {
             modeSource = String(parts[1])
         }
-        if parts.count >= 3, let last = IslandMode(rawValue: String(parts[2])), last != .off {
-            lastNonOffMode = last
-        } else if mode != .off {
-            lastNonOffMode = mode
+        if parts.count >= 3 {
+            lastNonOffTabID = String(parts[2])
+        } else if !isActiveOff {
+            lastNonOffTabID = activeTabID
         }
     }
 
     private func saveMode() {
         let line: String
-        if mode == .off {
-            line = "off \(modeSource) \(lastNonOffMode.rawValue)\n"
+        if isActiveOff {
+            line = "\(activeTabID) \(modeSource) \(lastNonOffTabID)\n"
         } else {
-            line = "\(mode.rawValue) \(modeSource)\n"
+            line = "\(activeTabID) \(modeSource)\n"
         }
         try? line.write(toFile: modePath, atomically: true, encoding: .utf8)
     }
 
-    private func handleControl(_ args: [String]) -> String {
-        guard let cmd = args.first else { return "ok" }
+    func statusSummary() -> String {
+        let f = panel.frame
+        let p = islandView.currentPillRect
+        let tabList = tabs.map(\.id).joined(separator: ",")
+        return "\(id) [notch-island] mode=\(activeTabID) tabs=\(tabList) exp=\(expansion) panel=(\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))) pill=(\(Int(p.width))x\(Int(p.height))) track=\(spotify.state.title.isEmpty ? "none" : spotify.state.title)"
+    }
+
+    func handleControl(_ args: [String]) -> String {
+        guard let cmd = args.first else { return statusSummary() }
         switch cmd {
         case "peek":
             pinnedByControl = true
@@ -473,25 +571,37 @@ final class IslandController: NSObject {
             pinnedByControl = false
             setExpansion(.idle)
             return "ok idle"
-        case "mode":
-            if args.count >= 2, let m = IslandMode(rawValue: args[1]) {
-                selectMode(m, byUser: true)
-                return "ok mode=\(m.rawValue)"
+        case "mode", "tab":
+            if args.count >= 2, tabs.contains(where: { $0.id == args[1] }) {
+                selectTab(args[1], byUser: true)
+                return "ok mode=\(args[1])"
             }
-            return "err bad mode"
+            return "err bad mode (available: \(tabs.map(\.id).joined(separator: ", ")))"
         case "refresh":
             spotify.poll(force: true)
             weather.fetch()
             return "ok refresh"
         case "status":
-            let f = panel.frame
-            let p = islandView.currentPillRect
-            return "pid=\(getpid()) mode=\(mode.rawValue) exp=\(expansion) kind=\(resolveContentKind()) screen=\(Int(metrics.screenFrame.width))x\(Int(metrics.screenFrame.height)) panel=(\(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height))) maxY=\(Int(f.maxY)) screenMaxY=\(Int(metrics.screenFrame.maxY)) pill=(\(Int(p.width))x\(Int(p.height))) track=\(spotify.state.title.isEmpty ? "none" : spotify.state.title)"
-        case "quit":
-            DispatchQueue.main.async { NSApp.terminate(nil) }
-            return "ok quit"
+            return statusSummary()
         default:
-            return "err unknown"
+            return "err unknown command '\(cmd)'"
         }
+    }
+}
+
+extension NotchTabSpec {
+    var builtinKind: String? {
+        if let builtin, !builtin.isEmpty { return builtin }
+        if idle == nil && peek == nil && panel == nil {
+            switch id {
+            case "music", "weather", "timer", "off": return id
+            default: return nil
+            }
+        }
+        return nil
+    }
+
+    var isOff: Bool {
+        builtinKind == "off"
     }
 }

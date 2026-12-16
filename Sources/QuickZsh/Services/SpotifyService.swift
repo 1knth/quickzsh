@@ -36,7 +36,7 @@ final class SpotifyService: @unchecked Sendable {
     var onNotice: ((String) -> Void)?
 
     private let session: URLSession
-    private let secretsPath: String
+    private var secretsPath: String
     private let tokenCachePath: String
     private var accessToken: String = ""
     private var tokenExpiry: TimeInterval = 0
@@ -50,16 +50,32 @@ final class SpotifyService: @unchecked Sendable {
     private var spotifyObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
 
-    init() {
+    init(envPath: String? = nil) {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 8
         cfg.timeoutIntervalForResource = 12
         self.session = URLSession(configuration: cfg)
         let home = FileManager.default.homeDirectoryForCurrentUser.path
-        self.secretsPath = "\(home)/.config/.env"
+        self.secretsPath = Self.resolvePath(envPath ?? "~/.config/.env", home: home)
         let tmp = NSTemporaryDirectory()
         self.tokenCachePath = "\(tmp)sketchybar-music-\(getuid()).token"
         loadCachedToken()
+    }
+
+    func configure(envPath: String?) {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        let next = Self.resolvePath(envPath ?? "~/.config/.env", home: home)
+        guard next != secretsPath else { return }
+        secretsPath = next
+        invalidateToken()
+        poll(force: true)
+    }
+
+    private static func resolvePath(_ path: String, home: String) -> String {
+        if path.hasPrefix("~/") {
+            return home + String(path.dropFirst())
+        }
+        return path
     }
 
     func start() {
