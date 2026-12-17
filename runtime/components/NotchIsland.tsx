@@ -14,6 +14,7 @@ import {
   Row,
   Slider,
   Spacer,
+  Stack,
   Surface,
   Text,
 } from "../primitives";
@@ -55,6 +56,9 @@ export interface NotchTabProps {
   idleLeft?: Child;
   idleRight?: Child;
   idle?: Child;
+  peekLeft?: Child;
+  peekRight?: Child;
+  peekBottom?: Child;
   peek?: Child;
   panel?: Child;
 }
@@ -86,6 +90,9 @@ interface NotchContextValue {
   expansion: IslandExpansion;
   notchWidth: number;
   notchHeight: number;
+  pillWidth: number;
+  pillHeight: number;
+  switcherWidth: number;
   theme: NotchTheme;
   weather?: WeatherConfig;
   timerPresets: number[];
@@ -120,12 +127,15 @@ export function NotchTab({
   icon,
   isOff = false,
   idleWingWidth = 44,
-  peekWingWidth = 110,
-  peekHeight = 52,
-  panelHeight = 132,
+  peekWingWidth = 154,
+  peekHeight = 48,
+  panelHeight = 114,
   idleLeft,
   idleRight,
   idle,
+  peekLeft,
+  peekRight,
+  peekBottom,
   peek,
   panel,
 }: NotchTabProps): VNode | null {
@@ -150,13 +160,14 @@ export function NotchTab({
     const leftSlot = idleLeft ?? (idle ? <Icon name={icon} size={13} color={ctx.theme.accentColor ?? "primary"} /> : null);
     const rightSlot = idleRight ?? idle;
     if (!leftSlot && !rightSlot) return null;
+    const h = Math.max(ctx.notchHeight + 1, 33);
     return (
-      <Row width={ctx.notchWidth + idleWingWidth * 2} height={ctx.notchHeight} align="center" paddingX={8}>
-        <Row width={idleWingWidth - 8} height={ctx.notchHeight} align="center" justify="center">
+      <Row width={ctx.pillWidth} height={h} align="center" paddingX={6}>
+        <Row width={Math.max(16, idleWingWidth - 6)} height={h} align="center" justify="center">
           {leftSlot}
         </Row>
         <Spacer width={ctx.notchWidth} />
-        <Row width={idleWingWidth - 8} height={ctx.notchHeight} align="center" justify="center">
+        <Row width={Math.max(16, idleWingWidth - 6)} height={h} align="center" justify="center">
           {rightSlot}
         </Row>
       </Row>
@@ -164,9 +175,26 @@ export function NotchTab({
   }
 
   if (ctx.expansion === "peek") {
+    if (peekLeft !== undefined || peekRight !== undefined) {
+      const wingW = Math.max(40, Math.floor((ctx.pillWidth - ctx.notchWidth - 20) / 2));
+      return (
+        <Column key={`${id}-peek`} width={ctx.pillWidth} height={ctx.pillHeight} paddingX={10} justify="center" gap={3} enter="fade">
+          <Row width={ctx.pillWidth - 20} align="center">
+            <Row width={wingW} align="center" gap={8}>
+              {peekLeft}
+            </Row>
+            <Spacer width={ctx.notchWidth} />
+            <Row width={wingW} align="center" justify="end" gap={6}>
+              {peekRight}
+            </Row>
+          </Row>
+          {peekBottom}
+        </Column>
+      );
+    }
     const content = peek ?? idle;
     return (
-      <Row key={`${id}-peek`} flex={1} align="center" justify="center" paddingX={16} paddingTop={6} paddingBottom={8} gap={10} enter="fade">
+      <Row key={`${id}-peek`} width={ctx.pillWidth} height={ctx.pillHeight} align="center" justify="center" paddingX={16} gap={10} enter="fade">
         {content}
       </Row>
     );
@@ -174,14 +202,14 @@ export function NotchTab({
 
   const content = panel ?? peek ?? idle;
   return (
-    <Column key={`${id}-panel`} flex={1} align="stretch" justify="center" paddingX={18} paddingTop={12} paddingBottom={6} gap={8} enter="fade">
+    <Box key={`${id}-panel`} width={ctx.pillWidth} height={ctx.pillHeight} enter="fade">
       {content}
-    </Column>
+    </Box>
   );
 }
 
 export function OffTab(): VNode {
-  return <NotchTab id="off" icon="eye.slash.fill" isOff idleWingWidth={0} peekWingWidth={72} />;
+  return <NotchTab id="off" icon="eye.slash.fill" isOff idleWingWidth={0} peekWingWidth={154} />;
 }
 
 interface TrackInfo {
@@ -194,6 +222,24 @@ interface TrackInfo {
   volume: number;
   supportsVolume: boolean;
   fetchedAt: number;
+}
+
+interface SpotifyPlayerResponse {
+  is_playing?: boolean;
+  progress_ms?: number;
+  device?: { volume_percent?: number; supports_volume?: boolean };
+  item?: {
+    name?: string;
+    duration_ms?: number;
+    artists?: { name?: string }[];
+    album?: { images?: { url?: string }[] };
+  };
+}
+
+interface OpenMeteoResponse {
+  current?: { temperature_2m?: number; weather_code?: number; is_day?: number };
+  daily?: { temperature_2m_max?: number[]; temperature_2m_min?: number[] };
+  hourly?: { time?: string[]; temperature_2m?: number[]; weather_code?: number[]; is_day?: number[] };
 }
 
 function resolveSpotifyEnvPath(explicit?: string): string {
@@ -237,24 +283,6 @@ function formatDuration(ms: number): string {
   return `${min}:${sec < 10 ? "0" : ""}${sec}`;
 }
 
-interface SpotifyPlayerResponse {
-  is_playing?: boolean;
-  progress_ms?: number;
-  device?: { volume_percent?: number; supports_volume?: boolean };
-  item?: {
-    name?: string;
-    duration_ms?: number;
-    artists?: { name?: string }[];
-    album?: { images?: { url?: string }[] };
-  };
-}
-
-interface OpenMeteoResponse {
-  current?: { temperature_2m?: number; weather_code?: number; is_day?: number };
-  daily?: { temperature_2m_max?: number[]; temperature_2m_min?: number[] };
-  hourly?: { time?: string[]; temperature_2m?: number[]; weather_code?: number[]; is_day?: number[] };
-}
-
 export function MusicTab(): VNode {
   const ctx = useContext(NotchContext);
   const envPath = resolveSpotifyEnvPath(ctx?.spotifyEnvPath);
@@ -262,6 +290,14 @@ export function MusicTab(): VNode {
   const tokenRef = useRef<{ token: string; expiry: number }>({ token: "", expiry: 0 });
   const [track, setTrack] = useState<TrackInfo | null>(null);
   const [nowMs, setNowMs] = useState(Date.now);
+
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   const getToken = useCallback(async (forceRefresh = false): Promise<string | null> => {
     const now = Date.now() / 1000;
@@ -323,14 +359,6 @@ export function MusicTab(): VNode {
     return null;
   }, [getToken]);
 
-  const aliveRef = useRef(true);
-  useEffect(() => {
-    aliveRef.current = true;
-    return () => {
-      aliveRef.current = false;
-    };
-  }, []);
-
   const poll = useCallback(async () => {
     const res = await apiCall("GET", "/me/player");
     if (!res || !aliveRef.current) return;
@@ -390,38 +418,112 @@ export function MusicTab(): VNode {
     : 0;
   const progress = track && track.durationMs > 0 ? elapsedMs / track.durationMs : 0;
   const accent = ctx?.theme.accentColor ?? "accent";
+  const pillW = ctx?.pillWidth ?? 680;
+  const notchW = ctx?.notchWidth ?? 179;
+  const swW = ctx?.switcherWidth ?? 124;
+  const leftMetaW = Math.max(100, Math.floor((pillW - notchW) / 2) - 86);
 
   const idleLeft = track?.artUrl ? (
-    <Image src={track.artUrl} width={22} height={22} radius={5} clip />
+    <Image src={track.artUrl} width={24} height={24} radius={6} clip />
   ) : (
     <Icon name="music.note" size={13} color={track ? accent : "dim"} />
   );
-
   const idleRight = <Equalizer width={18} height={14} playing={Boolean(track?.isPlaying)} color={accent} />;
 
-  const peekView = track ? (
-    <Row flex={1} align="center" gap={10}>
+  const peekLeft = track ? (
+    <Row align="center" gap={8} flex={1}>
       {track.artUrl ? (
-        <Image src={track.artUrl} width={30} height={30} radius={7} clip />
+        <Image src={track.artUrl} width={28} height={28} radius={7} clip />
       ) : (
-        <Box width={30} height={30} radius={7} background="surface" align="center" justify="center">
-          <Icon name="music.note" size={14} color="dim" />
+        <Box width={28} height={28} radius={7} background="surface" align="center" justify="center">
+          <Icon name="music.note" size={13} color="dim" />
         </Box>
       )}
       <Column flex={1} gap={1}>
-        <Marquee size={12.5} weight="semibold" color="primary">
+        <Marquee size={12} weight="semibold" color="primary">
           {track.title}
         </Marquee>
-        <Text size={11} color="dim">
+        <Marquee size={10.5} weight="medium" color="dim">
           {track.artist || "Spotify"}
+        </Marquee>
+      </Column>
+    </Row>
+  ) : (
+    <Row align="center" gap={8}>
+      <Box width={28} height={28} radius={7} background="surface" align="center" justify="center">
+        <Icon name="music.note" size={13} color="dim" />
+      </Box>
+      <Column gap={1}>
+        <Text size={12} weight="semibold" color="dim">
+          Nothing playing
+        </Text>
+        <Text size={10.5} color="faint">
+          Spotify
         </Text>
       </Column>
-      <Row align="center" gap={4}>
-        <Button icon="backward.fill" size={12} diameter={26} onClick={() => sendAction("POST", "/me/player/previous")} />
+    </Row>
+  );
+
+  const peekRight = track ? (
+    <Row align="center" gap={4}>
+      <Button icon="backward.fill" size={12} diameter={26} onClick={() => sendAction("POST", "/me/player/previous")} />
+      <Button
+        icon={track.isPlaying ? "pause.fill" : "play.fill"}
+        size={13.5}
+        diameter={28}
+        onClick={() =>
+          sendAction("PUT", track.isPlaying ? "/me/player/pause" : "/me/player/play", (p) => ({
+            ...p,
+            isPlaying: !p.isPlaying,
+            progressMs: elapsedMs,
+            fetchedAt: Date.now(),
+          }))
+        }
+      />
+      <Button icon="forward.fill" size={12} diameter={26} onClick={() => sendAction("POST", "/me/player/next")} />
+      <Box width={4} />
+      <Equalizer width={16} height={14} playing={track.isPlaying} color={accent} />
+    </Row>
+  ) : null;
+
+  const peekBottom = track ? (
+    <Slider
+      width={pillW - 20}
+      height={4}
+      baseHeight={3}
+      hoverHeight={3}
+      showKnobOnHover={false}
+      value={progress}
+      fillColor={accent}
+    />
+  ) : null;
+
+  const panelView = track ? (
+    <Box width={pillW} height={114}>
+      <Row position="absolute" x={18} y={14} align="center" gap={14}>
+        {track.artUrl ? (
+          <Image src={track.artUrl} width={56} height={56} radius={12} clip />
+        ) : (
+          <Box width={56} height={56} radius={12} background="surface" align="center" justify="center">
+            <Icon name="music.note" size={22} color="dim" />
+          </Box>
+        )}
+        <Column width={leftMetaW} gap={3}>
+          <Marquee size={15} weight="semibold" color="primary">
+            {track.title}
+          </Marquee>
+          <Marquee size={12.5} weight="medium" color="dim">
+            {track.artist || "Spotify"}
+          </Marquee>
+        </Column>
+      </Row>
+
+      <Row position="absolute" x={Math.round(pillW / 2 - 56)} y={42} width={112} align="center" justify="between">
+        <Button icon="backward.fill" size={13.5} diameter={32} onClick={() => sendAction("POST", "/me/player/previous")} />
         <Button
           icon={track.isPlaying ? "pause.fill" : "play.fill"}
-          size={13}
-          diameter={28}
+          size={15}
+          diameter={32}
           onClick={() =>
             sendAction("PUT", track.isPlaying ? "/me/player/pause" : "/me/player/play", (p) => ({
               ...p,
@@ -431,61 +533,43 @@ export function MusicTab(): VNode {
             }))
           }
         />
-        <Button icon="forward.fill" size={12} diameter={26} onClick={() => sendAction("POST", "/me/player/next")} />
+        <Button icon="forward.fill" size={13.5} diameter={32} onClick={() => sendAction("POST", "/me/player/next")} />
       </Row>
-    </Row>
-  ) : (
-    <Row align="center" gap={8}>
-      <Icon name="music.note" size={14} color="dim" />
-      <Text size={12.5} weight="medium" color="dim">
-        Nothing playing
-      </Text>
-    </Row>
-  );
 
-  const panelView = track ? (
-    <Column gap={8}>
-      <Row align="center" gap={12}>
-        {track.artUrl ? (
-          <Image src={track.artUrl} width={52} height={52} radius={10} clip />
-        ) : (
-          <Box width={52} height={52} radius={10} background="surface" align="center" justify="center">
-            <Icon name="music.note" size={20} color="dim" />
-          </Box>
-        )}
-        <Column flex={1} gap={2}>
-          <Marquee size={14} weight="semibold" color="primary">
-            {track.title}
-          </Marquee>
-          <Text size={12} color="dim">
-            {track.artist || "Spotify"}
-          </Text>
-        </Column>
-        <Row align="center" gap={6}>
-          <Button icon="backward.fill" size={13} diameter={28} onClick={() => sendAction("POST", "/me/player/previous")} />
-          <Button
-            icon={track.isPlaying ? "pause.fill" : "play.fill"}
-            size={15}
-            diameter={32}
-            onClick={() =>
-              sendAction("PUT", track.isPlaying ? "/me/player/pause" : "/me/player/play", (p) => ({
-                ...p,
-                isPlaying: !p.isPlaying,
-                progressMs: elapsedMs,
-                fetchedAt: Date.now(),
-              }))
-            }
+      <Box position="absolute" x={pillW - 18 - swW - 30} y={18}>
+        <Equalizer width={18} height={14} playing={track.isPlaying} color={accent} />
+      </Box>
+
+      {track.supportsVolume && track.volume >= 0 && (
+        <Row position="absolute" x={pillW - 18 - 148} y={50} width={148} align="center" gap={6}>
+          <Icon name="speaker.fill" size={11} color="dim" />
+          <Slider
+            flex={1}
+            height={16}
+            baseHeight={5}
+            hoverHeight={7}
+            knobSize={11}
+            value={track.volume / 100}
+            fillColor="primary"
+            onCommit={(frac) => {
+              const pct = Math.round(frac * 100);
+              sendAction("PUT", `/me/player/volume?volume_percent=${pct}`, (p) => ({ ...p, volume: pct }));
+            }}
           />
-          <Button icon="forward.fill" size={13} diameter={28} onClick={() => sendAction("POST", "/me/player/next")} />
+          <Icon name="speaker.wave.3.fill" size={11} color="dim" />
         </Row>
-      </Row>
-      <Row align="center" gap={8}>
+      )}
+
+      <Row position="absolute" x={18} y={84} width={pillW - 36} align="center" gap={8}>
         <Text size={10.5} color="dim" tabular>
           {formatDuration(elapsedMs)}
         </Text>
         <Slider
           flex={1}
-          height={14}
+          height={16}
+          baseHeight={4}
+          hoverHeight={6}
+          knobSize={10}
           value={progress}
           fillColor={accent}
           onCommit={(frac) => {
@@ -501,50 +585,38 @@ export function MusicTab(): VNode {
           -{formatDuration(Math.max(0, track.durationMs - elapsedMs))}
         </Text>
       </Row>
-      {track.supportsVolume && track.volume >= 0 && (
-        <Row align="center" gap={8}>
-          <Icon name="speaker.fill" size={11} color="dim" />
-          <Slider
-            flex={1}
-            height={14}
-            value={track.volume / 100}
-            fillColor="primary"
-            onCommit={(frac) => {
-              const pct = Math.round(frac * 100);
-              sendAction("PUT", `/me/player/volume?volume_percent=${pct}`, (p) => ({ ...p, volume: pct }));
-            }}
-          />
-          <Icon name="speaker.wave.3.fill" size={11} color="dim" />
-        </Row>
-      )}
-    </Column>
+    </Box>
   ) : (
-    <Row align="center" justify="center" gap={10} paddingY={12}>
-      <Box width={40} height={40} radius={9} background="surface" align="center" justify="center">
-        <Icon name="music.note" size={18} color="dim" />
-      </Box>
-      <Column gap={2}>
-        <Text size={14} weight="semibold" color="dim">
-          Nothing playing
-        </Text>
-        <Text size={11.5} color="faint">
-          Spotify
-        </Text>
-      </Column>
-    </Row>
+    <Box width={pillW} height={88}>
+      <Row position="absolute" x={18} y={16} align="center" gap={14}>
+        <Box width={56} height={56} radius={12} background="surface" align="center" justify="center">
+          <Icon name="music.note" size={22} color="dim" />
+        </Box>
+        <Column gap={2}>
+          <Text size={15} weight="semibold" color="dim">
+            Nothing playing
+          </Text>
+          <Text size={12.5} weight="medium" color="faint">
+            Spotify
+          </Text>
+        </Column>
+      </Row>
+    </Box>
   );
 
   return (
     <NotchTab
       id="music"
       icon="music.note"
-      idleWingWidth={38}
-      peekWingWidth={150}
-      peekHeight={54}
-      panelHeight={track?.supportsVolume && track.volume >= 0 ? 154 : 136}
+      idleWingWidth={36}
+      peekWingWidth={164}
+      peekHeight={52}
+      panelHeight={track ? 114 : 88}
       idleLeft={idleLeft}
       idleRight={idleRight}
-      peek={peekView}
+      peekLeft={peekLeft}
+      peekRight={peekRight}
+      peekBottom={peekBottom}
       panel={panelView}
     />
   );
@@ -606,6 +678,7 @@ export function WeatherTab(): VNode {
   const location = ctx?.weather?.location ?? "San Francisco";
   const latitude = ctx?.weather?.latitude ?? 37.7749;
   const longitude = ctx?.weather?.longitude ?? -122.4194;
+  const pillW = ctx?.pillWidth ?? 680;
 
   const [data, setData] = useState<WeatherData>({
     symbol: "cloud.sun.fill",
@@ -643,10 +716,10 @@ export function WeatherTab(): VNode {
       const hi = typeof json.daily?.temperature_2m_max?.[0] === "number" ? Math.round(json.daily.temperature_2m_max[0]) : temp;
       const lo = typeof json.daily?.temperature_2m_min?.[0] === "number" ? Math.round(json.daily.temperature_2m_min[0]) : temp;
       const hourly: HourlyForecast[] = [];
-      const times: string[] = json.hourly?.time ?? [];
-      const temps: number[] = json.hourly?.temperature_2m ?? [];
-      const codes: number[] = json.hourly?.weather_code ?? [];
-      const days: number[] = json.hourly?.is_day ?? [];
+      const times = json.hourly?.time ?? [];
+      const temps = json.hourly?.temperature_2m ?? [];
+      const codes = json.hourly?.weather_code ?? [];
+      const days = json.hourly?.is_day ?? [];
       const limit = Math.min(6, times.length, temps.length, codes.length, days.length);
       for (let i = 1; i < limit; i++) {
         hourly.push({
@@ -680,65 +753,65 @@ export function WeatherTab(): VNode {
       id="weather"
       icon="cloud.sun.fill"
       idleWingWidth={42}
-      peekWingWidth={130}
-      peekHeight={52}
-      panelHeight={138}
+      peekWingWidth={154}
+      peekHeight={48}
+      panelHeight={114}
       idleLeft={<Icon name={data.symbol} size={14} color="primary" />}
       idleRight={
-        <Text size={12} weight="semibold" tabular>
+        <Text size={13} weight="semibold" tabular>
           {data.temp}
         </Text>
       }
-      peek={
-        <Row align="center" gap={12}>
-          <Icon name={data.symbol} size={22} color="primary" />
-          <Text size={20} weight="bold" tabular>
-            {data.temp}
-          </Text>
+      peekLeft={
+        <Row align="center" gap={8}>
+          <Icon name={data.symbol} size={15} color="primary" />
           <Column gap={1}>
-            <Text size={12.5} weight="semibold">
+            <Text size={12} weight="semibold">
               {data.condition}
             </Text>
-            <Text size={11} color="dim">
-              {data.location} · H:{data.high} L:{data.low}
+            <Text size={10.5} color="dim">
+              {data.location} · H {data.high} L {data.low}
             </Text>
           </Column>
         </Row>
       }
+      peekRight={
+        <Text size={14} weight="semibold" tabular>
+          {data.temp}
+        </Text>
+      }
       panel={
-        <Row align="center" justify="between" gap={16}>
-          <Row align="center" gap={12}>
-            <Icon name={data.symbol} size={28} color="primary" />
+        <Box width={pillW} height={114}>
+          <Row position="absolute" x={18} y={18} align="center" gap={12}>
+            <Icon name={data.symbol} size={30} weight="regular" color="primary" />
+            <Text size={34} weight="semibold" tabular>
+              {data.temp}
+            </Text>
             <Column gap={2}>
-              <Row align="center" gap={8}>
-                <Text size={26} weight="bold" tabular>
-                  {data.temp}
-                </Text>
-                <Text size={13} weight="semibold">
-                  {data.condition}
-                </Text>
-              </Row>
-              <Text size={11.5} color="dim">
-                {data.location} · H:{data.high} L:{data.low}
+              <Text size={15} weight="semibold">
+                {data.condition}
+              </Text>
+              <Text size={12.5} weight="medium" color="dim">
+                {data.location} · H {data.high}  L {data.low}
               </Text>
             </Column>
           </Row>
           {data.hourly.length > 0 && (
-            <Row align="center" gap={12}>
+            <Row position="absolute" x={18} y={82} width={pillW - 36} align="center" justify="between">
               {data.hourly.map((h) => (
-                <Column key={h.hour} align="center" gap={4}>
-                  <Text size={10} color="dim">
+                <Row key={h.hour} align="center" gap={5}>
+                  <Text size={11} weight="medium" color="dim">
                     {h.hour}
                   </Text>
-                  <Icon name={h.symbol} size={13} color="primary" />
-                  <Text size={11} weight="semibold" tabular>
+                  <Icon name={h.symbol} size={11.5} weight="medium" color="primary" />
+                  <Text size={12} weight="medium" tabular>
                     {h.temp}
                   </Text>
-                </Column>
+                </Row>
               ))}
             </Row>
           )}
-        </Row>
+        </Box>
       }
     />
   );
@@ -748,6 +821,7 @@ export function TimerTab(): VNode {
   const ctx = useContext(NotchContext);
   const presets = ctx?.timerPresets.length ? ctx.timerPresets : [5, 15, 25];
   const initialMins = presets[presets.length - 1] ?? 25;
+  const pillW = ctx?.pillWidth ?? 680;
 
   const [durationMs, setDurationMs] = useState(initialMins * 60_000);
   const [remainingMs, setRemainingMs] = useState(initialMins * 60_000);
@@ -794,61 +868,70 @@ export function TimerTab(): VNode {
 
   const secs = Math.ceil(remainingMs / 1000);
   const formatted = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
-  const statusLabel = done ? "Time's up" : running ? "Running" : remainingMs < durationMs ? "Paused" : "Ready";
+  const isPaused = !running && !done && remainingMs < durationMs;
+  const statusLabel = done ? "Time's up" : running ? "Running" : isPaused ? "Paused" : "Ready";
+  const showIdleTime = running || isPaused;
   const accent = ctx?.theme.accentColor ?? "accent";
 
   return (
     <NotchTab
       id="timer"
       icon="timer"
-      idleWingWidth={48}
-      peekWingWidth={130}
-      peekHeight={52}
-      panelHeight={132}
+      idleWingWidth={showIdleTime ? 59 : 36}
+      peekWingWidth={154}
+      peekHeight={48}
+      panelHeight={88}
       idleLeft={<Icon name="timer" size={13} color={running ? accent : "primary"} />}
       idleRight={
-        <Text size={12} weight="semibold" tabular color={done ? accent : "primary"}>
-          {formatted}
-        </Text>
-      }
-      peek={
-        <Row align="center" gap={12}>
-          <Icon name="timer" size={18} color={running ? accent : "primary"} />
-          <Text size={20} weight="bold" tabular>
+        showIdleTime ? (
+          <Text size={13} weight="semibold" tabular color={done ? accent : "primary"}>
             {formatted}
           </Text>
-          <Text size={12} color="dim">
-            {statusLabel}
+        ) : null
+      }
+      peekLeft={
+        <Row align="center" gap={8}>
+          <Icon name="timer" size={14} color={running ? accent : "primary"} />
+          <Text size={15} weight="semibold" tabular>
+            {formatted}
           </Text>
+        </Row>
+      }
+      peekRight={
+        <Row align="center" gap={6}>
           <Button icon={running ? "pause.fill" : "play.fill"} size={13} diameter={28} onClick={toggle} />
-          <Button icon="arrow.counterclockwise" size={12} diameter={26} onClick={reset} />
+          <Button icon="arrow.counterclockwise" size={12.5} diameter={28} onClick={reset} />
         </Row>
       }
       panel={
-        <Row align="center" justify="between" gap={16}>
-          <Column gap={2}>
-            <Text size={28} weight="bold" tabular>
+        <Box width={pillW} height={88}>
+          <Column position="absolute" x={22} y={14} gap={2}>
+            <Text size={34} weight="semibold" tabular>
               {formatted}
             </Text>
-            <Text size={11.5} color="dim">
+            <Text size={12} weight="medium" color="dim">
               {statusLabel}
             </Text>
           </Column>
-          <Row align="center" gap={6}>
+
+          <Row position="absolute" x={Math.round(pillW / 2 - 37)} y={41} width={74} align="center" justify="between">
+            <Button icon={running ? "pause.fill" : "play.fill"} size={14} diameter={30} onClick={toggle} />
+            <Button icon="arrow.counterclockwise" size={13} diameter={30} onClick={reset} />
+          </Row>
+
+          <Row position="absolute" x={pillW - 18 - (presets.length * 46 - 6)} y={44} align="center" gap={6}>
             {presets.map((mins) => (
               <Button
                 key={mins}
                 label={`${mins}m`}
+                width={40}
+                height={24}
                 active={durationMs === mins * 60_000}
                 onClick={() => selectPreset(mins)}
               />
             ))}
           </Row>
-          <Row align="center" gap={6}>
-            <Button icon={running ? "pause.fill" : "play.fill"} size={14} diameter={30} onClick={toggle} />
-            <Button icon="arrow.counterclockwise" size={13} diameter={28} onClick={reset} />
-          </Row>
-        </Row>
+        </Box>
       }
     />
   );
@@ -899,7 +982,7 @@ export function NotchIsland({
       setTabs(next);
     }
     if (next.length > 0 && !next.some((t) => t.id === activeTabId)) {
-      const fallback = (defaultMode && next.some((t) => t.id === defaultMode) ? defaultMode : next[0]!.id);
+      const fallback = defaultMode && next.some((t) => t.id === defaultMode) ? defaultMode : next[0]!.id;
       setActiveTabId(fallback);
     }
   });
@@ -957,25 +1040,33 @@ export function NotchIsland({
   const notchWidth = Math.round(screen.notchWidth || 179);
   const notchHeight = Math.round(screen.notchHeight || 32);
   const surfaceWidth = Math.floor(Math.min(Math.max(screen.width - 16, 400), 780));
-  const panelContentHeight = effectiveMeta?.panelHeight ?? 136;
-  const surfaceHeight = Math.max(176, panelContentHeight + 36);
+  const panelHeight = effectiveMeta?.panelHeight ?? 114;
+  const surfaceHeight = Math.max(156, panelHeight + 24);
 
-  const idleWing = isActiveOff ? 0 : (effectiveMeta?.idleWingWidth ?? 42);
-  const peekWing = effectiveMeta?.peekWingWidth ?? 130;
+  const idleWing = effectiveMeta?.idleWingWidth ?? 36;
+  const peekWing = effectiveMeta?.peekWingWidth ?? 154;
+  const panelHalf = Math.max(340, Math.round(notchWidth / 2) + peekWing + 24);
   const pillWidth =
     expansion === "idle"
-      ? notchWidth + idleWing * 2
+      ? isActiveOff
+        ? Math.max(notchWidth - 8, 160)
+        : notchWidth + idleWing * 2
       : expansion === "peek"
-        ? Math.min(surfaceWidth - 24, notchWidth + peekWing * 2)
-        : Math.min(surfaceWidth - 24, 540);
+        ? Math.min(surfaceWidth - 28, notchWidth + peekWing * 2)
+        : Math.min(surfaceWidth - 28, panelHalf * 2);
   const pillHeight =
     expansion === "idle"
-      ? notchHeight
+      ? isActiveOff
+        ? Math.max(notchHeight - 4, 28)
+        : Math.max(notchHeight + 1, 33)
       : expansion === "peek"
-        ? (effectiveMeta?.peekHeight ?? 52)
-        : panelContentHeight + (tabs.length > 1 ? 30 : 0);
-  const pillRadius = expansion === "idle" ? 10 : expansion === "peek" ? 18 : 24;
-  const pillEar = expansion === "idle" ? 6 : expansion === "peek" ? 10 : 14;
+        ? (effectiveMeta?.peekHeight ?? 48)
+        : panelHeight;
+  const pillRadius = expansion === "idle" ? (isActiveOff ? 8 : 10) : expansion === "peek" ? 15 : 22;
+  const pillEar = expansion === "idle" ? (isActiveOff ? 0 : 6) : expansion === "peek" ? 8 : 10;
+
+  const switcherWidth = tabs.length > 1 ? 4 + tabs.length * 30 : 0;
+  const activeIdx = Math.max(0, tabs.findIndex((t) => t.id === activeTabId));
 
   const handleHoverStart = () => {
     if (hoverOutRef.current) {
@@ -987,7 +1078,7 @@ export function NotchIsland({
         hoverInRef.current = null;
         pinnedRef.current = false;
         setExpansion("peek");
-      }, 18);
+      }, 14);
     }
   };
 
@@ -997,7 +1088,7 @@ export function NotchIsland({
       hoverInRef.current = null;
     }
     if (expansion !== "idle" && !pinnedRef.current && !hoverOutRef.current) {
-      const delay = expansion === "peek" ? 120 : 240;
+      const delay = expansion === "peek" ? 110 : 240;
       hoverOutRef.current = setTimeout(() => {
         hoverOutRef.current = null;
         setExpansion("idle");
@@ -1016,6 +1107,9 @@ export function NotchIsland({
     expansion,
     notchWidth,
     notchHeight,
+    pillWidth,
+    pillHeight,
+    switcherWidth,
     theme,
     weather,
     timerPresets,
@@ -1052,7 +1146,7 @@ export function NotchIsland({
           onHoverEnd={handleHoverEnd}
           onClick={handleClick}
         >
-          <Column width={pillWidth} height={pillHeight} align="stretch" justify="between">
+          <Box width={pillWidth} height={pillHeight}>
             <NotchContext.Provider value={ctxValue}>
               {builtinModes.map((mode) => {
                 const Tab = BUILTIN_TABS[mode];
@@ -1061,22 +1155,55 @@ export function NotchIsland({
               {children}
             </NotchContext.Provider>
             {expansion === "panel" && tabs.length > 1 && (
-              <Row justify="center" paddingBottom={8}>
-                <Row background="#ffffff16" radius={12} padding={2} gap={2} align="center">
-                  {tabs.map((tab) => (
-                    <Button
-                      key={tab.id}
-                      icon={tab.icon}
-                      size={11.5}
-                      diameter={24}
-                      active={tab.id === activeTabId}
-                      onClick={() => selectTab(tab.id)}
-                    />
-                  ))}
+              <Box
+                key="mode-switcher"
+                position="absolute"
+                x={pillWidth - 18 - switcherWidth}
+                y={14}
+                width={switcherWidth}
+                height={24}
+                background="#ffffff17"
+                radius={12}
+                enter="fade"
+              >
+                <Box
+                  key="switcher-indicator"
+                  position="absolute"
+                  x={2 + activeIdx * 30}
+                  y={2}
+                  width={30}
+                  height={20}
+                  radius={10}
+                  background="primary"
+                  spring="snappy"
+                />
+                <Row position="absolute" x={2} y={0} width={tabs.length * 30} height={24} align="center">
+                  {tabs.map((tab) => {
+                    const isSelected = tab.id === activeTabId;
+                    return (
+                      <Stack
+                        key={tab.id}
+                        width={30}
+                        height={24}
+                        radius={10}
+                        hover={isSelected ? undefined : { background: "#ffffff24" }}
+                        press={{ scale: 0.92 }}
+                        spring="crisp"
+                        onClick={() => selectTab(tab.id)}
+                      >
+                        <Icon
+                          name={tab.icon}
+                          size={11.5}
+                          weight="semibold"
+                          color={isSelected ? "ink" : "dim"}
+                        />
+                      </Stack>
+                    );
+                  })}
                 </Row>
-              </Row>
+              </Box>
             )}
-          </Column>
+          </Box>
         </Box>
       </Column>
     </Surface>

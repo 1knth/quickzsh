@@ -251,7 +251,7 @@ describe("serialization", () => {
       output: "ok panel",
     });
     const panelCommit = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
-    expect(panelCommit.surfaces[0]!.root!.children![0]!.earRadius).toBe(14);
+    expect(panelCommit.surfaces[0]!.root!.children![0]!.earRadius).toBe(10);
   });
 
   test("custom NotchTab runs hooks, renders inside the Surface, and handles clicks", async () => {

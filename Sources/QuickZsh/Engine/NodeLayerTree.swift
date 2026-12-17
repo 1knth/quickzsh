@@ -1339,6 +1339,7 @@ final class NodeLayerTree {
             )
         case .button:
             if let pill = entry.layer as? PresetPillLayer {
+                let prevActive = pill.isActive
                 pill.configure(
                     title: node.label ?? "",
                     active: node.active ?? false,
@@ -1348,6 +1349,9 @@ final class NodeLayerTree {
                     tint: (node.tint ?? node.color).map { IslandPalette.parseColor($0) },
                     background: node.background.map { IslandPalette.parseColor($0) }
                 )
+                if pill.isActive != prevActive {
+                    markActive(entry)
+                }
             } else if let button = entry.layer as? SymbolButtonLayer {
                 let color = IslandPalette.parseColor(node.color ?? node.tint)
                 button.configure(
