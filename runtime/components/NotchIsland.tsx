@@ -301,6 +301,13 @@ function parseEnvFile(path: string): Record<string, string> | null {
   }
 }
 
+function scaledTopLeft(left: number, top: number, width: number, height: number, scale: number): { x: number; y: number } {
+  return {
+    x: left - width * (1 - scale) * 0.5,
+    y: top - height * (1 - scale) * 0.5,
+  };
+}
+
 function formatDuration(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   const min = Math.floor(totalSec / 60);
@@ -440,11 +447,10 @@ export function MusicTab(): VNode | null {
     panelHeight: track ? 114 : 88,
   });
 
-  if (ctx.effectiveTabId !== "music") return null;
-
   const { geo, expansion, motionSpring, isOffIdle } = ctx;
+  const isTabActive = ctx.effectiveTabId === "music" && !isOffIdle;
+  const itemSpring: SpringPreset | undefined = isTabActive ? motionSpring : undefined;
   const accent = ctx.theme.accentColor ?? "accent";
-  const show = !isOffIdle;
 
   const sendAction = (method: string, path: string, optimistic?: (prev: TrackInfo) => TrackInfo) => {
     if (optimistic) {
@@ -460,11 +466,27 @@ export function MusicTab(): VNode | null {
     const boxX = expansion === "panel" ? geo.cl : expansion === "peek" ? geo.pl : geo.li + 6;
     const boxY = expansion === "panel" ? 16 : expansion === "peek" ? 10 : 4.5;
     const boxR = expansion === "panel" ? 12 : expansion === "peek" ? 7 : 6;
-    const textX = expansion === "panel" ? geo.cl + 70 : expansion === "peek" ? geo.pl + 38 : geo.li + 32;
-    const textY = expansion === "panel" ? 26 : 10;
+    const glyphScale = expansion === "panel" ? 1 : expansion === "peek" ? 0.62 : 0.58;
+    const textScale = expansion === "panel" ? 1 : expansion === "peek" ? 0.8 : 0.72;
+    const textPos = scaledTopLeft(
+      expansion === "panel" ? geo.cl + 70 : expansion === "peek" ? geo.pl + 38 : geo.li + 32,
+      expansion === "panel" ? 26 : 10,
+      180,
+      38,
+      textScale,
+    );
 
     return (
-      <Box key="music-empty" position="absolute" x={0} y={0} width={geo.surfaceWidth} height={geo.surfaceHeight}>
+      <Box
+        key="music-empty"
+        position="absolute"
+        x={0}
+        y={0}
+        width={geo.surfaceWidth}
+        height={geo.surfaceHeight}
+        opacity={isTabActive ? 1 : 0}
+        spring="snappy"
+      >
         <Box
           key="m-none-box"
           position="absolute"
@@ -473,35 +495,40 @@ export function MusicTab(): VNode | null {
           width={boxSize}
           height={boxSize}
           radius={boxR}
-          background={expansion === "idle" ? "clear" : "surface"}
+          background="surface"
+          opacity={expansion !== "idle" ? 1 : 0}
+          spring={itemSpring}
+        />
+        <Box
+          key="m-none-glyph"
+          position="absolute"
+          x={boxX + boxSize * 0.5 - 14}
+          y={boxY + boxSize * 0.5 - 14}
+          width={28}
+          height={28}
           align="center"
           justify="center"
-          opacity={show ? 1 : 0}
-          spring={motionSpring}
+          scale={glyphScale}
+          spring={itemSpring}
         >
-          <Icon
-            key="m-none-glyph"
-            name="music.note"
-            size={22}
-            weight="semibold"
-            color="dim"
-            scale={expansion === "panel" ? 1 : expansion === "peek" ? 0.62 : 0.58}
-            spring={motionSpring}
-          />
+          <Icon name="music.note" size={22} weight="semibold" color="dim" />
         </Box>
         <Column
           key="m-none-text"
           position="absolute"
-          x={textX}
-          y={textY}
+          x={textPos.x}
+          y={textPos.y}
+          width={180}
+          height={38}
           gap={2}
-          opacity={show && expansion !== "idle" ? 1 : 0}
-          spring={motionSpring}
+          scale={textScale}
+          opacity={expansion !== "idle" ? 1 : 0}
+          spring={itemSpring}
         >
-          <Text size={expansion === "panel" ? 15 : 12} weight="semibold" color="dim">
+          <Text size={15} weight="semibold" color="dim">
             Nothing playing
           </Text>
-          <Text size={expansion === "panel" ? 12.5 : 10.5} weight="medium" color="faint">
+          <Text size={12.5} weight="medium" color="faint">
             Spotify
           </Text>
         </Column>
@@ -520,26 +547,55 @@ export function MusicTab(): VNode | null {
   const artY = expansion === "panel" ? 14 : expansion === "peek" ? 8 : 4.5;
   const artR = expansion === "panel" ? 12 : expansion === "peek" ? 7 : 6;
 
-  const eqX = expansion === "panel" ? geo.cr - geo.switcherWidth - 30 : expansion === "peek" ? geo.pr - 18 : geo.ri - 26;
-  const eqY = expansion === "panel" ? 19 : expansion === "peek" ? 15 : 9.5;
+  const eqX = expansion === "panel" ? geo.cr - geo.switcherWidth - 30 : expansion === "peek" ? geo.pr - 20 : geo.ri - 24;
+  const eqY = expansion === "panel" ? 17 : expansion === "peek" ? 15 : 9;
 
   const notchLeft = geo.cx - geo.notchWidth / 2;
-  const peekMetaW = Math.max(80, Math.floor(notchLeft - (geo.pl + 36) - 8));
-  const panelMetaW = Math.max(120, Math.floor(notchLeft - (geo.cl + 70) - 10));
-  const metaX = expansion === "panel" ? geo.cl + 70 : expansion === "peek" ? geo.pl + 36 : geo.li + 32;
-  const metaY = expansion === "panel" ? 21 : 7;
-  const metaW = expansion === "panel" ? panelMetaW : peekMetaW;
+  const peekTextW = Math.max(80, Math.floor(notchLeft - (geo.pl + 38) - 8));
+  const panelTitleW = Math.max(120, Math.floor(notchLeft - (geo.cl + 70) - 10));
+  const panelArtistW = Math.max(100, Math.floor(geo.cx - 58 - (geo.cl + 70)));
 
-  const ctlW = expansion === "panel" ? 112 : 90;
-  const ctlX = expansion === "panel" ? Math.round(geo.cx - 56) : expansion === "peek" ? geo.pr - 118 : Math.round(geo.cx + geo.notchWidth / 2 + 12);
-  const ctlY = expansion === "panel" ? 42 : 8;
+  const titleScale = expansion === "panel" ? 1 : expansion === "peek" ? 0.8 : 0.72;
+  const titleW = Math.round((expansion === "panel" ? panelTitleW : peekTextW) / titleScale);
+  const titlePos = scaledTopLeft(
+    expansion === "panel" ? geo.cl + 70 : expansion === "peek" ? geo.pl + 38 : geo.li + 32,
+    expansion === "panel" ? 22 : expansion === "peek" ? 7 : 6,
+    titleW,
+    20,
+    titleScale,
+  );
+
+  const artistScale = expansion === "panel" ? 1 : expansion === "peek" ? 0.84 : 0.76;
+  const artistW = Math.round((expansion === "panel" ? panelArtistW : peekTextW) / artistScale);
+  const artistPos = scaledTopLeft(
+    expansion === "panel" ? geo.cl + 70 : expansion === "peek" ? geo.pl + 38 : geo.li + 32,
+    expansion === "panel" ? 43 : expansion === "peek" ? 22 : 19,
+    artistW,
+    17,
+    artistScale,
+  );
+
+  const ctlCenterX = expansion === "panel" ? geo.cx : expansion === "peek" ? geo.pr - 72 : geo.cx + geo.notchWidth / 2 + 44;
+  const ctlY = expansion === "panel" ? 58 : expansion === "peek" ? 22 : 21;
+  const ctlStep = expansion === "panel" ? 40 : 32;
+  const ctlDiameter = expansion === "panel" ? 32 : 28;
+  const ctlHalf = ctlDiameter * 0.5;
 
   const trackX = expansion === "panel" ? geo.cl : expansion === "peek" ? geo.pl : geo.li + 8;
-  const trackY = expansion === "panel" ? 84 : expansion === "peek" ? 42 : 28;
+  const trackY = expansion === "panel" ? 88 : expansion === "peek" ? 43 : 29;
   const trackW = expansion === "panel" ? geo.cr - geo.cl : expansion === "peek" ? geo.pr - geo.pl : Math.max(40, geo.idleW - 16);
 
   return (
-    <Box key="music-stage" position="absolute" x={0} y={0} width={geo.surfaceWidth} height={geo.surfaceHeight}>
+    <Box
+      key="music-stage"
+      position="absolute"
+      x={0}
+      y={0}
+      width={geo.surfaceWidth}
+      height={geo.surfaceHeight}
+      opacity={isTabActive ? 1 : 0}
+      spring="snappy"
+    >
       {track.artUrl ? (
         <Image
           key="m-art"
@@ -550,9 +606,8 @@ export function MusicTab(): VNode | null {
           height={artSize}
           radius={artR}
           src={track.artUrl}
-          opacity={show ? 1 : 0}
           clip
-          spring={motionSpring}
+          spring={itemSpring}
         />
       ) : (
         <Box
@@ -566,8 +621,7 @@ export function MusicTab(): VNode | null {
           background="surface"
           align="center"
           justify="center"
-          opacity={show ? 1 : 0}
-          spring={motionSpring}
+          spring={itemSpring}
         >
           <Icon name="music.note" size={14} color="dim" />
         </Box>
@@ -582,137 +636,175 @@ export function MusicTab(): VNode | null {
         height={14}
         playing={track.isPlaying}
         color={accent}
-        opacity={show ? 1 : 0}
-        spring={motionSpring}
+        spring={itemSpring}
       />
 
-      <Column
-        key="m-meta"
+      <Box
+        key="m-title"
         position="absolute"
-        x={metaX}
-        y={metaY}
-        width={metaW}
-        gap={expansion === "panel" ? 3 : 1}
-        opacity={show && expansion !== "idle" ? 1 : 0}
-        spring={motionSpring}
+        x={titlePos.x}
+        y={titlePos.y}
+        width={titleW}
+        height={20}
+        scale={titleScale}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
       >
-        <Marquee size={expansion === "panel" ? 15 : 12} weight="semibold" color="primary">
+        <Marquee size={15} weight="semibold" color={track.isPlaying ? "primary" : "dim"} width={titleW} height={20}>
           {track.title}
         </Marquee>
-        <Marquee size={expansion === "panel" ? 12.5 : 10.5} weight="medium" color="dim">
+      </Box>
+
+      <Box
+        key="m-artist"
+        position="absolute"
+        x={artistPos.x}
+        y={artistPos.y}
+        width={artistW}
+        height={17}
+        scale={artistScale}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
+      >
+        <Marquee size={12.5} weight="medium" color={track.isPlaying ? "dim" : "faint"} width={artistW} height={17}>
           {track.artist || "Spotify"}
         </Marquee>
-      </Column>
+      </Box>
+
+      <Button
+        key="m-prev"
+        position="absolute"
+        x={ctlCenterX - ctlStep - ctlHalf}
+        y={ctlY - ctlHalf}
+        width={ctlDiameter}
+        height={ctlDiameter}
+        icon="backward.fill"
+        size={13.5}
+        diameter={ctlDiameter}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
+        onClick={() => sendAction("POST", "/me/player/previous")}
+      />
+      <Button
+        key="m-play"
+        position="absolute"
+        x={ctlCenterX - ctlHalf}
+        y={ctlY - ctlHalf}
+        width={ctlDiameter}
+        height={ctlDiameter}
+        icon={track.isPlaying ? "pause.fill" : "play.fill"}
+        size={15}
+        diameter={ctlDiameter}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
+        onClick={() =>
+          sendAction("PUT", track.isPlaying ? "/me/player/pause" : "/me/player/play", (p) => ({
+            ...p,
+            isPlaying: !p.isPlaying,
+            progressMs: elapsedMs,
+            fetchedAt: Date.now(),
+          }))
+        }
+      />
+      <Button
+        key="m-next"
+        position="absolute"
+        x={ctlCenterX + ctlStep - ctlHalf}
+        y={ctlY - ctlHalf}
+        width={ctlDiameter}
+        height={ctlDiameter}
+        icon="forward.fill"
+        size={13.5}
+        diameter={ctlDiameter}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
+        onClick={() => sendAction("POST", "/me/player/next")}
+      />
 
       <Row
-        key="m-ctl"
+        key="m-vol"
         position="absolute"
-        x={ctlX}
-        y={ctlY}
-        width={ctlW}
+        x={geo.cr - 148}
+        y={50}
+        width={148}
         align="center"
-        justify="between"
-        opacity={show && expansion !== "idle" ? 1 : 0}
-        spring={motionSpring}
+        gap={6}
+        opacity={expansion === "panel" && track.supportsVolume && track.volume >= 0 ? 1 : 0}
+        spring={isTabActive ? "snappy" : undefined}
       >
-        <Button
-          icon="backward.fill"
-          size={expansion === "panel" ? 13.5 : 12}
-          diameter={expansion === "panel" ? 32 : 28}
-          onClick={() => sendAction("POST", "/me/player/previous")}
-        />
-        <Button
-          icon={track.isPlaying ? "pause.fill" : "play.fill"}
-          size={expansion === "panel" ? 15 : 13.5}
-          diameter={expansion === "panel" ? 32 : 28}
-          onClick={() =>
-            sendAction("PUT", track.isPlaying ? "/me/player/pause" : "/me/player/play", (p) => ({
-              ...p,
-              isPlaying: !p.isPlaying,
-              progressMs: elapsedMs,
-              fetchedAt: Date.now(),
-            }))
-          }
-        />
-        <Button
-          icon="forward.fill"
-          size={expansion === "panel" ? 13.5 : 12}
-          diameter={expansion === "panel" ? 32 : 28}
-          onClick={() => sendAction("POST", "/me/player/next")}
-        />
-      </Row>
-
-      {track.supportsVolume && track.volume >= 0 && (
-        <Row
-          key="m-vol"
-          position="absolute"
-          x={geo.cr - 148}
-          y={50}
-          width={148}
-          align="center"
-          gap={6}
-          opacity={show && expansion === "panel" ? 1 : 0}
-          spring="snappy"
-        >
-          <Icon name="speaker.fill" size={11} color="dim" />
-          <Slider
-            flex={1}
-            height={16}
-            baseHeight={5}
-            hoverHeight={7}
-            knobSize={11}
-            value={track.volume / 100}
-            fillColor="primary"
-            onCommit={(frac) => {
-              const pct = Math.round(frac * 100);
-              sendAction("PUT", `/me/player/volume?volume_percent=${pct}`, (p) => ({ ...p, volume: pct }));
-            }}
-          />
-          <Icon name="speaker.wave.3.fill" size={11} color="dim" />
-        </Row>
-      )}
-
-      <Row
-        key="m-track"
-        position="absolute"
-        x={trackX}
-        y={trackY}
-        width={trackW}
-        height={expansion === "panel" ? 16 : 6}
-        align="center"
-        gap={expansion === "panel" ? 8 : 0}
-        opacity={show && expansion !== "idle" ? 1 : 0}
-        spring={motionSpring}
-      >
-        {expansion === "panel" && (
-          <Text size={10.5} color="dim" tabular>
-            {formatDuration(elapsedMs)}
-          </Text>
-        )}
+        <Icon name="speaker.fill" size={11} color="dim" />
         <Slider
           flex={1}
-          height={expansion === "panel" ? 16 : 6}
-          baseHeight={expansion === "panel" ? 4 : 3}
-          hoverHeight={expansion === "panel" ? 6 : 3}
-          knobSize={10}
-          showKnobOnHover={expansion === "panel"}
-          value={progress}
-          fillColor={accent}
+          height={16}
+          baseHeight={5}
+          hoverHeight={7}
+          knobSize={11}
+          value={Math.max(0, track.volume) / 100}
+          fillColor="primary"
           onCommit={(frac) => {
-            const targetMs = Math.round(frac * track.durationMs);
-            sendAction("PUT", `/me/player/seek?position_ms=${targetMs}`, (p) => ({
-              ...p,
-              progressMs: targetMs,
-              fetchedAt: Date.now(),
-            }));
+            const pct = Math.round(frac * 100);
+            sendAction("PUT", `/me/player/volume?volume_percent=${pct}`, (p) => ({ ...p, volume: pct }));
           }}
         />
-        {expansion === "panel" && (
-          <Text size={10.5} color="dim" tabular>
-            -{formatDuration(Math.max(0, track.durationMs - elapsedMs))}
-          </Text>
-        )}
+        <Icon name="speaker.wave.3.fill" size={11} color="dim" />
       </Row>
+
+      <Slider
+        key="m-timeline"
+        position="absolute"
+        x={trackX}
+        y={trackY - 8}
+        width={trackW}
+        height={16}
+        baseHeight={expansion === "panel" ? 4 : 3}
+        hoverHeight={expansion === "panel" ? 6 : 3}
+        knobSize={10}
+        showKnobOnHover={expansion === "panel"}
+        value={progress}
+        fillColor={accent}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
+        onCommit={(frac) => {
+          const targetMs = Math.round(frac * track.durationMs);
+          sendAction("PUT", `/me/player/seek?position_ms=${targetMs}`, (p) => ({
+            ...p,
+            progressMs: targetMs,
+            fetchedAt: Date.now(),
+          }));
+        }}
+      />
+
+      <Text
+        key="m-elapsed"
+        position="absolute"
+        x={geo.cl}
+        y={95}
+        width={48}
+        height={14}
+        size={10.5}
+        color="dim"
+        tabular
+        opacity={expansion === "panel" ? 1 : 0}
+        spring={isTabActive ? "snappy" : undefined}
+      >
+        {formatDuration(elapsedMs)}
+      </Text>
+      <Text
+        key="m-remaining"
+        position="absolute"
+        x={geo.cr - 48}
+        y={95}
+        width={48}
+        height={14}
+        size={10.5}
+        color="dim"
+        textAlign="right"
+        tabular
+        opacity={expansion === "panel" ? 1 : 0}
+        spring={isTabActive ? "snappy" : undefined}
+      >
+        -{formatDuration(Math.max(0, track.durationMs - elapsedMs))}
+      </Text>
     </Box>
   );
 }
@@ -853,10 +945,9 @@ export function WeatherTab(): VNode | null {
     panelHeight: 114,
   });
 
-  if (ctx.effectiveTabId !== "weather") return null;
-
   const { geo, expansion, motionSpring, isOffIdle } = ctx;
-  const show = !isOffIdle;
+  const isTabActive = ctx.effectiveTabId === "weather" && !isOffIdle;
+  const itemSpring: SpringPreset | undefined = isTabActive ? motionSpring : undefined;
 
   const iconCX = expansion === "panel" ? geo.cl + 22 : expansion === "peek" ? geo.pl + 14 : geo.li + 20;
   const iconCY = expansion === "panel" ? 39 : expansion === "peek" ? 23 : 16.5;
@@ -868,11 +959,26 @@ export function WeatherTab(): VNode | null {
   const tempCY = expansion === "panel" ? 39 : expansion === "peek" ? 23 : 16.5;
   const tempScale = expansion === "panel" ? 1 : expansion === "peek" ? 0.43 : 0.39;
 
-  const detailX = expansion === "panel" ? geo.cl + 132 : expansion === "peek" ? geo.pl + 34 : geo.li + 34;
-  const detailY = expansion === "panel" ? 21 : 9;
+  const detailScale = expansion === "panel" ? 1 : 0.8;
+  const detailPos = scaledTopLeft(
+    expansion === "panel" ? geo.cl + 132 : expansion === "peek" ? geo.pl + 34 : geo.li + 34,
+    expansion === "panel" ? 21 : 9,
+    220,
+    38,
+    detailScale,
+  );
 
   return (
-    <Box key="weather-stage" position="absolute" x={0} y={0} width={geo.surfaceWidth} height={geo.surfaceHeight}>
+    <Box
+      key="weather-stage"
+      position="absolute"
+      x={0}
+      y={0}
+      width={geo.surfaceWidth}
+      height={geo.surfaceHeight}
+      opacity={isTabActive ? 1 : 0}
+      spring="snappy"
+    >
       <Box
         key="w-icon"
         position="absolute"
@@ -883,8 +989,7 @@ export function WeatherTab(): VNode | null {
         align="center"
         justify="center"
         scale={iconScale}
-        opacity={show ? 1 : 0}
-        spring={motionSpring}
+        spring={itemSpring}
       >
         <Icon name={data.symbol} size={30} weight="regular" color="primary" />
       </Box>
@@ -899,8 +1004,7 @@ export function WeatherTab(): VNode | null {
         align="center"
         justify="center"
         scale={tempScale}
-        opacity={show ? 1 : 0}
-        spring={motionSpring}
+        spring={itemSpring}
       >
         <Text size={34} weight="semibold" textAlign="center" tabular>
           {data.temp}
@@ -910,16 +1014,19 @@ export function WeatherTab(): VNode | null {
       <Column
         key="w-detail"
         position="absolute"
-        x={detailX}
-        y={detailY}
-        gap={expansion === "panel" ? 2 : 1}
-        opacity={show && expansion !== "idle" ? 1 : 0}
-        spring={motionSpring}
+        x={detailPos.x}
+        y={detailPos.y}
+        width={220}
+        height={38}
+        gap={2}
+        scale={detailScale}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
       >
-        <Text size={expansion === "panel" ? 15 : 12} weight="semibold">
+        <Text size={15} weight="semibold">
           {data.condition}
         </Text>
-        <Text size={expansion === "panel" ? 12.5 : 10.5} weight="medium" color="dim">
+        <Text size={12.5} weight="medium" color="dim">
           {data.location} · H {data.high}  L {data.low}
         </Text>
       </Column>
@@ -933,8 +1040,8 @@ export function WeatherTab(): VNode | null {
           width={geo.cr - geo.cl}
           align="center"
           justify="between"
-          opacity={show && expansion === "panel" ? 1 : 0}
-          spring="snappy"
+          opacity={expansion === "panel" ? 1 : 0}
+          spring={isTabActive ? "snappy" : undefined}
         >
           {data.hourly.map((h) => (
             <Row key={h.hour} align="center" gap={5}>
@@ -991,10 +1098,9 @@ export function TimerTab(): VNode | null {
     panelHeight: 88,
   });
 
-  if (ctx.effectiveTabId !== "timer") return null;
-
   const { geo, expansion, motionSpring, isOffIdle } = ctx;
-  const show = !isOffIdle;
+  const isTabActive = ctx.effectiveTabId === "timer" && !isOffIdle;
+  const itemSpring: SpringPreset | undefined = isTabActive ? motionSpring : undefined;
   const accent = ctx.theme.accentColor ?? "accent";
 
   const toggle = () => {
@@ -1033,11 +1139,21 @@ export function TimerTab(): VNode | null {
   const timeCY = expansion === "panel" ? 35 : expansion === "peek" ? 23 : 16.5;
   const timeScale = expansion === "panel" ? 1 : expansion === "peek" ? 0.44 : 0.39;
 
-  const btnX = expansion === "panel" ? Math.round(geo.cx - 37) : geo.pr - 66;
+  const startX = expansion === "panel" ? Math.round(geo.cx - 37) : geo.pr - 66;
+  const resetX = startX + 44;
   const btnY = expansion === "panel" ? 41 : 10;
 
   return (
-    <Box key="timer-stage" position="absolute" x={0} y={0} width={geo.surfaceWidth} height={geo.surfaceHeight}>
+    <Box
+      key="timer-stage"
+      position="absolute"
+      x={0}
+      y={0}
+      width={geo.surfaceWidth}
+      height={geo.surfaceHeight}
+      opacity={isTabActive ? 1 : 0}
+      spring="snappy"
+    >
       <Box
         key="t-icon"
         position="absolute"
@@ -1047,8 +1163,8 @@ export function TimerTab(): VNode | null {
         height={22}
         align="center"
         justify="center"
-        opacity={show && expansion !== "panel" ? 1 : 0}
-        spring={motionSpring}
+        opacity={expansion !== "panel" ? 1 : 0}
+        spring={itemSpring}
       >
         <Icon name="timer" size={14} weight="semibold" color={running ? accent : "primary"} />
       </Box>
@@ -1063,8 +1179,8 @@ export function TimerTab(): VNode | null {
         align="center"
         justify="center"
         scale={timeScale}
-        opacity={show && (expansion !== "idle" || showIdleTime) ? 1 : 0}
-        spring={motionSpring}
+        opacity={expansion !== "idle" || showIdleTime ? 1 : 0}
+        spring={itemSpring}
       >
         <Text size={34} weight="semibold" textAlign="center" tabular color={done ? accent : "primary"}>
           {formatted}
@@ -1076,28 +1192,42 @@ export function TimerTab(): VNode | null {
         position="absolute"
         x={geo.cl + 6}
         y={58}
-        opacity={show && expansion === "panel" ? 1 : 0}
-        spring="snappy"
+        opacity={expansion === "panel" ? 1 : 0}
+        spring={isTabActive ? "snappy" : undefined}
       >
         <Text size={12} weight="medium" color="dim">
           {statusLabel}
         </Text>
       </Box>
 
-      <Row
-        key="t-btns"
+      <Button
+        key="t-start"
         position="absolute"
-        x={btnX}
+        x={startX}
         y={btnY}
-        width={74}
-        align="center"
-        justify="between"
-        opacity={show && expansion !== "idle" ? 1 : 0}
-        spring={motionSpring}
-      >
-        <Button icon={running ? "pause.fill" : "play.fill"} size={14} diameter={30} onClick={toggle} />
-        <Button icon="arrow.counterclockwise" size={13} diameter={30} onClick={reset} />
-      </Row>
+        width={30}
+        height={30}
+        icon={running ? "pause.fill" : "play.fill"}
+        size={14}
+        diameter={30}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
+        onClick={toggle}
+      />
+      <Button
+        key="t-reset"
+        position="absolute"
+        x={resetX}
+        y={btnY}
+        width={30}
+        height={30}
+        icon="arrow.counterclockwise"
+        size={13}
+        diameter={30}
+        opacity={expansion !== "idle" ? 1 : 0}
+        spring={itemSpring}
+        onClick={reset}
+      />
 
       <Row
         key="t-presets"
@@ -1106,8 +1236,8 @@ export function TimerTab(): VNode | null {
         y={44}
         align="center"
         gap={6}
-        opacity={show && expansion === "panel" ? 1 : 0}
-        spring="snappy"
+        opacity={expansion === "panel" ? 1 : 0}
+        spring={isTabActive ? "snappy" : undefined}
       >
         {presets.map((mins) => (
           <Button
@@ -1152,7 +1282,7 @@ export function NotchIsland({
   );
   const [expansion, setExpansion] = useState<IslandExpansion>("idle");
   const pinnedRef = useRef(false);
-  const prevSizeRef = useRef({ w: 0, h: 0 });
+  const motionRef = useRef<{ w: number; h: number; spring: SpringPreset }>({ w: 0, h: 0, spring: "open" });
   const hoverInRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const collectedRef = useRef<RegisteredTab[]>([]);
@@ -1247,9 +1377,11 @@ export function NotchIsland({
   const pillRadius = expansion === "idle" ? (isOffIdle ? 8 : 10) : expansion === "peek" ? 15 : 22;
   const pillEar = expansion === "idle" ? (isOffIdle ? 0 : 6) : expansion === "peek" ? 8 : 10;
 
-  const growing = pillWidth > prevSizeRef.current.w + 1 || pillHeight > prevSizeRef.current.h + 1;
-  prevSizeRef.current = { w: pillWidth, h: pillHeight };
-  const motionSpring: SpringPreset = growing ? "open" : "close";
+  if (pillWidth !== motionRef.current.w || pillHeight !== motionRef.current.h) {
+    const growing = pillWidth > motionRef.current.w + 1 || pillHeight > motionRef.current.h + 1;
+    motionRef.current = { w: pillWidth, h: pillHeight, spring: growing ? "open" : "close" };
+  }
+  const motionSpring: SpringPreset = motionRef.current.spring;
 
   const switcherWidth = tabs.length > 1 ? 4 + tabs.length * 30 : 0;
   const activeIdx = Math.max(0, tabs.findIndex((t) => t.id === activeTabId));
@@ -1304,6 +1436,14 @@ export function NotchIsland({
   };
 
   const handleClick = () => {
+    if (hoverInRef.current) {
+      clearTimeout(hoverInRef.current);
+      hoverInRef.current = null;
+    }
+    if (hoverOutRef.current) {
+      clearTimeout(hoverOutRef.current);
+      hoverOutRef.current = null;
+    }
     pinnedRef.current = false;
     setExpansion((prev) => (prev === "panel" ? "idle" : "panel"));
   };
@@ -1346,7 +1486,7 @@ export function NotchIsland({
           borderWidth={0.75}
           radius={pillRadius}
           earRadius={pillEar}
-          shadow={expansion !== "idle"}
+          shadow
           shadowOpacity={expansion === "idle" ? 0 : expansion === "peek" ? 0.28 : 0.45}
           shadowRadius={16}
           shadowOffsetY={6}
@@ -1359,7 +1499,7 @@ export function NotchIsland({
           <Box
             key="stage"
             position="absolute"
-            x={Math.round((pillWidth - surfaceWidth) / 2)}
+            x={(pillWidth - surfaceWidth) / 2}
             y={0}
             width={surfaceWidth}
             height={surfaceHeight}
@@ -1376,7 +1516,7 @@ export function NotchIsland({
                 key="mode-switcher"
                 position="absolute"
                 x={geo.cr - switcherWidth}
-                y={14}
+                y={12}
                 width={switcherWidth}
                 height={24}
                 background="#ffffff17"

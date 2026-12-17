@@ -16,6 +16,7 @@ final class NodeLayerTree {
         let key: String
         let layer: CALayer
         var node: UINode
+        weak var parent: Entry?
         var configuredScale: CGFloat = 0
         var frame = CGRect.zero
         var localFrame = CGRect.zero
@@ -24,13 +25,14 @@ final class NodeLayerTree {
 
         var appliedLocalFrame = CGRect.null
         var appliedOpacity: Float = -1
+        var appliedHidden = false
         var appliedBg: SRGBColor?
         var appliedBorderColor: SRGBColor?
         var appliedBorderWidth: CGFloat = -1
         var appliedRadius: CGFloat = -1
         var appliedEarRadius: CGFloat = -1
         var appliedClip: Bool?
-        var appliedShadowActive = false
+        var appliedShadowOpacity: Float = 0
         var appliedTransformIdentity = true
 
         var opacitySpring: SpringValue?
@@ -43,6 +45,7 @@ final class NodeLayerTree {
         var earRadiusSpring: SpringValue?
         var backgroundSpring: SpringColor?
         var borderColorSpring: SpringColor?
+        var shadowOpacitySpring: SpringValue?
         var strokeEndSpring: SpringValue?
         var delayRemaining: CGFloat = 0
         var animPhase: CGFloat = 0
@@ -155,21 +158,19 @@ final class NodeLayerTree {
                 if entry.rotationSpring?.isSettled == false { needsAnim = true }
             }
         } else {
-            let targetOpFloat = Float(targetOpacity)
-            if entry.appliedOpacity != targetOpFloat {
-                entry.layer.opacity = targetOpFloat
-                entry.appliedOpacity = targetOpFloat
-            }
+            applyOpacity(Float(targetOpacity), to: entry)
             applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry)
         }
 
         if applyContainerVisuals(entry: entry, node: node, targetRadius: targetRadius, explicitSpring: explicitSpring, animated: animated, isNew: false) {
             needsAnim = true
         }
-        applyShadow(to: entry, node: node)
+        if applyShadow(to: entry, node: node, explicitSpring: explicitSpring, animated: animated, isNew: false) {
+            needsAnim = true
+        }
         configure(entry, node: node)
         entry.configuredScale = scale
-        if needsAnim || node.animate != nil || node.type == .marquee {
+        if needsAnim || (isEffectivelyVisible(entry) && (node.animate != nil || node.type == .marquee)) {
             markActive(entry)
         }
     }
@@ -332,6 +333,7 @@ final class NodeLayerTree {
             key: rootKey,
             box: layout,
             parent: rootLayer,
+            parentEntry: nil,
             parentOrigin: .zero,
             existing: existingRoot,
             animated: animated
@@ -497,6 +499,19 @@ final class NodeLayerTree {
             }
             entry.borderColorSpring = bc
         }
+        if var sh = entry.shadowOpacitySpring {
+            if sh.step(dt: dt) {
+                active = true
+                let op = Float(max(0, min(1, sh.value)))
+                entry.appliedShadowOpacity = op
+                if let notch = entry.layer as? NotchPillContainerLayer {
+                    notch.setShadowOpacity(op)
+                } else {
+                    entry.layer.shadowOpacity = op
+                }
+            }
+            entry.shadowOpacitySpring = sh
+        }
         if var strokeSpring = entry.strokeEndSpring, let shape = entry.layer as? CAShapeLayer {
             if strokeSpring.step(dt: dt) {
                 active = true
@@ -505,11 +520,12 @@ final class NodeLayerTree {
             entry.strokeEndSpring = strokeSpring
         }
 
+        let visibleNow = !isExiting && isEffectivelyVisible(entry)
         var loopOpacity: CGFloat = 1
         var loopScale: CGFloat = 1
         var loopRot: CGFloat = 0
         var loopOffsetY: CGFloat = 0
-        if !isExiting, let mode = entry.node.animate?.lowercased(), entry.frame.intersects(bounds) {
+        if visibleNow, let mode = entry.node.animate?.lowercased(), entry.frame.intersects(bounds) {
             let duration = CGFloat(max(0.2, entry.node.animateDuration ?? defaultLoopDuration(mode)))
             entry.animPhase += dt
             let t = (entry.animPhase / duration).truncatingRemainder(dividingBy: 1.0)
@@ -549,10 +565,7 @@ final class NodeLayerTree {
         if opacityChanged {
             let baseOpacity = entry.opacitySpring?.value ?? CGFloat(effectiveOpacity(for: entry))
             let op = Float(max(0, min(1, baseOpacity * loopOpacity)))
-            if op != entry.appliedOpacity {
-                entry.layer.opacity = op
-                entry.appliedOpacity = op
-            }
+            applyOpacity(op, to: entry)
         }
 
         if transformChanged {
@@ -564,9 +577,10 @@ final class NodeLayerTree {
         }
 
         if !isExiting {
+            let leafVisible = isEffectivelyVisible(entry) && entry.frame.intersects(bounds)
             switch entry.node.type {
             case .marquee:
-                if let marquee = entry.layer as? MarqueeTextLayer, marquee.tick(dt: dt, active: entry.frame.intersects(bounds)) {
+                if let marquee = entry.layer as? MarqueeTextLayer, marquee.tick(dt: dt, active: leafVisible) {
                     active = true
                 }
             case .slider:
@@ -575,7 +589,7 @@ final class NodeLayerTree {
                 if let button = entry.layer as? SymbolButtonLayer, button.step(dt: dt) { active = true }
                 else if let button = entry.layer as? PresetPillLayer, button.step(dt: dt) { active = true }
             case .equalizer:
-                if let equalizer = entry.layer as? EqualizerLayer, equalizer.tick(dt: dt, visible: entry.frame.intersects(bounds)) {
+                if let equalizer = entry.layer as? EqualizerLayer, equalizer.tick(dt: dt, visible: leafVisible) {
                     active = true
                 }
             case .circle:
@@ -910,12 +924,62 @@ final class NodeLayerTree {
         }
     }
 
+    private func isEffectivelyVisible(_ entry: Entry) -> Bool {
+        var cur: Entry? = entry
+        while let e = cur {
+            if e.appliedHidden || (e.appliedOpacity >= 0 && e.appliedOpacity < 0.005) {
+                return false
+            }
+            cur = e.parent
+        }
+        return true
+    }
+
+    private func applyOpacity(_ op: Float, to entry: Entry) {
+        if op != entry.appliedOpacity {
+            entry.layer.opacity = op
+            entry.appliedOpacity = op
+        }
+        let hidden = op < 0.005
+        if hidden != entry.appliedHidden {
+            entry.layer.isHidden = hidden
+            entry.appliedHidden = hidden
+            syncDynamicDescendants(entry, visible: !hidden && isEffectivelyVisible(entry))
+        }
+    }
+
+    private func syncDynamicDescendants(_ entry: Entry, visible: Bool) {
+        switch entry.node.type {
+        case .equalizer:
+            if let eq = entry.layer as? EqualizerLayer {
+                _ = eq.tick(dt: 0, visible: visible)
+            }
+        case .marquee:
+            if let marquee = entry.layer as? MarqueeTextLayer {
+                if visible {
+                    markActive(entry)
+                } else {
+                    _ = marquee.tick(dt: 0, active: false)
+                }
+            }
+        default:
+            if visible && entry.node.animate != nil {
+                markActive(entry)
+            }
+        }
+        for child in entry.children {
+            if child.appliedHidden { continue }
+            syncDynamicDescendants(child, visible: visible)
+        }
+    }
+
     @discardableResult
     private func reconcile(
         _ node: UINode,
         key: String,
         box: LayoutBox,
         parent: CALayer,
+        parentEntry: Entry?,
         parentOrigin: CGPoint,
         existing: Entry?,
         animated: Bool
@@ -927,6 +991,7 @@ final class NodeLayerTree {
            current.configuredScale == scale,
            current.frame == box.frame,
            current.localFrame == local {
+            current.parent = parentEntry
             return current
         }
 
@@ -953,6 +1018,7 @@ final class NodeLayerTree {
             previousNode = nil
         }
 
+        entry.parent = parentEntry
         if entry.layer.superlayer !== parent {
             parent.addSublayer(entry.layer)
         }
@@ -960,14 +1026,8 @@ final class NodeLayerTree {
         entry.localFrame = local
         if let notch = entry.layer as? NotchPillContainerLayer {
             notch.setScale(scale)
-            let prevLayoutW = notch.layoutWidth
-            notch.layoutWidth = local.width
-            if !isNew && prevLayoutW != local.width && notch.bounds.width > 0 {
-                notch.updatePath(
-                    bottomRadius: max(0, entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(node.radius ?? 0)),
-                    earRadius: max(0, entry.appliedEarRadius >= 0 ? entry.appliedEarRadius : CGFloat(node.earRadius ?? 0))
-                )
-            }
+            let canvasSize = parent.bounds.width > 0 && parent.bounds.height > 0 ? parent.bounds.size : bounds.size
+            notch.setCanvasSize(canvasSize)
         }
 
         let targetOpacity = CGFloat(effectiveOpacity(for: entry))
@@ -996,9 +1056,7 @@ final class NodeLayerTree {
                 entry.rotationSpring = SpringValue(startRot, config: pxConfig)
                 entry.offsetXSpring = SpringValue(startOX, config: pxConfig)
                 entry.offsetYSpring = SpringValue(startOY, config: pxConfig)
-                let opF = Float(max(0, min(1, startOpacity)))
-                entry.layer.opacity = opF
-                entry.appliedOpacity = opF
+                applyOpacity(Float(max(0, min(1, startOpacity))), to: entry)
                 applyGeometry(local, to: entry)
                 applyTransform(scale: startScale, rotationDeg: startRot, offsetX: startOX, offsetY: startOY, to: entry)
                 if let delay = node.delay, delay > 0 {
@@ -1053,8 +1111,7 @@ final class NodeLayerTree {
                 entry.opacitySpring?.set(targetOpacity, config: config)
                 needsAnim = true
             } else if entry.appliedOpacity != targetOpFloat {
-                entry.layer.opacity = targetOpFloat
-                entry.appliedOpacity = targetOpFloat
+                applyOpacity(targetOpFloat, to: entry)
             }
 
             if entry.scaleSpring != nil || enterPatch?.scale != nil || (!isNew && node.scale != previousNode?.scale) {
@@ -1090,11 +1147,7 @@ final class NodeLayerTree {
             if entry.appliedLocalFrame != local {
                 applyGeometry(local, to: entry)
             }
-            let targetOpFloat = Float(targetOpacity)
-            if entry.appliedOpacity != targetOpFloat {
-                entry.layer.opacity = targetOpFloat
-                entry.appliedOpacity = targetOpFloat
-            }
+            applyOpacity(Float(targetOpacity), to: entry)
             applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry)
         }
 
@@ -1104,7 +1157,9 @@ final class NodeLayerTree {
 
         let ownChanged = isNew || entry.configuredScale != scale || previousNode.map { !$0.ownPropsEqual(node) } ?? true
         if ownChanged {
-            applyShadow(to: entry, node: node)
+            if applyShadow(to: entry, node: node, explicitSpring: explicitSpring, animated: animated, isNew: isNew) {
+                needsAnim = true
+            }
         }
         if ownChanged || node.type == .slider {
             configure(entry, node: node)
@@ -1114,11 +1169,13 @@ final class NodeLayerTree {
             applyGeometry(local, to: entry)
         }
 
-        if needsAnim || node.animate != nil || node.type == .marquee {
+        if needsAnim || (isEffectivelyVisible(entry) && (node.animate != nil || node.type == .marquee)) {
             markActive(entry)
         }
 
+        let isNotchContainer = entry.layer is NotchPillContainerLayer
         let childParent = (entry.layer as? NotchPillContainerLayer)?.contentLayer ?? entry.layer
+        let childParentOrigin = isNotchContainer ? parentOrigin : box.frame.origin
         let childNodes = node.children
         let childCount = childNodes?.count ?? 0
         if childCount == 0 {
@@ -1153,7 +1210,8 @@ final class NodeLayerTree {
                     if oldChild.node === child
                         && oldChild.configuredScale == scale
                         && oldChild.frame == childBox.frame
-                        && oldChild.localFrame == childBox.frame.offsetBy(dx: -box.frame.origin.x, dy: -box.frame.origin.y) {
+                        && oldChild.localFrame == childBox.frame.offsetBy(dx: -childParentOrigin.x, dy: -childParentOrigin.y) {
+                        oldChild.parent = entry
                         continue
                     }
                     let updated = reconcile(
@@ -1161,7 +1219,8 @@ final class NodeLayerTree {
                         key: oldChild.key,
                         box: childBox,
                         parent: childParent,
-                        parentOrigin: box.frame.origin,
+                        parentEntry: entry,
+                        parentOrigin: childParentOrigin,
                         existing: oldChild,
                         animated: animated
                     )
@@ -1184,7 +1243,8 @@ final class NodeLayerTree {
                         key: cKey,
                         box: box.children[index],
                         parent: childParent,
-                        parentOrigin: box.frame.origin,
+                        parentEntry: entry,
+                        parentOrigin: childParentOrigin,
                         existing: existingChild,
                         animated: animated
                     )
@@ -1235,13 +1295,17 @@ final class NodeLayerTree {
                 updateShapePath(shape, node: entry.node)
             }
         default:
-            entry.layer.bounds = CGRect(origin: .zero, size: rect.size)
-            entry.layer.position = CGPoint(x: rect.midX, y: rect.midY)
-            if !deferNotchPath, let notch = entry.layer as? NotchPillContainerLayer {
-                notch.updatePath(
-                    bottomRadius: max(0, entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)),
-                    earRadius: max(0, entry.appliedEarRadius >= 0 ? entry.appliedEarRadius : CGFloat(entry.node.earRadius ?? 0))
-                )
+            if let notch = entry.layer as? NotchPillContainerLayer {
+                notch.pillRect = rect
+                if !deferNotchPath {
+                    notch.updatePath(
+                        bottomRadius: max(0, entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)),
+                        earRadius: max(0, entry.appliedEarRadius >= 0 ? entry.appliedEarRadius : CGFloat(entry.node.earRadius ?? 0))
+                    )
+                }
+            } else {
+                entry.layer.bounds = CGRect(origin: .zero, size: rect.size)
+                entry.layer.position = CGPoint(x: rect.midX, y: rect.midY)
             }
         }
     }
@@ -1398,7 +1462,7 @@ final class NodeLayerTree {
             if let eq = entry.layer as? EqualizerLayer {
                 eq.isPlaying = node.playing ?? false
                 eq.accentColor = IslandPalette.parseColor(node.color ?? node.tint)
-                _ = eq.tick(dt: 0, visible: true)
+                _ = eq.tick(dt: 0, visible: isEffectivelyVisible(entry))
             }
         case .image:
             configureImage(entry, source: node.src)
@@ -1429,37 +1493,48 @@ final class NodeLayerTree {
         }
     }
 
-    private func applyShadow(to entry: Entry, node: UINode) {
+    private func applyShadow(to entry: Entry, node: UINode, explicitSpring: SpringConfig?, animated: Bool, isNew: Bool) -> Bool {
         let enabled = node.shadow == true || node.shadowColor != nil || node.shadowRadius != nil || node.shadowOpacity != nil
-        if let notch = entry.layer as? NotchPillContainerLayer {
-            guard enabled else {
-                if entry.appliedShadowActive {
-                    notch.setShadow(color: IslandPalette.blackCG, radius: 0, opacity: 0, offsetY: 0)
-                    entry.appliedShadowActive = false
-                }
-                return
+        let isNotch = entry.layer is NotchPillContainerLayer
+        let targetOpacity: Float = enabled ? Float(node.shadowOpacity ?? (isNotch ? 0.45 : 0.35)) : 0
+
+        if enabled {
+            let color = IslandPalette.parseCGColor(node.shadowColor, fallback: IslandPalette.blackCG)
+            let radius = CGFloat(node.shadowRadius ?? (isNotch ? 16 : 12))
+            let offsetY = CGFloat(node.shadowOffsetY ?? (isNotch ? 6 : 4))
+            if let notch = entry.layer as? NotchPillContainerLayer {
+                notch.setShadowStyle(color: color, radius: radius, offsetY: offsetY)
+            } else {
+                entry.layer.shadowColor = color
+                entry.layer.shadowRadius = radius
+                entry.layer.shadowOffset = CGSize(width: 0, height: offsetY)
             }
-            entry.appliedShadowActive = true
-            notch.setShadow(
-                color: IslandPalette.parseCGColor(node.shadowColor, fallback: IslandPalette.blackCG),
-                radius: CGFloat(node.shadowRadius ?? 16),
-                opacity: Float(node.shadowOpacity ?? 0.45),
-                offsetY: CGFloat(node.shadowOffsetY ?? 6)
-            )
-            return
         }
-        guard enabled else {
-            if entry.appliedShadowActive {
-                entry.layer.shadowOpacity = 0
-                entry.appliedShadowActive = false
+
+        if animated, explicitSpring != nil, !isNew {
+            let cfg = SpringConfig.snappy
+            if entry.shadowOpacitySpring != nil {
+                entry.shadowOpacitySpring?.set(CGFloat(targetOpacity), config: cfg)
+                return entry.shadowOpacitySpring?.isSettled == false
             }
-            return
+            if abs(entry.appliedShadowOpacity - targetOpacity) > 0.001 {
+                entry.shadowOpacitySpring = SpringValue(CGFloat(entry.appliedShadowOpacity), config: cfg)
+                entry.shadowOpacitySpring?.set(CGFloat(targetOpacity), config: cfg)
+                return true
+            }
+            return false
         }
-        entry.appliedShadowActive = true
-        entry.layer.shadowColor = IslandPalette.parseCGColor(node.shadowColor, fallback: IslandPalette.blackCG)
-        entry.layer.shadowRadius = CGFloat(node.shadowRadius ?? 12)
-        entry.layer.shadowOpacity = Float(node.shadowOpacity ?? 0.35)
-        entry.layer.shadowOffset = CGSize(width: 0, height: CGFloat(node.shadowOffsetY ?? 4))
+
+        entry.shadowOpacitySpring = nil
+        if isNew || entry.appliedShadowOpacity != targetOpacity {
+            entry.appliedShadowOpacity = targetOpacity
+            if let notch = entry.layer as? NotchPillContainerLayer {
+                notch.setShadowOpacity(targetOpacity)
+            } else {
+                entry.layer.shadowOpacity = targetOpacity
+            }
+        }
+        return false
     }
 
     private func configureShape(_ shape: CAShapeLayer, entry: Entry, node: UINode) {
@@ -1607,15 +1682,19 @@ final class NodeLayerTree {
         }
     }
 
-    private func hitTest(_ entry: Entry, at point: CGPoint, where predicate: (Entry) -> Bool) -> Entry? {
-        if entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return nil }
-        if entry.node.clip == true && !entry.frame.contains(point) { return nil }
+    private func hitTest(_ entry: Entry, parentOrigin: CGPoint = .zero, at point: CGPoint, where predicate: (Entry) -> Bool) -> Entry? {
+        if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return nil }
+        let isNotch = entry.layer is NotchPillContainerLayer
+        let live = liveFrame(of: entry, parentOrigin: parentOrigin)
+        let hitRect = isNotch ? live.union(entry.frame) : entry.frame
+        if entry.node.clip == true && !hitRect.contains(point) { return nil }
+        let childOrigin = isNotch ? parentOrigin : live.origin
         for child in entry.children.reversed() {
-            if let hit = hitTest(child, at: point, where: predicate) {
+            if let hit = hitTest(child, parentOrigin: childOrigin, at: point, where: predicate) {
                 return hit
             }
         }
-        return entry.frame.contains(point) && predicate(entry) ? entry : nil
+        return hitRect.contains(point) && predicate(entry) ? entry : nil
     }
 
     private func clickHit(_ point: CGPoint) -> Entry? {
@@ -1653,7 +1732,7 @@ final class NodeLayerTree {
     }
 
     private func visibleHit(_ entry: Entry, parentOrigin: CGPoint, at point: CGPoint, margin: CGFloat) -> Bool {
-        if entry.appliedOpacity == 0 || (entry.node.opacity ?? 1) <= 0.01 { return false }
+        if entry.appliedHidden || entry.appliedOpacity == 0 || (entry.node.opacity ?? 1) <= 0.01 { return false }
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
         let union = live.union(entry.frame)
         if entry.node.clip == true && !union.insetBy(dx: -margin, dy: -margin).contains(point) {
@@ -1662,8 +1741,9 @@ final class NodeLayerTree {
         if isVisuallyPainted(entry.node) && union.insetBy(dx: -margin, dy: -margin).contains(point) {
             return true
         }
+        let childOrigin = (entry.layer is NotchPillContainerLayer) ? parentOrigin : live.origin
         for child in entry.children.reversed() {
-            if visibleHit(child, parentOrigin: live.origin, at: point, margin: margin) {
+            if visibleHit(child, parentOrigin: childOrigin, at: point, margin: margin) {
                 return true
             }
         }
@@ -1671,11 +1751,12 @@ final class NodeLayerTree {
     }
 
     private func collectVisibleBounds(_ entry: Entry, parentOrigin: CGPoint) -> CGRect {
-        if entry.appliedOpacity == 0 || (entry.node.opacity ?? 1) <= 0.01 { return .null }
+        if entry.appliedHidden || entry.appliedOpacity == 0 || (entry.node.opacity ?? 1) <= 0.01 { return .null }
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
         var acc = isVisuallyPainted(entry.node) ? live.union(entry.frame) : .null
+        let childOrigin = (entry.layer is NotchPillContainerLayer) ? parentOrigin : live.origin
         for child in entry.children {
-            let cb = collectVisibleBounds(child, parentOrigin: live.origin)
+            let cb = collectVisibleBounds(child, parentOrigin: childOrigin)
             if !cb.isNull {
                 acc = acc.isNull ? cb : acc.union(cb)
             }
@@ -1693,12 +1774,16 @@ final class NodeLayerTree {
             || entry.node.type == .slider
     }
 
-    private func collectHoverChain(_ entry: Entry, at point: CGPoint, out: inout [Entry]) -> Bool {
-        if entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return false }
-        if !entry.frame.contains(point) {
+    private func collectHoverChain(_ entry: Entry, parentOrigin: CGPoint, at point: CGPoint, out: inout [Entry]) -> Bool {
+        if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return false }
+        let isNotch = entry.layer is NotchPillContainerLayer
+        let live = liveFrame(of: entry, parentOrigin: parentOrigin)
+        let hitRect = isNotch ? live.union(entry.frame).insetBy(dx: -2, dy: -2) : entry.frame
+        let childOrigin = isNotch ? parentOrigin : live.origin
+        if !hitRect.contains(point) {
             if entry.node.clip == true { return false }
             for child in entry.children.reversed() {
-                if collectHoverChain(child, at: point, out: &out) {
+                if collectHoverChain(child, parentOrigin: childOrigin, at: point, out: &out) {
                     return true
                 }
             }
@@ -1709,7 +1794,7 @@ final class NodeLayerTree {
             out.append(entry)
         }
         for child in entry.children.reversed() {
-            if collectHoverChain(child, at: point, out: &out) {
+            if collectHoverChain(child, parentOrigin: childOrigin, at: point, out: &out) {
                 return true
             }
         }
@@ -1719,7 +1804,7 @@ final class NodeLayerTree {
     private func hoverChain(at point: CGPoint) -> [Entry] {
         guard let rootEntry else { return [] }
         var chain: [Entry] = []
-        _ = collectHoverChain(rootEntry, at: point, out: &chain)
+        _ = collectHoverChain(rootEntry, parentOrigin: .zero, at: point, out: &chain)
         return chain
     }
 
@@ -1827,14 +1912,20 @@ private final class NotchPillContainerLayer: CALayer {
     let contentLayer = CALayer()
     private let maskLayer = CAShapeLayer()
     private let rimLayer = CAShapeLayer()
-    var layoutWidth: CGFloat = 0
+    var pillRect: CGRect = .zero
+    private var canvasSize: CGSize = .zero
+    private var rimAlpha: CGFloat = 0
+    private var rimWidth: CGFloat = 0
+    private var lastPathKey: (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (-1, -1, -1, -1, -1, -1)
 
     override init() {
         super.init()
         masksToBounds = false
         shadowLayer.fillColor = IslandPalette.blackCG
         shadowLayer.shadowOpacity = 0
+        shadowLayer.opacity = 0
         shadowLayer.isHidden = true
+        shadowLayer.contentsScale = 1
         addSublayer(shadowLayer)
         fillLayer.fillColor = nil
         addSublayer(fillLayer)
@@ -1842,6 +1933,7 @@ private final class NotchPillContainerLayer: CALayer {
         rimLayer.fillColor = nil
         rimLayer.strokeColor = nil
         rimLayer.lineWidth = 0
+        rimLayer.isHidden = true
         addSublayer(rimLayer)
     }
 
@@ -1854,12 +1946,24 @@ private final class NotchPillContainerLayer: CALayer {
     func setScale(_ scale: CGFloat) {
         if contentsScale != scale {
             contentsScale = scale
-            shadowLayer.contentsScale = scale
             fillLayer.contentsScale = scale
             contentLayer.contentsScale = scale
             maskLayer.contentsScale = scale
             rimLayer.contentsScale = scale
         }
+    }
+
+    func setCanvasSize(_ size: CGSize) {
+        guard size != canvasSize, size.width > 0, size.height > 0 else { return }
+        canvasSize = size
+        let rect = CGRect(origin: .zero, size: size)
+        bounds = rect
+        position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        shadowLayer.frame = rect
+        fillLayer.frame = rect
+        rimLayer.frame = rect
+        contentLayer.frame = rect
+        maskLayer.frame = rect
     }
 
     func setFillColor(_ color: CGColor?) {
@@ -1868,62 +1972,93 @@ private final class NotchPillContainerLayer: CALayer {
 
     func setRimColor(_ color: CGColor?) {
         rimLayer.strokeColor = color
+        rimAlpha = color?.alpha ?? 0
+        syncRimVisibility()
     }
 
     func setRimWidth(_ width: CGFloat) {
         rimLayer.lineWidth = width
+        rimWidth = width
+        syncRimVisibility()
     }
 
-    func setShadow(color: CGColor, radius: CGFloat, opacity: Float, offsetY: CGFloat) {
+    private func syncRimVisibility() {
+        let hidden = rimAlpha <= 0.005 || rimWidth <= 0
+        if rimLayer.isHidden != hidden {
+            rimLayer.isHidden = hidden
+            if !hidden, let p = fillLayer.path {
+                rimLayer.path = p
+            }
+        }
+    }
+
+    func setShadowStyle(color: CGColor, radius: CGFloat, offsetY: CGFloat) {
         shadowLayer.shadowColor = color
         shadowLayer.shadowRadius = radius
-        shadowLayer.shadowOpacity = opacity
         shadowLayer.shadowOffset = CGSize(width: 0, height: offsetY)
-        shadowLayer.isHidden = opacity <= 0.005
+    }
+
+    func setShadowOpacity(_ opacity: Float) {
+        let clamped = max(0, min(1, opacity))
+        shadowLayer.shadowOpacity = clamped
+        shadowLayer.opacity = clamped > 0.005 ? 1 : 0
+        let hidden = clamped <= 0.005
+        if shadowLayer.isHidden != hidden {
+            shadowLayer.isHidden = hidden
+            if !hidden, let p = fillLayer.path {
+                shadowLayer.path = p
+                shadowLayer.shadowPath = p
+            }
+        }
     }
 
     func setClip(_ clip: Bool) {
         contentLayer.mask = clip ? maskLayer : nil
+        if clip, let p = fillLayer.path {
+            maskLayer.path = p
+        }
     }
 
     func updatePath(bottomRadius: CGFloat, earRadius: CGFloat) {
-        let b = bounds
-        let contentW = layoutWidth > 0 ? layoutWidth : b.width
-        let offsetX = (b.width - contentW) * 0.5
-        shadowLayer.frame = b
-        fillLayer.frame = b
-        rimLayer.frame = b
-        contentLayer.frame = CGRect(x: offsetX, y: 0, width: contentW, height: b.height)
-        maskLayer.frame = CGRect(origin: .zero, size: contentLayer.bounds.size)
-        guard b.width > 0 && b.height > 0 else {
-            shadowLayer.path = nil
-            shadowLayer.shadowPath = nil
-            fillLayer.path = nil
-            maskLayer.path = nil
-            rimLayer.path = nil
+        let r = pillRect
+        guard r.width > 0 && r.height > 0 else {
+            if fillLayer.path != nil {
+                lastPathKey = (-1, -1, -1, -1, -1, -1)
+                shadowLayer.path = nil
+                shadowLayer.shadowPath = nil
+                fillLayer.path = nil
+                maskLayer.path = nil
+                rimLayer.path = nil
+            }
             return
         }
-        let path = PillShape.path(
-            centerX: b.width / 2,
-            width: b.width,
-            height: b.height,
+        let key = (r.minX, r.minY, r.width, r.height, bottomRadius, earRadius)
+        if key == lastPathKey { return }
+        lastPathKey = key
+
+        var path = PillShape.path(
+            centerX: r.midX,
+            width: r.width,
+            height: r.height,
             bottomRadius: bottomRadius,
             earRadius: earRadius
         )
+        if abs(r.minY) > 0.01 {
+            var transform = CGAffineTransform(translationX: 0, y: r.minY)
+            if let shifted = path.copy(using: &transform) {
+                path = shifted
+            }
+        }
         fillLayer.path = path
-        rimLayer.path = path
-        shadowLayer.path = path
-        shadowLayer.shadowPath = path
-        if abs(offsetX) < 0.01 {
+        if !rimLayer.isHidden {
+            rimLayer.path = path
+        }
+        if contentLayer.mask != nil {
             maskLayer.path = path
-        } else {
-            maskLayer.path = PillShape.path(
-                centerX: contentW / 2,
-                width: b.width,
-                height: b.height,
-                bottomRadius: bottomRadius,
-                earRadius: earRadius
-            )
+        }
+        if !shadowLayer.isHidden {
+            shadowLayer.path = path
+            shadowLayer.shadowPath = path
         }
     }
 }

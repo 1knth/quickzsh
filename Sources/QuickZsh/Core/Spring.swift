@@ -231,7 +231,8 @@ private final class DisplayScheduler: NSObject {
                 ?? NSScreen.screens.first
             guard let screen else { return }
             let dl = screen.displayLink(target: self, selector: #selector(onVSync(_:)))
-            dl.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+            let maxFps = Float(max(60, min(120, screen.maximumFramesPerSecond)))
+            dl.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: maxFps, preferred: maxFps)
             dl.isPaused = clocks.isEmpty
             dl.add(to: .main, forMode: .common)
             link = dl
@@ -266,6 +267,7 @@ private final class DisplayScheduler: NSObject {
         }
 
         private func stopLink() {
+            guard link?.isPaused == false || activity != nil else { return }
             link?.isPaused = true
             lastTime = 0
             if let activity {
@@ -275,10 +277,10 @@ private final class DisplayScheduler: NSObject {
         }
 
         @objc private func onVSync(_ sender: CADisplayLink) {
-            let now = CACurrentMediaTime()
+            let stamp = sender.timestamp > 0 ? sender.timestamp : CACurrentMediaTime()
             let fallback = sender.duration > 0 ? CGFloat(sender.duration) : (1.0 / 60.0)
-            let rawDt = lastTime > 0 ? CGFloat(now - lastTime) : fallback
-            lastTime = now
+            let rawDt = lastTime > 0 ? CGFloat(stamp - lastTime) : fallback
+            lastTime = stamp
             let dt = max(1.0 / 240.0, min(rawDt, 1.0 / 30.0))
 
             var dead: [ObjectIdentifier] = []

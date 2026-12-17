@@ -420,7 +420,9 @@ private final class GenericSurfaceView: NSView {
     private var menuBarGuard: MenuBarGuard?
     private var globalMonitor: Any?
     private var localMonitor: Any?
+    private var hoverSafetyTimer: Timer?
     private var cgDisplayBounds: CGRect = .zero
+    private var screenOriginX: CGFloat = 0
     private var primaryScreenHeight: CGFloat = 956
     private var surfaceOpacitySpring: SpringValue?
     private var surfaceScaleSpring: SpringValue?
@@ -576,6 +578,8 @@ private final class GenericSurfaceView: NSView {
 
     func setDisplay(_ id: CGDirectDisplayID) {
         cgDisplayBounds = CGDisplayBounds(id)
+        let matched = NSScreen.screens.first(where: { NotchMetrics.displayID(for: $0) == id }) ?? NSScreen.main ?? NSScreen.screens.first
+        screenOriginX = matched?.frame.minX ?? cgDisplayBounds.minX
         primaryScreenHeight = NSScreen.screens.first?.frame.height ?? cgDisplayBounds.height
         clock.setDisplay(id)
     }
@@ -626,6 +630,8 @@ private final class GenericSurfaceView: NSView {
     }
 
     private func removePointerMonitors() {
+        hoverSafetyTimer?.invalidate()
+        hoverSafetyTimer = nil
         if let globalMonitor {
             NSEvent.removeMonitor(globalMonitor)
             self.globalMonitor = nil
@@ -633,6 +639,20 @@ private final class GenericSurfaceView: NSView {
         if let localMonitor {
             NSEvent.removeMonitor(localMonitor)
             self.localMonitor = nil
+        }
+    }
+
+    private func syncHoverSafetyTimer() {
+        let shouldRun = clickThroughMode == .empty && (tree.hasHover || (menuBarGuard?.isArmed ?? false))
+        if shouldRun {
+            if hoverSafetyTimer == nil {
+                hoverSafetyTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
+                    self?.handleGlobalPointer()
+                }
+            }
+        } else if hoverSafetyTimer != nil {
+            hoverSafetyTimer?.invalidate()
+            hoverSafetyTimer = nil
         }
     }
 
@@ -652,6 +672,7 @@ private final class GenericSurfaceView: NSView {
                     tree.handleHover(at: nil)
                 }
                 if !(suppressMenuBar && (menuBarGuard?.isArmed ?? false)) {
+                    syncHoverSafetyTimer()
                     return
                 }
             } else {
@@ -673,7 +694,6 @@ private final class GenericSurfaceView: NSView {
                 let cgPt = CGPoint(x: mouse.x, y: primaryScreenHeight - mouse.y)
                 let content = tree.visibleContentBounds()
                 if !content.isNull {
-                    let screenOriginX = panel.screen?.frame.minX ?? cgDisplayBounds.minX
                     let offsetX = frame.minX - screenOriginX
                     let left = cgDisplayBounds.origin.x + offsetX + content.minX
                     let right = cgDisplayBounds.origin.x + offsetX + content.maxX
@@ -683,6 +703,8 @@ private final class GenericSurfaceView: NSView {
                 }
             }
         }
+
+        syncHoverSafetyTimer()
     }
 
     override func updateTrackingAreas() {
