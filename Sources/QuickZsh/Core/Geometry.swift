@@ -480,23 +480,19 @@ enum PillShape {
     static func path(centerX: CGFloat, width: CGFloat, height: CGFloat, bottomRadius: CGFloat, earRadius: CGFloat) -> CGPath {
         let w = max(width, 20)
         let h = max(height, 10)
-        let r = min(bottomRadius, w / 2, h / 2)
-        let e = min(earRadius, h * 0.35, 14)
+        let r = max(0, min(bottomRadius, w / 2, h / 2))
+        let e = max(0, min(earRadius, h * 0.35, 14))
         let x0 = centerX - w / 2
         let x1 = centerX + w / 2
 
         let k: CGFloat = 0.58
         let p = CGMutablePath()
         p.move(to: CGPoint(x: x0 - e, y: 0))
-        if e > 0.25 {
-            p.addCurve(
-                to: CGPoint(x: x0, y: e),
-                control1: CGPoint(x: x0 - e * (1 - k), y: 0),
-                control2: CGPoint(x: x0, y: e * (1 - k))
-            )
-        } else {
-            p.addLine(to: CGPoint(x: x0, y: 0))
-        }
+        p.addCurve(
+            to: CGPoint(x: x0, y: e),
+            control1: CGPoint(x: x0 - e * (1 - k), y: 0),
+            control2: CGPoint(x: x0, y: e * (1 - k))
+        )
         p.addLine(to: CGPoint(x: x0, y: h - r))
         p.addCurve(
             to: CGPoint(x: x0 + r, y: h),
@@ -510,15 +506,11 @@ enum PillShape {
             control2: CGPoint(x: x1, y: h - r * (1 - k))
         )
         p.addLine(to: CGPoint(x: x1, y: e))
-        if e > 0.25 {
-            p.addCurve(
-                to: CGPoint(x: x1 + e, y: 0),
-                control1: CGPoint(x: x1, y: e * (1 - k)),
-                control2: CGPoint(x: x1 + e * (1 - k), y: 0)
-            )
-        } else {
-            p.addLine(to: CGPoint(x: x1, y: 0))
-        }
+        p.addCurve(
+            to: CGPoint(x: x1 + e, y: 0),
+            control1: CGPoint(x: x1, y: e * (1 - k)),
+            control2: CGPoint(x: x1 + e * (1 - k), y: 0)
+        )
         p.closeSubpath()
         return p
     }

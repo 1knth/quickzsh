@@ -167,13 +167,28 @@ final class MarqueeTextLayer: CALayer {
         updateLayout(scrollOffset: 0)
     }
 
-    func setLayout(position: CGPoint, unscaledSize: CGSize, scale: CGFloat) {
+    func setLayout(position: CGPoint, unscaledSize: CGSize, scale: CGFloat, spring: SpringConfig? = nil) {
         if anchorPoint != .zero { anchorPoint = .zero }
         let newBounds = CGRect(origin: .zero, size: unscaledSize)
         let sizeChanged = bounds.size != newBounds.size
+        let posChanged = self.position != position
+        let animate = spring != nil && bounds.width > 0
+        let presPos = animate && posChanged ? (presentation()?.position ?? self.position) : self.position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
         if sizeChanged { bounds = newBounds }
-        if self.position != position { self.position = position }
+        if posChanged { self.position = position }
         transform = CATransform3DMakeScale(scale, scale, 1)
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: position)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
         if sizeChanged {
             lastScrollOffset = -1
             lastMaskWidth = -1
@@ -328,15 +343,57 @@ final class SymbolButtonLayer: CALayer {
         iconLayer.contents = IslandFont.symbolImage(symbol, pointSize: pointSize, weight: weight, color: tint, scale: scale)
     }
 
-    func setCenter(_ center: CGPoint, diameter: CGFloat) {
-        guard center != lastCenter || diameter != lastDiameter else { return }
+    func setCenter(_ center: CGPoint, diameter: CGFloat, spring: SpringConfig? = nil) {
+        let changed = center != lastCenter || diameter != lastDiameter
+        guard changed || spring == nil else { return }
+        let hadLayout = lastDiameter > 0
+        let posChanged = center != lastCenter
+        let sizeChanged = diameter != lastDiameter
         lastCenter = center
         lastDiameter = diameter
         let d = diameter
-        frame = CGRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d)
-        bgLayer.frame = bounds
-        bgLayer.cornerRadius = d / 2
-        iconLayer.frame = bounds
+        let newBounds = CGRect(x: 0, y: 0, width: d, height: d)
+        let mid = CGPoint(x: d / 2, y: d / 2)
+        let r = d / 2
+        let animate = spring != nil && hadLayout
+
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+        let presBgBounds = animate && sizeChanged ? (bgLayer.presentation()?.bounds ?? bgLayer.bounds) : bgLayer.bounds
+        let presBgPos = animate && sizeChanged ? (bgLayer.presentation()?.position ?? bgLayer.position) : bgLayer.position
+        let presBgRad = animate && sizeChanged ? (bgLayer.presentation()?.cornerRadius ?? bgLayer.cornerRadius) : bgLayer.cornerRadius
+        let presIconBounds = animate && sizeChanged ? (iconLayer.presentation()?.bounds ?? iconLayer.bounds) : iconLayer.bounds
+        let presIconPos = animate && sizeChanged ? (iconLayer.presentation()?.position ?? iconLayer.position) : iconLayer.position
+
+        bounds = newBounds
+        position = center
+        bgLayer.bounds = newBounds
+        bgLayer.position = mid
+        bgLayer.cornerRadius = r
+        iconLayer.bounds = newBounds
+        iconLayer.position = mid
+
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: center)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+                bgLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBgBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+                bgLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presBgPos), to: NSValue(point: mid)), forKey: "position")
+                bgLayer.add(spring.makeAnimation(keyPath: "cornerRadius", from: presBgRad, to: r), forKey: "cornerRadius")
+                iconLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presIconBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+                iconLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presIconPos), to: NSValue(point: mid)), forKey: "position")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+            bgLayer.removeAnimation(forKey: "bounds")
+            bgLayer.removeAnimation(forKey: "position")
+            bgLayer.removeAnimation(forKey: "cornerRadius")
+            iconLayer.removeAnimation(forKey: "bounds")
+            iconLayer.removeAnimation(forKey: "position")
+        }
     }
 
     func step(dt: CGFloat) -> Bool {
@@ -464,15 +521,37 @@ final class PresetPillLayer: CALayer {
         applyPaint()
     }
 
-    func setRect(_ rect: CGRect, cornerRadius: CGFloat? = nil) {
-        guard rect != lastRect || cornerRadius != lastCornerRadius else { return }
+    func setRect(_ rect: CGRect, cornerRadius: CGFloat? = nil, spring: SpringConfig? = nil) {
+        let changed = rect != lastRect || cornerRadius != lastCornerRadius
+        guard changed || spring == nil else { return }
+        let hadLayout = lastRect != .zero
+        let newBounds = CGRect(origin: .zero, size: rect.size)
+        let newPos = CGPoint(x: rect.midX, y: rect.midY)
+        let posChanged = position != newPos
+        let sizeChanged = bounds.size != newBounds.size
+        let animate = spring != nil && hadLayout
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+
         lastRect = rect
         lastCornerRadius = cornerRadius
         if anchorPoint != CGPoint(x: 0.5, y: 0.5) { anchorPoint = CGPoint(x: 0.5, y: 0.5) }
-        bounds = CGRect(origin: .zero, size: rect.size)
-        position = CGPoint(x: rect.midX, y: rect.midY)
+        bounds = newBounds
+        position = newPos
         bgLayer.frame = bounds
         bgLayer.cornerRadius = cornerRadius ?? rect.height / 2
+
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: newPos)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
 
         let labelH = labelSize.height
         if hasIcon {
@@ -719,8 +798,10 @@ final class SliderLayer: CALayer {
 
     override init() {
         super.init()
+        trackLayer.anchorPoint = CGPoint(x: 0, y: 0.5)
         trackLayer.backgroundColor = trackColor.cgColor
         trackLayer.cornerCurve = .continuous
+        fillLayer.anchorPoint = CGPoint(x: 0, y: 0.5)
         fillLayer.backgroundColor = fillColor.cgColor
         fillLayer.cornerCurve = .continuous
         knobLayer.backgroundColor = fillColor.cgColor
@@ -742,16 +823,42 @@ final class SliderLayer: CALayer {
         fatalError()
     }
 
+    func setRect(_ rect: CGRect, spring: SpringConfig? = nil) {
+        let newBounds = CGRect(origin: .zero, size: rect.size)
+        let newPos = CGPoint(x: rect.midX, y: rect.midY)
+        let hadLayout = bounds.width > 0
+        let posChanged = position != newPos
+        let sizeChanged = bounds.size != newBounds.size
+        let animate = spring != nil && hadLayout
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+
+        bounds = newBounds
+        position = newPos
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: newPos)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
+        layoutParts(spring: animate ? spring : nil)
+    }
+
     func step(dt: CGFloat) -> Bool {
         let a = hoverSpring.step(dt: dt)
         let b = dragSpring.step(dt: dt)
         let c = fillSpring.step(dt: dt)
         guard a || b || c else { return false }
-        layoutParts()
+        layoutParts(spring: nil)
         return true
     }
 
-    func layoutParts() {
+    func layoutParts(spring: SpringConfig? = nil) {
         let h = max(0, min(1, hoverSpring.value))
         let d = max(0, min(1, dragSpring.value))
         let active = max(h, d)
@@ -759,20 +866,57 @@ final class SliderLayer: CALayer {
         let midY = bounds.height / 2
         let w = bounds.width
 
-        trackLayer.frame = CGRect(x: 0, y: midY - th / 2, width: w, height: th)
-        trackLayer.cornerRadius = th / 2
-
+        let newTrackBounds = CGRect(x: 0, y: 0, width: w, height: th)
+        let newTrackPos = CGPoint(x: 0, y: midY)
         let frac = max(0, min(1, fillSpring.value))
         let fw = w * frac
-        fillLayer.frame = CGRect(x: 0, y: midY - th / 2, width: max(fw, fw > 0.1 ? th : 0), height: th)
-        fillLayer.cornerRadius = th / 2
-
+        let newFillBounds = CGRect(x: 0, y: 0, width: max(fw, fw > 0.1 ? th : 0), height: th)
         let kAlpha = showKnobOnHover ? active : 0
         let kd = knobSize + (knobDragSize - knobSize) * d
         let kx = max(kd / 2, min(w - kd / 2, fw))
-        knobLayer.frame = CGRect(x: kx - kd / 2, y: midY - kd / 2, width: kd, height: kd)
+        let newKnobBounds = CGRect(x: 0, y: 0, width: kd, height: kd)
+        let newKnobPos = CGPoint(x: kx, y: midY)
+
+        let presTrackBounds = spring != nil ? (trackLayer.presentation()?.bounds ?? trackLayer.bounds) : newTrackBounds
+        let presTrackPos = spring != nil ? (trackLayer.presentation()?.position ?? trackLayer.position) : newTrackPos
+        let presFillBounds = spring != nil ? (fillLayer.presentation()?.bounds ?? fillLayer.bounds) : newFillBounds
+        let presFillPos = spring != nil ? (fillLayer.presentation()?.position ?? fillLayer.position) : newTrackPos
+        let presKnobPos = spring != nil ? (knobLayer.presentation()?.position ?? knobLayer.position) : newKnobPos
+
+        trackLayer.bounds = newTrackBounds
+        trackLayer.position = newTrackPos
+        trackLayer.cornerRadius = th / 2
+        fillLayer.bounds = newFillBounds
+        fillLayer.position = newTrackPos
+        fillLayer.cornerRadius = th / 2
+        knobLayer.bounds = newKnobBounds
+        knobLayer.position = newKnobPos
         knobLayer.cornerRadius = kd / 2
         knobLayer.opacity = Float(kAlpha)
+
+        if let spring {
+            if presTrackBounds != newTrackBounds {
+                trackLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presTrackBounds), to: NSValue(rect: newTrackBounds)), forKey: "bounds")
+            }
+            if presTrackPos != newTrackPos {
+                trackLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presTrackPos), to: NSValue(point: newTrackPos)), forKey: "position")
+            }
+            if presFillBounds != newFillBounds {
+                fillLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presFillBounds), to: NSValue(rect: newFillBounds)), forKey: "bounds")
+            }
+            if presFillPos != newTrackPos {
+                fillLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presFillPos), to: NSValue(point: newTrackPos)), forKey: "position")
+            }
+            if presKnobPos != newKnobPos {
+                knobLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presKnobPos), to: NSValue(point: newKnobPos)), forKey: "position")
+            }
+        } else {
+            trackLayer.removeAnimation(forKey: "bounds")
+            trackLayer.removeAnimation(forKey: "position")
+            fillLayer.removeAnimation(forKey: "bounds")
+            fillLayer.removeAnimation(forKey: "position")
+            knobLayer.removeAnimation(forKey: "position")
+        }
     }
 
     func fractionFor(pointInParent p: CGPoint) -> CGFloat {
@@ -928,9 +1072,30 @@ final class SegmentedLayer: CALayer {
         layoutParts()
     }
 
-    func setRect(_ rect: CGRect) {
+    func setRect(_ rect: CGRect, spring: SpringConfig? = nil) {
+        let newBounds = CGRect(origin: .zero, size: rect.size)
+        let newPos = CGPoint(x: rect.midX, y: rect.midY)
+        let hadLayout = lastBounds.size != .zero
+        let posChanged = position != newPos
         let sizeChanged = rect.size != lastBounds.size
-        frame = rect
+        let animate = spring != nil && hadLayout
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+
+        bounds = newBounds
+        position = newPos
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: newPos)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
+
         guard sizeChanged else { return }
         lastBounds = bounds
         let tx = 2 + CGFloat(selectedIndex) * segWidth

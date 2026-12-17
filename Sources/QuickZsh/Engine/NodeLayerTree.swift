@@ -33,21 +33,17 @@ final class NodeLayerTree {
         var appliedEarRadius: CGFloat = -1
         var appliedClip: Bool?
         var appliedShadowOpacity: Float = 0
-        var appliedTransformIdentity = true
+        var appliedTransform = CATransform3DIdentity
         var isPainted = false
         var isHoverable = false
 
         var opacitySpring: SpringValue?
-        var frameSprings: [SpringValue]?
         var scaleSpring: SpringValue?
         var rotationSpring: SpringValue?
         var offsetXSpring: SpringValue?
         var offsetYSpring: SpringValue?
-        var radiusSpring: SpringValue?
-        var earRadiusSpring: SpringValue?
         var backgroundSpring: SpringColor?
         var borderColorSpring: SpringColor?
-        var shadowOpacitySpring: SpringValue?
         var strokeEndSpring: SpringValue?
         var delayRemaining: CGFloat = 0
         var animPhase: CGFloat = 0
@@ -162,6 +158,16 @@ final class NodeLayerTree {
         return true
     }
 
+    private func usesCPUSpring(_ entry: Entry) -> Bool {
+        entry.delayRemaining > 0
+            || entry.node.animate != nil
+            || entry.opacitySpring != nil
+            || entry.scaleSpring != nil
+            || entry.rotationSpring != nil
+            || entry.offsetXSpring != nil
+            || entry.offsetYSpring != nil
+    }
+
     private func applyDirectLeafUpdate(entry: Entry, previousNode: UINode, node: UINode, animated: Bool) {
         entry.refreshFlags()
         let targetOpacity = CGFloat(effectiveOpacity(for: entry))
@@ -174,28 +180,38 @@ final class NodeLayerTree {
         var needsAnim = false
 
         if animated, let config = explicitSpring {
-            let pxConfig = config.pixel
             let opacityConfig = (config == .open || config == .close) ? SpringConfig.snappy : config
-            let targetOpFloat = Float(targetOpacity)
-            if entry.opacitySpring != nil {
-                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
-                if entry.opacitySpring?.isSettled == false { needsAnim = true }
-            } else if entry.appliedOpacity >= 0 && abs(entry.appliedOpacity - targetOpFloat) > 0.001 {
-                entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: opacityConfig)
-                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
-                needsAnim = true
-            }
-            if entry.scaleSpring != nil || node.scale != previousNode.scale {
-                if entry.scaleSpring == nil { entry.scaleSpring = SpringValue(CGFloat(previousNode.scale ?? 1), config: config) }
-                entry.scaleSpring?.set(targetScale, config: config)
-                if entry.scaleSpring?.isSettled == false { needsAnim = true }
-            }
-            if entry.rotationSpring != nil || node.rotation != previousNode.rotation {
-                if entry.rotationSpring == nil { entry.rotationSpring = SpringValue(CGFloat(previousNode.rotation ?? 0), config: pxConfig) }
-                entry.rotationSpring?.set(targetRotation, config: pxConfig)
-                if entry.rotationSpring?.isSettled == false { needsAnim = true }
+            if usesCPUSpring(entry) {
+                let pxConfig = config.pixel
+                let targetOpFloat = Float(targetOpacity)
+                if entry.opacitySpring != nil {
+                    entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
+                    if entry.opacitySpring?.isSettled == false { needsAnim = true }
+                } else if entry.appliedOpacity >= 0 && abs(entry.appliedOpacity - targetOpFloat) > 0.001 {
+                    entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: opacityConfig)
+                    entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
+                    needsAnim = true
+                }
+                if entry.scaleSpring != nil || node.scale != previousNode.scale {
+                    if entry.scaleSpring == nil { entry.scaleSpring = SpringValue(CGFloat(previousNode.scale ?? 1), config: config) }
+                    entry.scaleSpring?.set(targetScale, config: config)
+                    if entry.scaleSpring?.isSettled == false { needsAnim = true }
+                }
+                if entry.rotationSpring != nil || node.rotation != previousNode.rotation {
+                    if entry.rotationSpring == nil { entry.rotationSpring = SpringValue(CGFloat(previousNode.rotation ?? 0), config: pxConfig) }
+                    entry.rotationSpring?.set(targetRotation, config: pxConfig)
+                    if entry.rotationSpring?.isSettled == false { needsAnim = true }
+                }
+            } else {
+                applyOpacity(Float(targetOpacity), to: entry, spring: opacityConfig)
+                applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry, spring: config)
             }
         } else {
+            entry.opacitySpring = nil
+            entry.scaleSpring = nil
+            entry.rotationSpring = nil
+            entry.offsetXSpring = nil
+            entry.offsetYSpring = nil
             applyOpacity(Float(targetOpacity), to: entry)
             applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry)
         }
@@ -203,9 +219,7 @@ final class NodeLayerTree {
         if applyContainerVisuals(entry: entry, node: node, targetRadius: targetRadius, explicitSpring: explicitSpring, animated: animated, isNew: false) {
             needsAnim = true
         }
-        if applyShadow(to: entry, node: node, explicitSpring: explicitSpring, animated: animated, isNew: false) {
-            needsAnim = true
-        }
+        applyShadow(to: entry, node: node, explicitSpring: explicitSpring, animated: animated, isNew: false)
         configure(entry, node: node)
         entry.configuredScale = scale
         if needsAnim || (isEffectivelyVisible(entry) && (node.animate != nil || node.type == .marquee)) {
@@ -223,7 +237,9 @@ final class NodeLayerTree {
     ) -> Bool {
         guard isVisualContainer(node) else { return false }
         var needsAnim = false
-        if animated, let config = explicitSpring, !isNew {
+        let animSpring = (animated && !isNew) ? explicitSpring : nil
+
+        if let config = animSpring {
             if node.gradient == nil {
                 let targetBg = effectiveBackground(for: entry).map { IslandPalette.parseSRGB($0) }
                 if entry.backgroundSpring != nil {
@@ -243,45 +259,25 @@ final class NodeLayerTree {
             }
 
             let targetBc = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) }
-            let rimConfig = (entry.layer is NotchPillContainerLayer) ? SpringConfig.snappy : config
-            if entry.borderColorSpring != nil {
-                entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: rimConfig)
-                if entry.borderColorSpring?.isSettled == false { needsAnim = true }
-            } else if entry.appliedBorderColor != targetBc {
-                entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: rimConfig)
-                entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: rimConfig)
-                if entry.borderColorSpring?.isSettled == false { needsAnim = true }
-            }
-
-            let pxConfig = config.pixel
-            if entry.radiusSpring != nil {
-                entry.radiusSpring?.set(targetRadius, config: pxConfig)
-                if entry.radiusSpring?.isSettled == false { needsAnim = true }
-            } else if abs(entry.appliedRadius - targetRadius) > 0.001 {
-                entry.radiusSpring = SpringValue(max(0, entry.appliedRadius), config: pxConfig)
-                entry.radiusSpring?.set(targetRadius, config: pxConfig)
-                if entry.radiusSpring?.isSettled == false { needsAnim = true }
-            }
-
             if let notch = entry.layer as? NotchPillContainerLayer {
-                let targetEar = CGFloat(node.earRadius ?? 0)
-                if entry.earRadiusSpring != nil {
-                    entry.earRadiusSpring?.set(targetEar, config: pxConfig)
-                    if entry.earRadiusSpring?.isSettled == false { needsAnim = true }
-                } else if entry.appliedEarRadius >= 0 && abs(entry.appliedEarRadius - targetEar) > 0.001 {
-                    entry.earRadiusSpring = SpringValue(max(0, entry.appliedEarRadius), config: pxConfig)
-                    entry.earRadiusSpring?.set(targetEar, config: pxConfig)
-                    if entry.earRadiusSpring?.isSettled == false { needsAnim = true }
-                } else {
-                    entry.appliedEarRadius = targetEar
-                    notch.updatePath(bottomRadius: max(0, entry.appliedRadius), earRadius: targetEar)
+                entry.borderColorSpring = nil
+                if entry.appliedBorderColor != targetBc {
+                    notch.setRimColor(targetBc, spring: .snappy)
+                    entry.appliedBorderColor = targetBc
+                }
+            } else {
+                if entry.borderColorSpring != nil {
+                    entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: config)
+                    if entry.borderColorSpring?.isSettled == false { needsAnim = true }
+                } else if entry.appliedBorderColor != targetBc {
+                    entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: config)
+                    entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: config)
+                    if entry.borderColorSpring?.isSettled == false { needsAnim = true }
                 }
             }
         } else {
             entry.backgroundSpring = nil
             entry.borderColorSpring = nil
-            entry.radiusSpring = nil
-            entry.earRadiusSpring = nil
             let targetBg = node.gradient == nil ? effectiveBackground(for: entry).map { IslandPalette.parseSRGB($0) } : nil
             if entry.appliedBg != targetBg {
                 if let notch = entry.layer as? NotchPillContainerLayer {
@@ -294,27 +290,39 @@ final class NodeLayerTree {
             let targetBc = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) }
             if entry.appliedBorderColor != targetBc {
                 if let notch = entry.layer as? NotchPillContainerLayer {
-                    notch.setRimColor(targetBc?.cgColor)
+                    notch.setRimColor(targetBc, spring: nil)
                 } else {
                     entry.layer.borderColor = targetBc?.cgColor
                 }
                 entry.appliedBorderColor = targetBc
             }
-            if let notch = entry.layer as? NotchPillContainerLayer {
-                let targetEar = CGFloat(node.earRadius ?? 0)
-                if entry.appliedRadius != targetRadius || entry.appliedEarRadius != targetEar {
-                    entry.appliedRadius = targetRadius
-                    entry.appliedEarRadius = targetEar
-                    notch.updatePath(bottomRadius: targetRadius, earRadius: targetEar)
-                }
-            } else if entry.appliedRadius != targetRadius {
-                entry.layer.cornerRadius = targetRadius
+        }
+
+        if let notch = entry.layer as? NotchPillContainerLayer {
+            let targetEar = CGFloat(node.earRadius ?? 0)
+            if entry.appliedRadius != targetRadius || entry.appliedEarRadius != targetEar {
                 entry.appliedRadius = targetRadius
-                if entry.appliedShadowOpacity > 0.005 {
-                    updateGenericShadowPath(for: entry)
+                entry.appliedEarRadius = targetEar
+                if !entry.appliedLocalFrame.isNull {
+                    notch.setGeometry(rect: entry.appliedLocalFrame, bottomRadius: targetRadius, earRadius: targetEar, spring: animSpring)
                 }
             }
+        } else if entry.appliedRadius != targetRadius {
+            let presRad = animSpring != nil ? (entry.layer.presentation()?.cornerRadius ?? entry.layer.cornerRadius) : targetRadius
+            entry.layer.cornerRadius = targetRadius
+            entry.appliedRadius = targetRadius
+            if let spring = animSpring {
+                if abs(presRad - targetRadius) > 0.01 {
+                    entry.layer.add(spring.makeAnimation(keyPath: "cornerRadius", from: presRad, to: targetRadius), forKey: "cornerRadius")
+                }
+            } else {
+                entry.layer.removeAnimation(forKey: "cornerRadius")
+            }
+            if entry.appliedShadowOpacity > 0.005 {
+                updateGenericShadowPath(for: entry, spring: animSpring)
+            }
         }
+
         let targetBW = CGFloat(node.borderWidth ?? 0)
         if entry.appliedBorderWidth != targetBW {
             if let notch = entry.layer as? NotchPillContainerLayer {
@@ -436,87 +444,41 @@ final class NodeLayerTree {
         var active = false
         var transformChanged = false
         var opacityChanged = false
-        var notchPathDirty = false
 
-        if var springs = entry.frameSprings {
-            var moved = false
-            for index in 0..<4 {
-                if springs[index].step(dt: dt) { moved = true }
-            }
-            entry.frameSprings = springs
-            if moved {
-                active = true
-                let rect = CGRect(x: springs[0].value, y: springs[1].value, width: springs[2].value, height: springs[3].value)
-                applyGeometry(rect, to: entry, deferNotchPath: true)
-                if entry.layer is NotchPillContainerLayer {
-                    notchPathDirty = true
-                }
-            }
-        }
         if var spring = entry.opacitySpring {
             if spring.step(dt: dt) {
                 active = true
                 opacityChanged = true
             }
-            entry.opacitySpring = spring
+            entry.opacitySpring = (!isExiting && entry.node.animate == nil && spring.isSettled) ? nil : spring
         }
         if var s = entry.scaleSpring {
             if s.step(dt: dt) {
                 active = true
                 transformChanged = true
             }
-            entry.scaleSpring = s
+            entry.scaleSpring = (!isExiting && entry.node.animate == nil && s.isSettled) ? nil : s
         }
         if var r = entry.rotationSpring {
             if r.step(dt: dt) {
                 active = true
                 transformChanged = true
             }
-            entry.rotationSpring = r
+            entry.rotationSpring = (!isExiting && entry.node.animate == nil && r.isSettled) ? nil : r
         }
         if var ox = entry.offsetXSpring {
             if ox.step(dt: dt) {
                 active = true
                 transformChanged = true
             }
-            entry.offsetXSpring = ox
+            entry.offsetXSpring = (!isExiting && entry.node.animate == nil && ox.isSettled) ? nil : ox
         }
         if var oy = entry.offsetYSpring {
             if oy.step(dt: dt) {
                 active = true
                 transformChanged = true
             }
-            entry.offsetYSpring = oy
-        }
-        if var rad = entry.radiusSpring {
-            if rad.step(dt: dt) {
-                active = true
-                let v = max(0, rad.value)
-                entry.appliedRadius = v
-                if entry.layer is NotchPillContainerLayer {
-                    notchPathDirty = true
-                } else {
-                    entry.layer.cornerRadius = v
-                    if entry.appliedShadowOpacity > 0.005 {
-                        updateGenericShadowPath(for: entry)
-                    }
-                }
-            }
-            entry.radiusSpring = rad
-        }
-        if var ear = entry.earRadiusSpring, entry.layer is NotchPillContainerLayer {
-            if ear.step(dt: dt) {
-                active = true
-                entry.appliedEarRadius = max(0, ear.value)
-                notchPathDirty = true
-            }
-            entry.earRadiusSpring = ear
-        }
-        if notchPathDirty, let notch = entry.layer as? NotchPillContainerLayer {
-            notch.updatePath(
-                bottomRadius: max(0, entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)),
-                earRadius: max(0, entry.appliedEarRadius >= 0 ? entry.appliedEarRadius : CGFloat(entry.node.earRadius ?? 0))
-            )
+            entry.offsetYSpring = (!isExiting && entry.node.animate == nil && oy.isSettled) ? nil : oy
         }
         if var bg = entry.backgroundSpring {
             if bg.step(dt: dt) {
@@ -531,7 +493,7 @@ final class NodeLayerTree {
                 }
                 entry.appliedBg = cleared ? nil : srgb
             }
-            entry.backgroundSpring = bg
+            entry.backgroundSpring = bg.isSettled ? nil : bg
         }
         if var bc = entry.borderColorSpring {
             if bc.step(dt: dt) {
@@ -540,27 +502,13 @@ final class NodeLayerTree {
                 let cleared = srgb.a <= 0.001 && bc.isSettled
                 let cg = cleared ? nil : srgb.cgColor
                 if let notch = entry.layer as? NotchPillContainerLayer {
-                    notch.setRimColor(cg)
+                    notch.setRimColor(cleared ? nil : srgb, spring: nil)
                 } else {
                     entry.layer.borderColor = cg
                 }
                 entry.appliedBorderColor = cleared ? nil : srgb
             }
-            entry.borderColorSpring = bc
-        }
-        if var sh = entry.shadowOpacitySpring {
-            if sh.step(dt: dt) {
-                active = true
-                let op = Float(max(0, min(1, sh.value)))
-                entry.appliedShadowOpacity = op
-                if let notch = entry.layer as? NotchPillContainerLayer {
-                    notch.setShadowOpacity(op)
-                } else {
-                    entry.layer.shadowOpacity = op > 0.005 ? op : 0
-                    updateGenericShadowPath(for: entry)
-                }
-            }
-            entry.shadowOpacitySpring = sh
+            entry.borderColorSpring = bc.isSettled ? nil : bc
         }
         if var strokeSpring = entry.strokeEndSpring, let shape = entry.layer as? CAShapeLayer {
             if strokeSpring.step(dt: dt) {
@@ -915,49 +863,84 @@ final class NodeLayerTree {
             || entry.rotationSpring != nil
             || entry.offsetXSpring != nil
             || entry.offsetYSpring != nil
-            || entry.radiusSpring != nil
             || entry.backgroundSpring != nil
             || entry.borderColorSpring != nil
         guard hover != nil || press != nil || hasActiveSpring else { return }
         let config = SpringConfig.resolve(entry.node.spring) ?? .snappy
-        let pxConfig = config.pixel
         var needsAnim = false
 
-        if hover?.opacity != nil || press?.opacity != nil || entry.opacitySpring != nil {
-            let target = CGFloat(effectiveOpacity(for: entry))
-            if entry.opacitySpring == nil { entry.opacitySpring = SpringValue(CGFloat(entry.layer.opacity), config: config) }
-            entry.opacitySpring?.set(target, config: config)
-            if entry.opacitySpring?.isSettled == false { needsAnim = true }
+        let useCPU = usesCPUSpring(entry)
+        if useCPU {
+            let pxConfig = config.pixel
+            if hover?.opacity != nil || press?.opacity != nil || entry.opacitySpring != nil {
+                let target = CGFloat(effectiveOpacity(for: entry))
+                if entry.opacitySpring == nil { entry.opacitySpring = SpringValue(CGFloat(entry.layer.opacity), config: config) }
+                entry.opacitySpring?.set(target, config: config)
+                if entry.opacitySpring?.isSettled == false { needsAnim = true }
+            }
+            if hover?.scale != nil || press?.scale != nil || entry.scaleSpring != nil {
+                let target = CGFloat(effectiveScale(for: entry))
+                if entry.scaleSpring == nil { entry.scaleSpring = SpringValue(CGFloat(entry.node.scale ?? 1), config: config) }
+                entry.scaleSpring?.set(target, config: config)
+                if entry.scaleSpring?.isSettled == false { needsAnim = true }
+            }
+            if hover?.rotation != nil || press?.rotation != nil || entry.rotationSpring != nil {
+                let target = CGFloat(effectiveRotation(for: entry))
+                if entry.rotationSpring == nil { entry.rotationSpring = SpringValue(CGFloat(entry.node.rotation ?? 0), config: pxConfig) }
+                entry.rotationSpring?.set(target, config: pxConfig)
+                if entry.rotationSpring?.isSettled == false { needsAnim = true }
+            }
+            if hover?.offsetX != nil || press?.offsetX != nil || entry.offsetXSpring != nil {
+                let target = CGFloat(effectiveOffsetX(for: entry))
+                if entry.offsetXSpring == nil { entry.offsetXSpring = SpringValue(0, config: pxConfig) }
+                entry.offsetXSpring?.set(target, config: pxConfig)
+                if entry.offsetXSpring?.isSettled == false { needsAnim = true }
+            }
+            if hover?.offsetY != nil || press?.offsetY != nil || entry.offsetYSpring != nil {
+                let target = CGFloat(effectiveOffsetY(for: entry))
+                if entry.offsetYSpring == nil { entry.offsetYSpring = SpringValue(0, config: pxConfig) }
+                entry.offsetYSpring?.set(target, config: pxConfig)
+                if entry.offsetYSpring?.isSettled == false { needsAnim = true }
+            }
         }
-        if hover?.scale != nil || press?.scale != nil || entry.scaleSpring != nil {
-            let target = CGFloat(effectiveScale(for: entry))
-            if entry.scaleSpring == nil { entry.scaleSpring = SpringValue(CGFloat(entry.node.scale ?? 1), config: config) }
-            entry.scaleSpring?.set(target, config: config)
-            if entry.scaleSpring?.isSettled == false { needsAnim = true }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if !useCPU {
+            if hover?.opacity != nil || press?.opacity != nil {
+                applyOpacity(Float(effectiveOpacity(for: entry)), to: entry, spring: config)
+            }
+            if hover?.scale != nil || press?.scale != nil
+                || hover?.rotation != nil || press?.rotation != nil
+                || hover?.offsetX != nil || press?.offsetX != nil
+                || hover?.offsetY != nil || press?.offsetY != nil {
+                applyTransform(
+                    scale: CGFloat(effectiveScale(for: entry)),
+                    rotationDeg: CGFloat(effectiveRotation(for: entry)),
+                    offsetX: CGFloat(effectiveOffsetX(for: entry)),
+                    offsetY: CGFloat(effectiveOffsetY(for: entry)),
+                    to: entry,
+                    spring: config
+                )
+            }
         }
-        if hover?.rotation != nil || press?.rotation != nil || entry.rotationSpring != nil {
-            let target = CGFloat(effectiveRotation(for: entry))
-            if entry.rotationSpring == nil { entry.rotationSpring = SpringValue(CGFloat(entry.node.rotation ?? 0), config: pxConfig) }
-            entry.rotationSpring?.set(target, config: pxConfig)
-            if entry.rotationSpring?.isSettled == false { needsAnim = true }
-        }
-        if hover?.offsetX != nil || press?.offsetX != nil || entry.offsetXSpring != nil {
-            let target = CGFloat(effectiveOffsetX(for: entry))
-            if entry.offsetXSpring == nil { entry.offsetXSpring = SpringValue(0, config: pxConfig) }
-            entry.offsetXSpring?.set(target, config: pxConfig)
-            if entry.offsetXSpring?.isSettled == false { needsAnim = true }
-        }
-        if hover?.offsetY != nil || press?.offsetY != nil || entry.offsetYSpring != nil {
-            let target = CGFloat(effectiveOffsetY(for: entry))
-            if entry.offsetYSpring == nil { entry.offsetYSpring = SpringValue(0, config: pxConfig) }
-            entry.offsetYSpring?.set(target, config: pxConfig)
-            if entry.offsetYSpring?.isSettled == false { needsAnim = true }
-        }
-        if hover?.radius != nil || press?.radius != nil || entry.radiusSpring != nil {
-            let target = CGFloat(effectiveRadius(for: entry))
-            if entry.radiusSpring == nil { entry.radiusSpring = SpringValue(entry.layer.cornerRadius, config: pxConfig) }
-            entry.radiusSpring?.set(target, config: pxConfig)
-            if entry.radiusSpring?.isSettled == false { needsAnim = true }
+        if hover?.radius != nil || press?.radius != nil {
+            let targetRadius = CGFloat(effectiveRadius(for: entry))
+            if entry.appliedRadius != targetRadius {
+                let presRad = entry.layer.presentation()?.cornerRadius ?? entry.layer.cornerRadius
+                entry.appliedRadius = targetRadius
+                if let notch = entry.layer as? NotchPillContainerLayer, !entry.appliedLocalFrame.isNull {
+                    notch.setGeometry(rect: entry.appliedLocalFrame, bottomRadius: targetRadius, earRadius: max(0, entry.appliedEarRadius), spring: config)
+                } else {
+                    entry.layer.cornerRadius = targetRadius
+                    if abs(presRad - targetRadius) > 0.01 {
+                        entry.layer.add(config.makeAnimation(keyPath: "cornerRadius", from: presRad, to: targetRadius), forKey: "cornerRadius")
+                    }
+                    if entry.appliedShadowOpacity > 0.005 {
+                        updateGenericShadowPath(for: entry, spring: config)
+                    }
+                }
+            }
         }
         if isVisualContainer(entry.node), entry.node.gradient == nil {
             if hover?.background != nil || press?.background != nil || entry.backgroundSpring != nil {
@@ -970,13 +953,19 @@ final class NodeLayerTree {
             }
             if hover?.borderColor != nil || press?.borderColor != nil || entry.borderColorSpring != nil {
                 let targetColor = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) } ?? IslandPalette.clearSRGB
-                if entry.borderColorSpring == nil {
-                    entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: config)
+                if let notch = entry.layer as? NotchPillContainerLayer {
+                    notch.setRimColor(targetColor.a > 0.001 ? targetColor : nil, spring: config)
+                    entry.appliedBorderColor = targetColor.a > 0.001 ? targetColor : nil
+                } else {
+                    if entry.borderColorSpring == nil {
+                        entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: config)
+                    }
+                    entry.borderColorSpring?.set(targetColor, config: config)
+                    if entry.borderColorSpring?.isSettled == false { needsAnim = true }
                 }
-                entry.borderColorSpring?.set(targetColor, config: config)
-                if entry.borderColorSpring?.isSettled == false { needsAnim = true }
             }
         }
+        CATransaction.commit()
         if needsAnim {
             markActive(entry)
         }
@@ -1059,16 +1048,41 @@ final class NodeLayerTree {
         return true
     }
 
-    private func applyOpacity(_ op: Float, to entry: Entry) {
-        if op != entry.appliedOpacity {
-            entry.layer.opacity = op
-            entry.appliedOpacity = op
+    private func applyOpacity(_ op: Float, to entry: Entry, spring: SpringConfig? = nil) {
+        let clamped = max(0, min(1, op))
+        let wasVisible = entry.appliedOpacity >= 0.005 && !entry.appliedHidden
+        let nowVisible = clamped >= 0.005
+
+        if let spring {
+            guard entry.appliedOpacity < 0 || abs(entry.appliedOpacity - clamped) > 0.001 else { return }
+            let fromOp = entry.layer.presentation()?.opacity ?? (entry.appliedOpacity >= 0 ? entry.appliedOpacity : entry.layer.opacity)
+            if entry.appliedHidden {
+                entry.layer.isHidden = false
+                entry.appliedHidden = false
+            }
+            entry.layer.opacity = clamped
+            entry.appliedOpacity = clamped
+            if abs(fromOp - clamped) > 0.001 {
+                entry.layer.add(spring.makeAnimation(keyPath: "opacity", from: fromOp, to: clamped), forKey: "opacity")
+            }
+            if wasVisible != nowVisible {
+                syncDynamicDescendants(entry, visible: nowVisible && isEffectivelyVisible(entry))
+            }
+            return
         }
-        let hidden = op < 0.005
+
+        entry.layer.removeAnimation(forKey: "opacity")
+        if clamped != entry.appliedOpacity {
+            entry.layer.opacity = clamped
+            entry.appliedOpacity = clamped
+        }
+        let hidden = !nowVisible
         if hidden != entry.appliedHidden {
             entry.layer.isHidden = hidden
             entry.appliedHidden = hidden
-            syncDynamicDescendants(entry, visible: !hidden && isEffectivelyVisible(entry))
+        }
+        if wasVisible != nowVisible {
+            syncDynamicDescendants(entry, visible: nowVisible && isEffectivelyVisible(entry))
         }
     }
 
@@ -1092,7 +1106,7 @@ final class NodeLayerTree {
             }
         }
         for child in entry.children {
-            if child.appliedHidden { continue }
+            if child.appliedHidden || (child.appliedOpacity >= 0 && child.appliedOpacity < 0.005) { continue }
             syncDynamicDescendants(child, visible: visible)
         }
     }
@@ -1183,7 +1197,7 @@ final class NodeLayerTree {
                 entry.offsetXSpring = SpringValue(startOX, config: pxConfig)
                 entry.offsetYSpring = SpringValue(startOY, config: pxConfig)
                 applyOpacity(Float(max(0, min(1, startOpacity))), to: entry)
-                applyGeometry(local, to: entry)
+                applyGeometry(local, to: entry, targetRadius: targetRadius, spring: nil)
                 applyTransform(scale: startScale, rotationDeg: startRot, offsetX: startOX, offsetY: startOY, to: entry)
                 if let delay = node.delay, delay > 0 {
                     entry.delayRemaining = CGFloat(delay)
@@ -1191,88 +1205,62 @@ final class NodeLayerTree {
                 needsAnim = true
             }
 
-            if explicitSpring != nil {
-                if let springs = entry.frameSprings {
-                    var next = springs
-                    next[0].set(local.minX, config: pxConfig)
-                    next[1].set(local.minY, config: pxConfig)
-                    next[2].set(local.width, config: pxConfig)
-                    next[3].set(local.height, config: pxConfig)
-                    entry.frameSprings = next
-                    if !next[0].isSettled || !next[1].isSettled || !next[2].isSettled || !next[3].isSettled {
-                        needsAnim = true
-                    }
-                } else if !isNew && entry.appliedLocalFrame != .null && entry.appliedLocalFrame != local {
-                    let prev = entry.appliedLocalFrame
-                    var next = [
-                        SpringValue(prev.minX, config: pxConfig),
-                        SpringValue(prev.minY, config: pxConfig),
-                        SpringValue(prev.width, config: pxConfig),
-                        SpringValue(prev.height, config: pxConfig)
-                    ]
-                    next[0].set(local.minX, config: pxConfig)
-                    next[1].set(local.minY, config: pxConfig)
-                    next[2].set(local.width, config: pxConfig)
-                    next[3].set(local.height, config: pxConfig)
-                    entry.frameSprings = next
-                    if !next[0].isSettled || !next[1].isSettled || !next[2].isSettled || !next[3].isSettled {
-                        needsAnim = true
-                    }
-                } else if entry.appliedLocalFrame != local {
-                    applyGeometry(local, to: entry)
-                }
-            } else {
-                entry.frameSprings = nil
-                if entry.appliedLocalFrame != local {
-                    applyGeometry(local, to: entry)
-                }
+            let geoSpring = (!isNew && explicitSpring != nil) ? explicitSpring : nil
+            if entry.appliedLocalFrame != local
+                || (entry.layer is NotchPillContainerLayer && (entry.appliedRadius != targetRadius || entry.appliedEarRadius != CGFloat(node.earRadius ?? 0))) {
+                applyGeometry(local, to: entry, targetRadius: targetRadius, spring: geoSpring)
             }
 
             let opacityConfig = (config == .open || config == .close) ? SpringConfig.snappy : config
-            let targetOpFloat = Float(targetOpacity)
-            if entry.opacitySpring != nil {
-                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
-                if entry.opacitySpring?.isSettled == false { needsAnim = true }
-            } else if !isNew && entry.appliedOpacity >= 0 && abs(entry.appliedOpacity - targetOpFloat) > 0.001 {
-                entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: opacityConfig)
-                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
-                needsAnim = true
-            } else if entry.appliedOpacity != targetOpFloat {
-                applyOpacity(targetOpFloat, to: entry)
-            }
+            if usesCPUSpring(entry) {
+                let targetOpFloat = Float(targetOpacity)
+                if entry.opacitySpring != nil {
+                    entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
+                    if entry.opacitySpring?.isSettled == false { needsAnim = true }
+                } else if !isNew && entry.appliedOpacity >= 0 && abs(entry.appliedOpacity - targetOpFloat) > 0.001 {
+                    entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: opacityConfig)
+                    entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
+                    needsAnim = true
+                } else if entry.appliedOpacity != targetOpFloat {
+                    applyOpacity(targetOpFloat, to: entry)
+                }
 
-            if entry.scaleSpring != nil || enterPatch?.scale != nil || (!isNew && node.scale != previousNode?.scale) {
-                if entry.scaleSpring == nil { entry.scaleSpring = SpringValue(CGFloat(previousNode?.scale ?? 1), config: config) }
-                entry.scaleSpring?.set(targetScale, config: config)
-                if entry.scaleSpring?.isSettled == false { needsAnim = true }
-            }
-            if entry.rotationSpring != nil || enterPatch?.rotation != nil || (!isNew && node.rotation != previousNode?.rotation) {
-                if entry.rotationSpring == nil { entry.rotationSpring = SpringValue(CGFloat(previousNode?.rotation ?? 0), config: pxConfig) }
-                entry.rotationSpring?.set(targetRotation, config: pxConfig)
-                if entry.rotationSpring?.isSettled == false { needsAnim = true }
-            }
-            if entry.offsetXSpring != nil || targetOX != 0 {
-                if entry.offsetXSpring == nil { entry.offsetXSpring = SpringValue(targetOX, config: pxConfig) }
-                entry.offsetXSpring?.set(targetOX, config: pxConfig)
-                if entry.offsetXSpring?.isSettled == false { needsAnim = true }
-            }
-            if entry.offsetYSpring != nil || targetOY != 0 {
-                if entry.offsetYSpring == nil { entry.offsetYSpring = SpringValue(targetOY, config: pxConfig) }
-                entry.offsetYSpring?.set(targetOY, config: pxConfig)
-                if entry.offsetYSpring?.isSettled == false { needsAnim = true }
-            }
-            if isNew && enterPatch == nil && (targetScale != 1 || targetRotation != 0 || targetOX != 0 || targetOY != 0) {
-                applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry)
+                if entry.scaleSpring != nil || enterPatch?.scale != nil || (!isNew && node.scale != previousNode?.scale) {
+                    if entry.scaleSpring == nil { entry.scaleSpring = SpringValue(CGFloat(previousNode?.scale ?? 1), config: config) }
+                    entry.scaleSpring?.set(targetScale, config: config)
+                    if entry.scaleSpring?.isSettled == false { needsAnim = true }
+                }
+                if entry.rotationSpring != nil || enterPatch?.rotation != nil || (!isNew && node.rotation != previousNode?.rotation) {
+                    if entry.rotationSpring == nil { entry.rotationSpring = SpringValue(CGFloat(previousNode?.rotation ?? 0), config: pxConfig) }
+                    entry.rotationSpring?.set(targetRotation, config: pxConfig)
+                    if entry.rotationSpring?.isSettled == false { needsAnim = true }
+                }
+                if entry.offsetXSpring != nil || targetOX != 0 {
+                    if entry.offsetXSpring == nil { entry.offsetXSpring = SpringValue(targetOX, config: pxConfig) }
+                    entry.offsetXSpring?.set(targetOX, config: pxConfig)
+                    if entry.offsetXSpring?.isSettled == false { needsAnim = true }
+                }
+                if entry.offsetYSpring != nil || targetOY != 0 {
+                    if entry.offsetYSpring == nil { entry.offsetYSpring = SpringValue(targetOY, config: pxConfig) }
+                    entry.offsetYSpring?.set(targetOY, config: pxConfig)
+                    if entry.offsetYSpring?.isSettled == false { needsAnim = true }
+                }
+                if isNew && enterPatch == nil && (targetScale != 1 || targetRotation != 0 || targetOX != 0 || targetOY != 0) {
+                    applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry)
+                }
+            } else {
+                applyOpacity(Float(targetOpacity), to: entry, spring: isNew ? nil : opacityConfig)
+                applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry, spring: isNew ? nil : config)
             }
         } else {
-            entry.frameSprings = nil
             entry.opacitySpring = nil
             entry.scaleSpring = nil
             entry.rotationSpring = nil
             entry.offsetXSpring = nil
             entry.offsetYSpring = nil
-            if entry.appliedLocalFrame != local {
-                applyGeometry(local, to: entry)
+            if entry.appliedLocalFrame != local
+                || (entry.layer is NotchPillContainerLayer && (entry.appliedRadius != targetRadius || entry.appliedEarRadius != CGFloat(node.earRadius ?? 0))) {
+                applyGeometry(local, to: entry, targetRadius: targetRadius, spring: nil)
             }
             applyOpacity(Float(targetOpacity), to: entry)
             applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry)
@@ -1284,16 +1272,11 @@ final class NodeLayerTree {
 
         let ownChanged = isNew || entry.configuredScale != scale || previousNode.map { !$0.ownPropsEqual(node) } ?? true
         if ownChanged {
-            if applyShadow(to: entry, node: node, explicitSpring: explicitSpring, animated: animated, isNew: isNew) {
-                needsAnim = true
-            }
+            applyShadow(to: entry, node: node, explicitSpring: explicitSpring, animated: animated, isNew: isNew)
         }
         if ownChanged || node.type == .slider {
-            configure(entry, node: node)
+            configure(entry, node: node, geometrySpring: (animated && !isNew) ? explicitSpring : nil, snapValue: isNew || !animated)
             entry.configuredScale = scale
-        }
-        if entry.frameSprings == nil && entry.appliedLocalFrame != local {
-            applyGeometry(local, to: entry)
         }
 
         if needsAnim || (isEffectivelyVisible(entry) && (node.animate != nil || node.type == .marquee)) {
@@ -1391,28 +1374,29 @@ final class NodeLayerTree {
         return entry
     }
 
-    private func applyGeometry(_ rect: CGRect, to entry: Entry, deferNotchPath: Bool = false) {
+    private func applyGeometry(_ rect: CGRect, to entry: Entry, targetRadius: CGFloat? = nil, spring: SpringConfig? = nil) {
+        let hadFrame = !entry.appliedLocalFrame.isNull
+        let animSpring = hadFrame ? spring : nil
         entry.appliedLocalFrame = rect
         switch entry.node.type {
         case .button:
             if let button = entry.layer as? SymbolButtonLayer {
                 let d = min(rect.width, rect.height)
-                button.setCenter(CGPoint(x: rect.midX, y: rect.midY), diameter: max(1, d))
+                button.setCenter(CGPoint(x: rect.midX, y: rect.midY), diameter: max(1, d), spring: animSpring)
             } else if let pill = entry.layer as? PresetPillLayer {
-                pill.setRect(rect, cornerRadius: entry.node.radius.map { CGFloat($0) })
+                pill.setRect(rect, cornerRadius: entry.node.radius.map { CGFloat($0) }, spring: animSpring)
             }
         case .marquee:
             if let marquee = entry.layer as? MarqueeTextLayer {
-                marquee.setLayout(position: rect.origin, unscaledSize: rect.size, scale: 1)
+                marquee.setLayout(position: rect.origin, unscaledSize: rect.size, scale: 1, spring: animSpring)
             }
         case .segmented:
             if let seg = entry.layer as? SegmentedLayer {
-                seg.setRect(rect)
+                seg.setRect(rect, spring: animSpring)
             }
         case .slider:
             if let slider = entry.layer as? SliderLayer {
-                slider.frame = rect
-                slider.layoutParts()
+                slider.setRect(rect, spring: animSpring)
             }
         case .circle:
             if let circle = entry.layer as? ShapeCircleLayer {
@@ -1427,44 +1411,67 @@ final class NodeLayerTree {
             }
         default:
             if let notch = entry.layer as? NotchPillContainerLayer {
-                notch.pillRect = rect
-                if !deferNotchPath {
-                    notch.updatePath(
-                        bottomRadius: max(0, entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)),
-                        earRadius: max(0, entry.appliedEarRadius >= 0 ? entry.appliedEarRadius : CGFloat(entry.node.earRadius ?? 0))
-                    )
-                }
+                let rad = max(0, targetRadius ?? (entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)))
+                let ear = max(0, CGFloat(entry.node.earRadius ?? 0))
+                entry.appliedRadius = rad
+                entry.appliedEarRadius = ear
+                notch.setGeometry(rect: rect, bottomRadius: rad, earRadius: ear, spring: animSpring)
             } else {
-                entry.layer.bounds = CGRect(origin: .zero, size: rect.size)
-                entry.layer.position = CGPoint(x: rect.midX, y: rect.midY)
+                let newBounds = CGRect(origin: .zero, size: rect.size)
+                let newPos = CGPoint(x: rect.midX, y: rect.midY)
+                let boundsChanged = entry.layer.bounds != newBounds
+                let posChanged = entry.layer.position != newPos
+                let presBounds = animSpring != nil && boundsChanged ? (entry.layer.presentation()?.bounds ?? entry.layer.bounds) : entry.layer.bounds
+                let presPos = animSpring != nil && posChanged ? (entry.layer.presentation()?.position ?? entry.layer.position) : entry.layer.position
+                entry.layer.bounds = newBounds
+                entry.layer.position = newPos
+                if let spring = animSpring {
+                    if boundsChanged {
+                        entry.layer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+                    }
+                    if posChanged {
+                        entry.layer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: newPos)), forKey: "position")
+                    }
+                } else {
+                    entry.layer.removeAnimation(forKey: "bounds")
+                    entry.layer.removeAnimation(forKey: "position")
+                }
                 if entry.appliedShadowOpacity > 0.005 {
-                    updateGenericShadowPath(for: entry)
+                    updateGenericShadowPath(for: entry, spring: animSpring)
                 }
             }
         }
     }
 
-    private func applyTransform(scale s: CGFloat, rotationDeg: CGFloat, offsetX: CGFloat, offsetY: CGFloat, to entry: Entry) {
+    private func applyTransform(scale s: CGFloat, rotationDeg: CGFloat, offsetX: CGFloat, offsetY: CGFloat, to entry: Entry, spring: SpringConfig? = nil) {
         if entry.layer is PresetPillLayer || entry.layer is MarqueeTextLayer { return }
-        if s == 1 && rotationDeg == 0 && offsetX == 0 && offsetY == 0 {
-            if !entry.appliedTransformIdentity {
-                entry.layer.transform = CATransform3DIdentity
-                entry.appliedTransformIdentity = true
+        var target = CATransform3DIdentity
+        if offsetX != 0 || offsetY != 0 {
+            target = CATransform3DTranslate(target, offsetX, offsetY, 0)
+        }
+        if s != 1 {
+            target = CATransform3DScale(target, s, s, 1)
+        }
+        if rotationDeg != 0 {
+            target = CATransform3DRotate(target, rotationDeg * .pi / 180, 0, 0, 1)
+        }
+        if CATransform3DEqualToTransform(target, entry.appliedTransform) {
+            if spring == nil {
+                entry.layer.removeAnimation(forKey: "transform")
             }
             return
         }
-        entry.appliedTransformIdentity = false
-        var t = CATransform3DIdentity
-        if offsetX != 0 || offsetY != 0 {
-            t = CATransform3DTranslate(t, offsetX, offsetY, 0)
+        let from = spring != nil ? (entry.layer.presentation()?.transform ?? entry.appliedTransform) : entry.appliedTransform
+        entry.layer.transform = target
+        entry.appliedTransform = target
+        if let spring {
+            entry.layer.add(
+                spring.makeAnimation(keyPath: "transform", from: NSValue(caTransform3D: from), to: NSValue(caTransform3D: target)),
+                forKey: "transform"
+            )
+        } else {
+            entry.layer.removeAnimation(forKey: "transform")
         }
-        if s != 1 {
-            t = CATransform3DScale(t, s, s, 1)
-        }
-        if rotationDeg != 0 {
-            t = CATransform3DRotate(t, rotationDeg * .pi / 180, 0, 0, 1)
-        }
-        entry.layer.transform = t
     }
 
     private func makeLayer(_ node: UINode) -> CALayer {
@@ -1511,7 +1518,7 @@ final class NodeLayerTree {
         }
     }
 
-    private func configure(_ entry: Entry, node: UINode) {
+    private func configure(_ entry: Entry, node: UINode, geometrySpring: SpringConfig? = nil, snapValue: Bool = false) {
         switch node.type {
         case .text, .marquee:
             let color = IslandPalette.parseColor(node.color ?? node.tint)
@@ -1602,13 +1609,17 @@ final class NodeLayerTree {
                 slider.trackColor = IslandPalette.parseColor(node.trackColor, fallback: IslandPalette.track)
                 slider.fillColor = IslandPalette.parseColor(node.fillColor, fallback: IslandPalette.primary)
                 if let value = node.value, draggedSlider !== entry {
-                    let prev = slider.fraction
-                    slider.fraction = CGFloat(value)
-                    if abs(prev - slider.fraction) > 0.0005 {
-                        markActive(entry)
+                    if snapValue {
+                        slider.snapFraction(CGFloat(value))
+                    } else {
+                        let prev = slider.fraction
+                        slider.fraction = CGFloat(value)
+                        if abs(prev - slider.fraction) > 0.0005 {
+                            markActive(entry)
+                        }
                     }
                 }
-                slider.layoutParts()
+                slider.layoutParts(spring: geometrySpring)
             }
         case .equalizer:
             if let eq = entry.layer as? EqualizerLayer {
@@ -1645,7 +1656,7 @@ final class NodeLayerTree {
         }
     }
 
-    private func applyShadow(to entry: Entry, node: UINode, explicitSpring: SpringConfig?, animated: Bool, isNew: Bool) -> Bool {
+    private func applyShadow(to entry: Entry, node: UINode, explicitSpring: SpringConfig?, animated: Bool, isNew: Bool) {
         let enabled = node.shadow == true || node.shadowColor != nil || node.shadowRadius != nil || node.shadowOpacity != nil
         let isNotch = entry.layer is NotchPillContainerLayer
         let targetOpacity: Float = enabled ? Float(node.shadowOpacity ?? (isNotch ? 0.45 : 0.35)) : 0
@@ -1663,49 +1674,49 @@ final class NodeLayerTree {
             }
         }
 
-        if animated, explicitSpring != nil, !isNew {
-            let cfg = SpringConfig.snappy
-            if entry.shadowOpacitySpring != nil {
-                entry.shadowOpacitySpring?.set(CGFloat(targetOpacity), config: cfg)
-                return entry.shadowOpacitySpring?.isSettled == false
-            }
-            if abs(entry.appliedShadowOpacity - targetOpacity) > 0.001 {
-                entry.shadowOpacitySpring = SpringValue(CGFloat(entry.appliedShadowOpacity), config: cfg)
-                entry.shadowOpacitySpring?.set(CGFloat(targetOpacity), config: cfg)
-                return true
-            }
-            return false
-        }
-
-        entry.shadowOpacitySpring = nil
-        if isNew || entry.appliedShadowOpacity != targetOpacity {
-            entry.appliedShadowOpacity = targetOpacity
-            if let notch = entry.layer as? NotchPillContainerLayer {
-                notch.setShadowOpacity(targetOpacity)
+        let spring: SpringConfig? = (animated && explicitSpring != nil && !isNew) ? .snappy : nil
+        guard isNew || abs(entry.appliedShadowOpacity - targetOpacity) > 0.001 else { return }
+        entry.appliedShadowOpacity = targetOpacity
+        if let notch = entry.layer as? NotchPillContainerLayer {
+            notch.setShadowOpacity(targetOpacity, spring: spring)
+        } else {
+            let resolved = targetOpacity > 0.005 ? targetOpacity : 0
+            let fromOp = spring != nil ? (entry.layer.presentation()?.shadowOpacity ?? entry.layer.shadowOpacity) : resolved
+            entry.layer.shadowOpacity = resolved
+            if let spring, abs(fromOp - resolved) > 0.001 {
+                entry.layer.add(spring.makeAnimation(keyPath: "shadowOpacity", from: fromOp, to: resolved), forKey: "shadowOpacity")
             } else {
-                entry.layer.shadowOpacity = targetOpacity > 0.005 ? targetOpacity : 0
-                updateGenericShadowPath(for: entry)
+                entry.layer.removeAnimation(forKey: "shadowOpacity")
             }
+            updateGenericShadowPath(for: entry, spring: spring)
         }
-        return false
     }
 
-    private func updateGenericShadowPath(for entry: Entry) {
+    private func updateGenericShadowPath(for entry: Entry, spring: SpringConfig? = nil) {
         guard !(entry.layer is NotchPillContainerLayer) else { return }
         if entry.appliedShadowOpacity <= 0.005 {
             if entry.layer.shadowPath != nil {
+                entry.layer.removeAnimation(forKey: "shadowPath")
                 entry.layer.shadowPath = nil
             }
             return
         }
         let b = entry.layer.bounds
         guard b.width > 0 && b.height > 0 else {
+            entry.layer.removeAnimation(forKey: "shadowPath")
             entry.layer.shadowPath = nil
             return
         }
         let rawR = entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)
         let r = max(0, min(rawR, min(b.width, b.height) * 0.5))
-        entry.layer.shadowPath = CGPath(roundedRect: b, cornerWidth: r, cornerHeight: r, transform: nil)
+        let nextPath = CGPath(roundedRect: b, cornerWidth: r, cornerHeight: r, transform: nil)
+        let prevPath = spring != nil ? (entry.layer.presentation()?.shadowPath ?? entry.layer.shadowPath) : nil
+        entry.layer.shadowPath = nextPath
+        if let spring, let prevPath {
+            entry.layer.add(spring.makeAnimation(keyPath: "shadowPath", from: prevPath, to: nextPath), forKey: "shadowPath")
+        } else {
+            entry.layer.removeAnimation(forKey: "shadowPath")
+        }
     }
 
     private func configureShape(_ shape: CAShapeLayer, entry: Entry, node: UINode) {
@@ -1895,6 +1906,9 @@ final class NodeLayerTree {
     }
 
     private func liveFrame(of entry: Entry, parentOrigin: CGPoint) -> CGRect {
+        if let notch = entry.layer as? NotchPillContainerLayer {
+            return notch.liveRect.offsetBy(dx: parentOrigin.x, dy: parentOrigin.y)
+        }
         let local = entry.appliedLocalFrame.isNull ? entry.localFrame : entry.appliedLocalFrame
         return local.offsetBy(dx: parentOrigin.x, dy: parentOrigin.y)
     }
@@ -2146,27 +2160,39 @@ private final class ShapeCircleLayer: CALayer {
 }
 
 private final class NotchPillContainerLayer: CALayer {
+    private let shadowLayer = CAShapeLayer()
     private let fillLayer = CAShapeLayer()
     let contentLayer = CALayer()
-    private let maskLayer = CAShapeLayer()
     private let rimLayer = CAShapeLayer()
     var pillRect: CGRect = .zero
     private var canvasSize: CGSize = .zero
-    private var rimAlpha: CGFloat = 0
-    private var rimWidth: CGFloat = 0
-    private var shadowActive = false
+    private var rimRGB: (CGFloat, CGFloat, CGFloat)?
+    private var appliedRimOpacity: Float = 0
+    private var appliedShadowOpacity: Float = 0
+    private var hasGeometry = false
     private var lastPathKey: (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (-1, -1, -1, -1, -1, -1)
+
+    var liveRect: CGRect {
+        contentLayer.presentation()?.bounds ?? pillRect
+    }
 
     override init() {
         super.init()
         masksToBounds = false
+        shadowLayer.fillColor = IslandPalette.blackCG
+        shadowLayer.contentsScale = 1
+        shadowLayer.shadowOpacity = 1
+        shadowLayer.opacity = 0
+        addSublayer(shadowLayer)
         fillLayer.fillColor = nil
-        fillLayer.shadowOpacity = 0
         addSublayer(fillLayer)
+        contentLayer.cornerCurve = .continuous
+        contentLayer.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
         addSublayer(contentLayer)
         rimLayer.fillColor = nil
         rimLayer.strokeColor = nil
         rimLayer.lineWidth = 0
+        rimLayer.opacity = 0
         rimLayer.isHidden = true
         addSublayer(rimLayer)
     }
@@ -2181,7 +2207,6 @@ private final class NotchPillContainerLayer: CALayer {
         if contentsScale != scale {
             contentsScale = scale
             fillLayer.contentsScale = scale
-            maskLayer.contentsScale = scale
             rimLayer.contentsScale = scale
         }
     }
@@ -2192,96 +2217,169 @@ private final class NotchPillContainerLayer: CALayer {
         let rect = CGRect(origin: .zero, size: size)
         bounds = rect
         position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-        contentLayer.frame = rect
+        if !hasGeometry {
+            contentLayer.bounds = rect
+            contentLayer.position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
+        }
     }
 
     func setFillColor(_ color: CGColor?) {
         fillLayer.fillColor = color
     }
 
-    func setRimColor(_ color: CGColor?) {
-        rimLayer.strokeColor = color
-        rimAlpha = color?.alpha ?? 0
-        syncRimVisibility()
+    func setRimColor(_ srgb: SRGBColor?, spring: SpringConfig?) {
+        if let srgb, srgb.a > 0.001 {
+            if rimRGB?.0 != srgb.r || rimRGB?.1 != srgb.g || rimRGB?.2 != srgb.b {
+                rimRGB = (srgb.r, srgb.g, srgb.b)
+                rimLayer.strokeColor = CGColor(srgbRed: srgb.r, green: srgb.g, blue: srgb.b, alpha: 1)
+            }
+        }
+        let targetOp = Float(max(0, min(1, srgb?.a ?? 0)))
+        let resolved = targetOp > 0.005 ? targetOp : 0
+        if resolved == appliedRimOpacity {
+            if spring == nil { rimLayer.removeAnimation(forKey: "opacity") }
+            return
+        }
+        let fromOp = spring != nil ? (rimLayer.presentation()?.opacity ?? rimLayer.opacity) : resolved
+        rimLayer.opacity = resolved
+        appliedRimOpacity = resolved
+        if let spring, abs(fromOp - resolved) > 0.001 {
+            rimLayer.add(spring.makeAnimation(keyPath: "opacity", from: fromOp, to: resolved), forKey: "opacity")
+        } else {
+            rimLayer.removeAnimation(forKey: "opacity")
+        }
     }
 
     func setRimWidth(_ width: CGFloat) {
         rimLayer.lineWidth = width
-        rimWidth = width
-        syncRimVisibility()
-    }
-
-    private func syncRimVisibility() {
-        let hidden = rimAlpha <= 0.005 || rimWidth <= 0
-        if rimLayer.isHidden != hidden {
-            rimLayer.isHidden = hidden
-            if !hidden, let p = fillLayer.path {
-                rimLayer.path = p
-            }
-        }
+        rimLayer.isHidden = width <= 0
     }
 
     func setShadowStyle(color: CGColor, radius: CGFloat, offsetY: CGFloat) {
-        fillLayer.shadowColor = color
-        fillLayer.shadowRadius = radius
-        fillLayer.shadowOffset = CGSize(width: 0, height: offsetY)
+        shadowLayer.shadowColor = color
+        shadowLayer.shadowRadius = radius
+        shadowLayer.shadowOffset = CGSize(width: 0, height: offsetY)
     }
 
-    func setShadowOpacity(_ opacity: Float) {
+    func setShadowOpacity(_ opacity: Float, spring: SpringConfig?) {
         let clamped = max(0, min(1, opacity))
-        let active = clamped > 0.005
-        fillLayer.shadowOpacity = active ? clamped : 0
-        if shadowActive != active {
-            shadowActive = active
-            fillLayer.shadowPath = active ? fillLayer.path : nil
+        let targetOp = clamped > 0.005 ? clamped : 0
+        if targetOp == appliedShadowOpacity {
+            if spring == nil { shadowLayer.removeAnimation(forKey: "opacity") }
+            return
+        }
+        let fromOp = spring != nil ? (shadowLayer.presentation()?.opacity ?? shadowLayer.opacity) : targetOp
+        shadowLayer.opacity = targetOp
+        appliedShadowOpacity = targetOp
+        if let spring, abs(fromOp - targetOp) > 0.001 {
+            shadowLayer.add(spring.makeAnimation(keyPath: "opacity", from: fromOp, to: targetOp), forKey: "opacity")
+        } else {
+            shadowLayer.removeAnimation(forKey: "opacity")
         }
     }
 
     func setClip(_ clip: Bool) {
-        contentLayer.mask = clip ? maskLayer : nil
-        if clip, let p = fillLayer.path {
-            maskLayer.path = p
-        }
+        contentLayer.masksToBounds = clip
     }
 
-    func updatePath(bottomRadius: CGFloat, earRadius: CGFloat) {
-        let r = pillRect
-        guard r.width > 0 && r.height > 0 else {
+    func setGeometry(rect: CGRect, bottomRadius: CGFloat, earRadius: CGFloat, spring: SpringConfig?) {
+        pillRect = rect
+        guard rect.width > 0 && rect.height > 0 else {
             if fillLayer.path != nil {
                 lastPathKey = (-1, -1, -1, -1, -1, -1)
+                hasGeometry = false
+                fillLayer.removeAllAnimations()
+                shadowLayer.removeAllAnimations()
+                rimLayer.removeAllAnimations()
+                contentLayer.removeAllAnimations()
                 fillLayer.path = nil
-                fillLayer.shadowPath = nil
-                maskLayer.path = nil
+                shadowLayer.path = nil
+                shadowLayer.shadowPath = nil
                 rimLayer.path = nil
             }
             return
         }
-        let key = (r.minX, r.minY, r.width, r.height, bottomRadius, earRadius)
-        if key == lastPathKey { return }
+        let key = (rect.minX, rect.minY, rect.width, rect.height, bottomRadius, earRadius)
+        if key == lastPathKey {
+            if spring == nil {
+                fillLayer.removeAnimation(forKey: "path")
+                rimLayer.removeAnimation(forKey: "path")
+                shadowLayer.removeAnimation(forKey: "path")
+                shadowLayer.removeAnimation(forKey: "shadowPath")
+                contentLayer.removeAnimation(forKey: "bounds")
+                contentLayer.removeAnimation(forKey: "position")
+                contentLayer.removeAnimation(forKey: "cornerRadius")
+            }
+            return
+        }
+        let animate = spring != nil && hasGeometry
         lastPathKey = key
+        hasGeometry = true
 
         var path = PillShape.path(
-            centerX: r.midX,
-            width: r.width,
-            height: r.height,
+            centerX: rect.midX,
+            width: rect.width,
+            height: rect.height,
             bottomRadius: bottomRadius,
             earRadius: earRadius
         )
-        if abs(r.minY) > 0.01 {
-            var transform = CGAffineTransform(translationX: 0, y: r.minY)
-            if let shifted = path.copy(using: &transform) {
-                path = shifted
-            }
+        var shadowPath = PillShape.path(
+            centerX: rect.midX,
+            width: max(20, rect.width - 2),
+            height: max(10, rect.height - 1),
+            bottomRadius: max(0, bottomRadius - 1),
+            earRadius: max(0, earRadius - 1)
+        )
+        if abs(rect.minY) > 0.01 {
+            var transform = CGAffineTransform(translationX: 0, y: rect.minY)
+            if let shifted = path.copy(using: &transform) { path = shifted }
+            if let shiftedSh = shadowPath.copy(using: &transform) { shadowPath = shiftedSh }
         }
+
+        let newPos = CGPoint(x: rect.midX, y: rect.midY)
+        let fromPath = animate ? (fillLayer.presentation()?.path ?? fillLayer.path) : nil
+        let fromRimPath = animate ? (rimLayer.presentation()?.path ?? rimLayer.path) : nil
+        let fromShPath = animate ? (shadowLayer.presentation()?.path ?? shadowLayer.path) : nil
+        let fromBounds = animate ? (contentLayer.presentation()?.bounds ?? contentLayer.bounds) : rect
+        let fromPos = animate ? (contentLayer.presentation()?.position ?? contentLayer.position) : newPos
+        let fromRad = animate ? (contentLayer.presentation()?.cornerRadius ?? contentLayer.cornerRadius) : bottomRadius
+
         fillLayer.path = path
-        if shadowActive {
-            fillLayer.shadowPath = path
-        }
-        if !rimLayer.isHidden {
-            rimLayer.path = path
-        }
-        if contentLayer.mask != nil {
-            maskLayer.path = path
+        rimLayer.path = path
+        shadowLayer.path = shadowPath
+        shadowLayer.shadowPath = shadowPath
+        contentLayer.bounds = rect
+        contentLayer.position = newPos
+        contentLayer.cornerRadius = bottomRadius
+
+        if let spring, animate {
+            if let fromPath {
+                fillLayer.add(spring.makeAnimation(keyPath: "path", from: fromPath, to: path), forKey: "path")
+            }
+            if let fromRimPath {
+                rimLayer.add(spring.makeAnimation(keyPath: "path", from: fromRimPath, to: path), forKey: "path")
+            }
+            if let fromShPath {
+                shadowLayer.add(spring.makeAnimation(keyPath: "path", from: fromShPath, to: shadowPath), forKey: "path")
+                shadowLayer.add(spring.makeAnimation(keyPath: "shadowPath", from: fromShPath, to: shadowPath), forKey: "shadowPath")
+            }
+            if fromBounds != rect {
+                contentLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: fromBounds), to: NSValue(rect: rect)), forKey: "bounds")
+            }
+            if fromPos != newPos {
+                contentLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: fromPos), to: NSValue(point: newPos)), forKey: "position")
+            }
+            if abs(fromRad - bottomRadius) > 0.01 {
+                contentLayer.add(spring.makeAnimation(keyPath: "cornerRadius", from: fromRad, to: bottomRadius), forKey: "cornerRadius")
+            }
+        } else {
+            fillLayer.removeAnimation(forKey: "path")
+            rimLayer.removeAnimation(forKey: "path")
+            shadowLayer.removeAnimation(forKey: "path")
+            shadowLayer.removeAnimation(forKey: "shadowPath")
+            contentLayer.removeAnimation(forKey: "bounds")
+            contentLayer.removeAnimation(forKey: "position")
+            contentLayer.removeAnimation(forKey: "cornerRadius")
         }
     }
 }

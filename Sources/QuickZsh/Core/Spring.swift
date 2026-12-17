@@ -21,6 +21,18 @@ struct SpringConfig: Equatable {
         SpringConfig(stiffness: stiffness, damping: damping, epsilon: 0.05)
     }
 
+    func makeAnimation(keyPath: String, from: Any, to: Any) -> CASpringAnimation {
+        let anim = CASpringAnimation(keyPath: keyPath)
+        anim.mass = 1
+        anim.stiffness = stiffness
+        anim.damping = damping
+        anim.fromValue = from
+        anim.toValue = to
+        anim.duration = anim.settlingDuration
+        anim.fillMode = .backwards
+        return anim
+    }
+
     static func named(_ name: String?) -> SpringConfig? {
         switch name?.lowercased() {
         case "open": return .open
@@ -297,19 +309,17 @@ private final class DisplayScheduler: NSObject {
             let dt = max(1.0 / 240.0, min(rawDt, 1.0 / 30.0))
 
             var dead: [ObjectIdentifier] = []
-            var ticked = false
             let snapshot = Array(clocks)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             for (id, box) in snapshot {
                 if let clock = box.value {
                     clock.deliverTick(dt: dt)
-                    ticked = true
                 } else {
                     dead.append(id)
                 }
             }
-            if ticked {
-                CATransaction.flush()
-            }
+            CATransaction.commit()
             for id in dead {
                 clocks.removeValue(forKey: id)
             }
