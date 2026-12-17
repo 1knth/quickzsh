@@ -15,9 +15,6 @@ import {
   Icon,
   icon,
   Line,
-  NotchIsland,
-  NotchTab,
-  OffTab,
   Overlay,
   Path,
   Pill,
@@ -33,7 +30,6 @@ import {
   Surface,
   Text,
   text,
-  TimerTab,
   unmount,
   useAppearance,
   useAudio,
@@ -55,6 +51,9 @@ import {
   type RuntimeMessage,
   type UINode,
 } from "./index";
+import * as coreRuntime from "./index";
+import * as coreComponents from "./components";
+import { NotchIsland, NotchTab, OffTab, TimerTab } from "../examples/components/NotchIsland";
 import { jsx, jsxs, type Child } from "./jsx-runtime";
 import { render } from "./reconciler";
 
@@ -1048,5 +1047,23 @@ describe("serialization", () => {
     await flush();
     const updated = findSegmented(tree.surfaces[0]!.root);
     expect(updated!.value).toBe(1);
+  });
+
+  test("core runtime stays decoupled from NotchIsland and serializes generic cursor prop", () => {
+    expect("NotchIsland" in coreRuntime).toBe(false);
+    expect("NotchIsland" in coreComponents).toBe(false);
+
+    const tree = renderTree(
+      inSurface(
+        jsx(Box, {
+          cursor: "default",
+          earRadius: 10,
+          children: jsx(Button, { icon: "play.fill", onClick: () => {} }),
+        }),
+      ),
+    );
+    const root = tree.surfaces[0]!.root!;
+    expect(root.cursor).toBe("default");
+    expect(root.earRadius).toBe(10);
   });
 });

@@ -697,7 +697,7 @@ private final class GenericSurfaceView: NSView {
                 let offsetX = frame.minX - screenOriginX
                 let left = cgDisplayBounds.origin.x + offsetX + content.minX
                 let right = cgDisplayBounds.origin.x + offsetX + content.maxX
-                guardObj.update(pointerTopLeft: cgPt, displayBounds: cgDisplayBounds, islandLeft: left, islandRight: right)
+                guardObj.update(pointerTopLeft: cgPt, displayBounds: cgDisplayBounds, zoneLeft: left, zoneRight: right)
             } else if guardObj.isArmed {
                 guardObj.restore()
             }

@@ -150,6 +150,7 @@ final class UINode: Equatable {
     var scale: Double?
     var rotation: Double?
     var clip: Bool?
+    var cursor: String?
     var shadow: Bool?
     var shadowColor: String?
     var shadowRadius: Double?
@@ -251,7 +252,7 @@ final class UINode: Equatable {
         c.x = x; c.y = y; c.top = top; c.left = left; c.right = right; c.bottom = bottom
         c.background = background; c.gradient = gradient; c.gradientDirection = gradientDirection
         c.borderColor = borderColor; c.borderWidth = borderWidth; c.radius = radius; c.earRadius = earRadius
-        c.opacity = opacity; c.scale = scale; c.rotation = rotation; c.clip = clip
+        c.opacity = opacity; c.scale = scale; c.rotation = rotation; c.clip = clip; c.cursor = cursor
         c.shadow = shadow; c.shadowColor = shadowColor; c.shadowRadius = shadowRadius
         c.shadowOpacity = shadowOpacity; c.shadowOffsetY = shadowOffsetY
         c.spring = spring; c.delay = delay; c.enter = enter; c.exit = exit
@@ -287,7 +288,7 @@ final class UINode: Equatable {
             && x == other.x && y == other.y && top == other.top && left == other.left && right == other.right && bottom == other.bottom
             && background == other.background && gradient == other.gradient && gradientDirection == other.gradientDirection
             && borderColor == other.borderColor && borderWidth == other.borderWidth && radius == other.radius && earRadius == other.earRadius
-            && opacity == other.opacity && scale == other.scale && rotation == other.rotation && clip == other.clip
+            && opacity == other.opacity && scale == other.scale && rotation == other.rotation && clip == other.clip && cursor == other.cursor
             && shadow == other.shadow && shadowColor == other.shadowColor && shadowRadius == other.shadowRadius
             && shadowOpacity == other.shadowOpacity && shadowOffsetY == other.shadowOffsetY
             && spring == other.spring && delay == other.delay && enter == other.enter && exit == other.exit
@@ -373,6 +374,7 @@ final class UINode: Equatable {
         case "scale": scale = nil
         case "rotation": rotation = nil
         case "clip": clip = nil
+        case "cursor": cursor = nil
         case "shadow": shadow = nil
         case "shadowColor": shadowColor = nil
         case "shadowRadius": shadowRadius = nil
@@ -1208,6 +1210,7 @@ struct FastRuntimeDecoder {
                         }
                         node.children = kids
                     } else if sliceEquals(key, "clip") { node.clip = try parseBool() }
+                    else if sliceEquals(key, "cursor") { node.cursor = try parseString() }
                     else { try skipValue() }
                 case 0x64:
                     if sliceEquals(key, "d") { node.d = try parseString() }

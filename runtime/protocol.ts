@@ -60,6 +60,8 @@ export type TransitionSpec = TransitionPreset | VisualPatch;
 
 export type AnimateMode = "pulse" | "breathe" | "spin" | "float" | "wiggle";
 
+export type CursorStyle = "auto" | "default" | "pointer";
+
 export interface NodeStyle {
   id?: string;
   width?: number;
@@ -97,6 +99,7 @@ export interface NodeStyle {
   scale?: number;
   rotation?: number;
   clip?: boolean;
+  cursor?: CursorStyle;
   shadow?: boolean;
   shadowColor?: string;
   shadowRadius?: number;

@@ -2,11 +2,11 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Child, VNode } from "../jsx-runtime";
 import {
   Box,
   Button,
   Column,
+  createContext,
   Equalizer,
   Icon,
   Image,
@@ -17,10 +17,6 @@ import {
   Spacer,
   Surface,
   Text,
-} from "../primitives";
-import type { SpringPreset } from "../protocol";
-import {
-  createContext,
   useCallback,
   useContext,
   useControl,
@@ -29,7 +25,10 @@ import {
   useRef,
   useScreen,
   useState,
-} from "../reconciler";
+  type Child,
+  type SpringPreset,
+  type VNode,
+} from "quickzsh";
 
 export type BuiltinMode = "music" | "weather" | "timer" | "off";
 export type IslandExpansion = "idle" | "peek" | "panel";
@@ -1541,6 +1540,7 @@ export function NotchIsland({
           shadowRadius={16}
           shadowOffsetY={6}
           clip
+          cursor="default"
           spring={motionSpring}
           onHoverStart={handleHoverStart}
           onHoverEnd={handleHoverEnd}

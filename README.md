@@ -2,46 +2,25 @@
 
 A native macOS desktop shell toolkit where building status bars, islands, overlays, and widgets feels just like writing React components — rendered directly on AppKit and Core Animation at 60Hz/120Hz ProMotion with zero WebView or npm bloat.
 
-`quickzsh` pairs a custom zero-dependency TSX component runtime (powered by Bun with instant hot-reload on save) with a native Swift GPU-composited shell host (`CVDisplayLink` RK4 spring physics, SF Symbols, hardware notch anchoring, click-through `NSPanel` windows, and Unix socket IPC).
+`quickzsh` pairs a custom zero-dependency TSX component runtime (powered by Bun with instant hot-reload on save) with a native Swift GPU-composited shell host (WindowServer `CASpringAnimation` physics, SF Symbols, hardware display/notch anchoring, click-through `NSPanel` windows, and Unix socket IPC).
 
 ## Quick Example
 
 ```tsx
-import { Shell, Surface, Row, Column, Text, Icon, Button, useState, useInterval, render } from "quickzsh";
-import { NotchIsland, NotchTab, MusicTab, WeatherTab, TimerTab, OffTab } from "quickzsh/components";
-
-function ClockTab() {
-  const [now, setNow] = useState(() => new Date());
-  useInterval(() => setNow(new Date()), 1000);
-  const time = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-  return (
-    <NotchTab
-      id="clock"
-      icon="clock.fill"
-      idle={
-        <Row paddingX={10} align="center" justify="between">
-          <Icon name="clock.fill" size={13} />
-          <Text size={12} weight="semibold" tabular>{time}</Text>
-        </Row>
-      }
-      panel={
-        <Column gap={4} padding={8}>
-          <Text size={26} weight="semibold" tabular>{now.toLocaleTimeString()}</Text>
-          <Text size={12} color="dim">{now.toDateString()}</Text>
-        </Column>
-      }
-    />
-  );
-}
+import { Shell, Surface, Row, Text, Icon, Button, Widgets, useState, useClock, render } from "quickzsh";
 
 function StatusPill() {
   const [count, setCount] = useState(0);
+  const { time } = useClock();
   return (
-    <Surface id="counter" anchor="bottom" width={180} height={34} marginY={28}>
+    <Surface id="counter" anchor="bottom" width={220} height={34} marginY={28}>
       <Row background="#000000ee" radius={17} paddingX={12} gap={8} align="center" justify="between">
-        <Text size={12} weight="medium" tabular>Clicks: {count}</Text>
+        <Row gap={6} align="center">
+          <Icon name="clock.fill" size={12} />
+          <Text size={12} weight="medium" tabular>{time}</Text>
+        </Row>
         <Button icon="plus" size={11} diameter={22} onClick={() => setCount((c) => c + 1)} />
+        <Text size={12} weight="semibold" tabular>{count}</Text>
       </Row>
     </Surface>
   );
@@ -49,45 +28,34 @@ function StatusPill() {
 
 render(
   <Shell>
-    <NotchIsland
-      id="island"
-      defaultMode="music"
-      weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
-      timerPresets={[5, 15, 25]}
-    >
-      <MusicTab />
-      <WeatherTab />
-      <TimerTab />
-      <ClockTab />
-      <OffTab />
-    </NotchIsland>
     <StatusPill />
+    <Widgets />
   </Shell>
 );
 ```
 
-## Components & Primitives
+## Primitives & Capabilities
 
-### Core Primitives (`quickzsh`)
+### Core Runtime (`quickzsh`)
 
 - **`<Shell>` & `<Widgets />`**: Root container plus automatic drop-in loader for `~/.config/quickzsh/widgets/*.{ts,tsx}` with per-widget error isolation and live error toast HUD.
-- **3 effortless ways to style**: hot-reloading `~/.config/quickzsh/style.css` (`:root` variables, `#id`/`.class`/descendant selectors, inherited text styles), SwiftUI-style fluent `.` builder (`pill()`, `card()`, `ring()`, `bar()`, `overlay()`), or JSX kit (`<Pill>`, `<Card>`, `<Ring>`, `<Bar>`, `<Badge>`).
+- **3 ways to style**: hot-reloading `~/.config/quickzsh/style.css` (`:root` variables, `#id`/`.class`/descendant selectors, inherited text styles), SwiftUI-style fluent `.` builder (`pill()`, `card()`, `ring()`, `bar()`, `overlay()`), or JSX kit (`<Pill>`, `<Card>`, `<Ring>`, `<Bar>`, `<Badge>`).
 - **On-screen Edit Mode (`quickzsh edit`)**: drag any widget into place with live outline + persisted multi-monitor positions (`quickzsh edit reset` to revert).
 - **`<Surface>` & `<Overlay>`**: Auto-sized or fixed borderless `NSPanel` windows with exact `x`/`y` (points or `"50%"`), edge/corner/notch `anchor`, `level` (`"floating"` | `"status"` | `"above-menu"` | `"menu"` | `"overlay"`), `clickThrough` (`true` | `false` | `"auto"` transparent-area passthrough), optional `suppressMenuBar`, native macOS `blur` (`NSVisualEffectView`), `shadow`, persisted `draggable` positions, and multi-screen targeting (`main`, `builtin`, `all`).
-- **Layout**: `<Box>`, `<Row>`, `<Column>`, `<Stack>`, `<Spacer>` with flexbox alignment, padding, gap, borders, `gradient`, `shadow`, continuous corner radii, concave top `earRadius`, `x`/`y` positioning, and RK4 `spring` (`"open"` | `"close"` | `"snappy"` | `"crisp"` | `"soft"` | `"bouncy"` | `"gentle"` | `"wobbly"`).
-- **Vector Shapes & Controls**: `<Circle>` (progress rings + arcs), `<Path>` (SVG path `d` + `viewBox`), `<Line>`, `<Text>`, `<Marquee>`, `<Icon>` (SF Symbols), `<Button>`, `<Slider>`, `<Equalizer>`, `<Image>`.
+- **Layout**: `<Box>`, `<Row>`, `<Column>`, `<Stack>`, `<Spacer>` with flexbox alignment, padding, gap, borders, `gradient`, `shadow`, `cursor` (`"auto"` | `"default"` | `"pointer"`), continuous corner radii, concave top `earRadius`, `x`/`y` positioning, and spring presets (`"open"` | `"close"` | `"snappy"` | `"crisp"` | `"soft"` | `"bouncy"` | `"gentle"` | `"wobbly"`).
+- **Vector Shapes & Controls**: `<Circle>` (progress rings + arcs), `<Path>` (SVG path `d` + `viewBox`), `<Line>`, `<Text>`, `<Marquee>`, `<Icon>` (SF Symbols), `<Button>`, `<Segmented>`, `<Slider>`, `<Equalizer>`, `<Image>`.
 - **Native OS & Utility Hooks (0% CPU when unused)**: `useScreen` (display & hardware notch metrics), `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`, `useFile`, `useClock`, `useCommand`, `useInterval`, `useControl`, `createContext`/`useContext`, `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`.
 
-### Optional Components (`quickzsh/components`)
+### Starter Templates (`examples/`)
 
-- **`<NotchIsland>`**: A pure-TSX Dynamic Island component built on `<Surface anchor="notch" level="above-menu" clickThrough="auto" suppressMenuBar>`, `useScreen()`, and `<Box earRadius={...} spring="open">` — using the exact same primitives and hooks as any user widget. Includes composable `<NotchTab />`, `<MusicTab />`, `<WeatherTab />`, `<TimerTab />`, and `<OffTab />`. See [`examples/custom-shell.tsx`](examples/custom-shell.tsx) to build your own notch bar directly from `<Surface>` and OS hooks.
+- **[`examples/components/NotchIsland.tsx`](examples/components/NotchIsland.tsx)**: Optional user-space Dynamic Island component built purely on public `quickzsh` primitives (`<Surface anchor="notch">`, `<Box earRadius={...} cursor="default" spring="open">`, `<Segmented>`, and `useScreen()`). On Apple Silicon Macs with a hardware notch, `quickzsh init` copies it into `~/.config/quickzsh/components/NotchIsland.tsx` so you can customize or delete it freely; it is not part of the `quickzsh` core runtime.
+- **[`examples/custom-shell.tsx`](examples/custom-shell.tsx)**: Minimal custom bar and notch surface example built directly from `<Surface>` and OS hooks.
 
 ## Requirements
 
 - macOS 14+ (Apple Silicon or Intel)
 - Swift 5.10+ / Xcode Command Line Tools (`swift build`)
 - [Bun](https://bun.sh) (runs `.tsx` configs directly with zero build step)
-- Optional: Spotify credentials in `~/.config/.env` for `<MusicTab />` (see [`.env.example`](.env.example))
 
 ## Install & Run (Standalone App)
 
@@ -99,7 +67,7 @@ quickzsh init
 quickzsh reload
 ```
 
-`quickzsh init` creates `~/.config/quickzsh/shell.tsx` and `tsconfig.json` (with full JSX/TypeScript types). Saving `shell.tsx` hot-reloads the running shell automatically.
+`quickzsh init` creates `~/.config/quickzsh/shell.tsx`, `style.css`, and `tsconfig.json` (plus `~/.config/quickzsh/components/NotchIsland.tsx` on Macs with a hardware notch). Saving any file in `~/.config/quickzsh/` hot-reloads the running shell automatically.
 
 For local development without installing the app bundle:
 
@@ -130,27 +98,10 @@ quickzsh logs [-f]                        # view daemon logs (~/Library/Logs/qui
 quickzsh service install [shell.tsx]      # install and start the macOS LaunchAgent
 quickzsh service uninstall                # stop and remove the macOS LaunchAgent
 quickzsh service status                   # show LaunchAgent and daemon status
-quickzsh ctl island peek                  # expand the NotchIsland component to peek
-quickzsh ctl island panel                 # expand to full panel
-quickzsh ctl island idle                  # collapse to idle
-quickzsh ctl island mode weather          # switch to any built-in or custom tab ID
-quickzsh ctl island refresh               # force-refresh Spotify + Weather services
-quickzsh ctl <surface-id> <cmd...>        # dispatch to any custom Surface's useControl() handler
+quickzsh ctl <surface-id> <cmd...>        # dispatch to any Surface's useControl() handler
 ```
-
-## Spotify Configuration
-
-Create `~/.config/quickzsh/.env` (or `~/.config/.env`, see [`.env.example`](.env.example)):
-
-```bash
-CLIENT_ID=your_spotify_client_id
-CLIENT_SECRET=your_spotify_client_secret
-REFRESH_TOKEN=your_spotify_refresh_token
-```
-
-Tokens are refreshed automatically and cached with `0600` permissions at `$TMPDIR/quickzsh-spotify-$UID.token`.
 
 ## Documentation
 
 - [Widgets & Drawing Guide](docs/WIDGETS.md) — drop-in `widgets/`, auto-sized glass surfaces, `<Overlay>`, vector shapes (`<Circle>`, `<Path>`, `<Line>`), and theming.
-- [Architecture & Internals](docs/ARCHITECTURE.md) — custom TSX reconciler, NDJSON bridge, native layout & Core Animation layer engine, RK4 spring physics, and `<NotchIsland>` internals.
+- [Architecture & Internals](docs/ARCHITECTURE.md) — custom TSX reconciler, NDJSON bridge, native layout & Core Animation layer engine, and WindowServer spring physics.

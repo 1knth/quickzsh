@@ -42,12 +42,12 @@ final class MenuBarGuard {
         armed = false
     }
 
-    func update(pointerTopLeft: CGPoint, displayBounds: CGRect, islandLeft: CGFloat, islandRight: CGFloat) {
+    func update(pointerTopLeft: CGPoint, displayBounds: CGRect, zoneLeft: CGFloat, zoneRight: CGFloat) {
         guard let setAlpha else { return }
         let y = pointerTopLeft.y - displayBounds.origin.y
-        let inZone = islandRight > islandLeft
-            && pointerTopLeft.x >= islandLeft - 6
-            && pointerTopLeft.x <= islandRight + 6
+        let inZone = zoneRight > zoneLeft
+            && pointerTopLeft.x >= zoneLeft - 6
+            && pointerTopLeft.x <= zoneRight + 6
             && y >= 0 && y < 120
 
         if cooldown > 0 { cooldown -= 1 }

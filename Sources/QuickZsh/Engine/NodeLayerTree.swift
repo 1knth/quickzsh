@@ -259,7 +259,7 @@ final class NodeLayerTree {
             }
 
             let targetBc = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) }
-            if let notch = entry.layer as? NotchPillContainerLayer {
+            if let notch = entry.layer as? ConcavePillLayer {
                 entry.borderColorSpring = nil
                 if entry.appliedBorderColor != targetBc {
                     notch.setRimColor(targetBc, spring: .snappy)
@@ -280,7 +280,7 @@ final class NodeLayerTree {
             entry.borderColorSpring = nil
             let targetBg = node.gradient == nil ? effectiveBackground(for: entry).map { IslandPalette.parseSRGB($0) } : nil
             if entry.appliedBg != targetBg {
-                if let notch = entry.layer as? NotchPillContainerLayer {
+                if let notch = entry.layer as? ConcavePillLayer {
                     notch.setFillColor(targetBg?.cgColor)
                 } else {
                     entry.layer.backgroundColor = targetBg?.cgColor
@@ -289,7 +289,7 @@ final class NodeLayerTree {
             }
             let targetBc = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) }
             if entry.appliedBorderColor != targetBc {
-                if let notch = entry.layer as? NotchPillContainerLayer {
+                if let notch = entry.layer as? ConcavePillLayer {
                     notch.setRimColor(targetBc, spring: nil)
                 } else {
                     entry.layer.borderColor = targetBc?.cgColor
@@ -298,7 +298,7 @@ final class NodeLayerTree {
             }
         }
 
-        if let notch = entry.layer as? NotchPillContainerLayer {
+        if let notch = entry.layer as? ConcavePillLayer {
             let targetEar = CGFloat(node.earRadius ?? 0)
             if entry.appliedRadius != targetRadius || entry.appliedEarRadius != targetEar {
                 entry.appliedRadius = targetRadius
@@ -325,19 +325,19 @@ final class NodeLayerTree {
 
         let targetBW = CGFloat(node.borderWidth ?? 0)
         if entry.appliedBorderWidth != targetBW {
-            if let notch = entry.layer as? NotchPillContainerLayer {
+            if let notch = entry.layer as? ConcavePillLayer {
                 notch.setRimWidth(targetBW)
             } else {
                 entry.layer.borderWidth = targetBW
             }
             entry.appliedBorderWidth = targetBW
         }
-        if isNew && !(entry.layer is NotchPillContainerLayer) {
+        if isNew && !(entry.layer is ConcavePillLayer) {
             entry.layer.cornerCurve = .continuous
         }
         let targetClip = node.clip ?? (node.type == .image && targetRadius > 0)
         if entry.appliedClip != targetClip {
-            if let notch = entry.layer as? NotchPillContainerLayer {
+            if let notch = entry.layer as? ConcavePillLayer {
                 notch.setClip(targetClip)
             } else {
                 entry.layer.masksToBounds = targetClip
@@ -486,7 +486,7 @@ final class NodeLayerTree {
                 let srgb = bg.srgb
                 let cleared = srgb.a <= 0.001 && bg.isSettled
                 let cg = cleared ? nil : srgb.cgColor
-                if let notch = entry.layer as? NotchPillContainerLayer {
+                if let notch = entry.layer as? ConcavePillLayer {
                     notch.setFillColor(cg)
                 } else {
                     entry.layer.backgroundColor = cg
@@ -501,7 +501,7 @@ final class NodeLayerTree {
                 let srgb = bc.srgb
                 let cleared = srgb.a <= 0.001 && bc.isSettled
                 let cg = cleared ? nil : srgb.cgColor
-                if let notch = entry.layer as? NotchPillContainerLayer {
+                if let notch = entry.layer as? ConcavePillLayer {
                     notch.setRimColor(cleared ? nil : srgb, spring: nil)
                 } else {
                     entry.layer.borderColor = cg
@@ -697,24 +697,31 @@ final class NodeLayerTree {
         return collectVisibleBounds(rootEntry, parentOrigin: .zero)
     }
 
-    private func isInsideNotch(_ entry: Entry) -> Bool {
+    private func resolvedCursor(for entry: Entry) -> String? {
         var cur: Entry? = entry
         while let e = cur {
-            if e.layer is NotchPillContainerLayer { return true }
+            if let cursor = e.node.cursor { return cursor }
             cur = e.parent
         }
-        return false
+        return nil
     }
 
     private func updateCursor(for entry: Entry?) {
         let interactive: Bool
-        if let entry, !isInsideNotch(entry) {
-            interactive = entry.node.onClick != nil
-                || entry.node.onChange != nil
-                || entry.node.onCommit != nil
-                || entry.node.type == .button
-                || entry.node.type == .segmented
-                || entry.node.type == .slider
+        if let entry {
+            switch resolvedCursor(for: entry) {
+            case "default":
+                interactive = false
+            case "pointer":
+                interactive = true
+            default:
+                interactive = entry.node.onClick != nil
+                    || entry.node.onChange != nil
+                    || entry.node.onCommit != nil
+                    || entry.node.type == .button
+                    || entry.node.type == .segmented
+                    || entry.node.type == .slider
+            }
         } else {
             interactive = false
         }
@@ -929,7 +936,7 @@ final class NodeLayerTree {
             if entry.appliedRadius != targetRadius {
                 let presRad = entry.layer.presentation()?.cornerRadius ?? entry.layer.cornerRadius
                 entry.appliedRadius = targetRadius
-                if let notch = entry.layer as? NotchPillContainerLayer, !entry.appliedLocalFrame.isNull {
+                if let notch = entry.layer as? ConcavePillLayer, !entry.appliedLocalFrame.isNull {
                     notch.setGeometry(rect: entry.appliedLocalFrame, bottomRadius: targetRadius, earRadius: max(0, entry.appliedEarRadius), spring: config)
                 } else {
                     entry.layer.cornerRadius = targetRadius
@@ -953,7 +960,7 @@ final class NodeLayerTree {
             }
             if hover?.borderColor != nil || press?.borderColor != nil || entry.borderColorSpring != nil {
                 let targetColor = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) } ?? IslandPalette.clearSRGB
-                if let notch = entry.layer as? NotchPillContainerLayer {
+                if let notch = entry.layer as? ConcavePillLayer {
                     notch.setRimColor(targetColor.a > 0.001 ? targetColor : nil, spring: config)
                     entry.appliedBorderColor = targetColor.a > 0.001 ? targetColor : nil
                 } else {
@@ -1164,7 +1171,7 @@ final class NodeLayerTree {
         }
         entry.frame = box.frame
         entry.localFrame = local
-        if let notch = entry.layer as? NotchPillContainerLayer {
+        if let notch = entry.layer as? ConcavePillLayer {
             notch.setScale(scale)
             let canvasSize = parent.bounds.width > 0 && parent.bounds.height > 0 ? parent.bounds.size : bounds.size
             notch.setCanvasSize(canvasSize)
@@ -1207,7 +1214,7 @@ final class NodeLayerTree {
 
             let geoSpring = (!isNew && explicitSpring != nil) ? explicitSpring : nil
             if entry.appliedLocalFrame != local
-                || (entry.layer is NotchPillContainerLayer && (entry.appliedRadius != targetRadius || entry.appliedEarRadius != CGFloat(node.earRadius ?? 0))) {
+                || (entry.layer is ConcavePillLayer && (entry.appliedRadius != targetRadius || entry.appliedEarRadius != CGFloat(node.earRadius ?? 0))) {
                 applyGeometry(local, to: entry, targetRadius: targetRadius, spring: geoSpring)
             }
 
@@ -1259,7 +1266,7 @@ final class NodeLayerTree {
             entry.offsetXSpring = nil
             entry.offsetYSpring = nil
             if entry.appliedLocalFrame != local
-                || (entry.layer is NotchPillContainerLayer && (entry.appliedRadius != targetRadius || entry.appliedEarRadius != CGFloat(node.earRadius ?? 0))) {
+                || (entry.layer is ConcavePillLayer && (entry.appliedRadius != targetRadius || entry.appliedEarRadius != CGFloat(node.earRadius ?? 0))) {
                 applyGeometry(local, to: entry, targetRadius: targetRadius, spring: nil)
             }
             applyOpacity(Float(targetOpacity), to: entry)
@@ -1283,8 +1290,8 @@ final class NodeLayerTree {
             markActive(entry)
         }
 
-        let isNotchContainer = entry.layer is NotchPillContainerLayer
-        let childParent = (entry.layer as? NotchPillContainerLayer)?.contentLayer ?? entry.layer
+        let isNotchContainer = entry.layer is ConcavePillLayer
+        let childParent = (entry.layer as? ConcavePillLayer)?.contentLayer ?? entry.layer
         let childParentOrigin = isNotchContainer ? parentOrigin : box.frame.origin
         let childNodes = node.children
         let childCount = childNodes?.count ?? 0
@@ -1410,7 +1417,7 @@ final class NodeLayerTree {
                 updateShapePath(shape, node: entry.node)
             }
         default:
-            if let notch = entry.layer as? NotchPillContainerLayer {
+            if let notch = entry.layer as? ConcavePillLayer {
                 let rad = max(0, targetRadius ?? (entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)))
                 let ear = max(0, CGFloat(entry.node.earRadius ?? 0))
                 entry.appliedRadius = rad
@@ -1491,7 +1498,7 @@ final class NodeLayerTree {
         case .path, .line: return CAShapeLayer()
         default:
             if node.earRadius != nil {
-                return NotchPillContainerLayer()
+                return ConcavePillLayer()
             }
             if node.gradient != nil {
                 return CAGradientLayer()
@@ -1512,7 +1519,7 @@ final class NodeLayerTree {
         case .circle: return layer is ShapeCircleLayer
         case .path, .line: return layer is CAShapeLayer
         default:
-            if node.earRadius != nil { return layer is NotchPillContainerLayer }
+            if node.earRadius != nil { return layer is ConcavePillLayer }
             if node.gradient != nil { return layer is CAGradientLayer }
             return type(of: layer) == CALayer.self
         }
@@ -1658,14 +1665,14 @@ final class NodeLayerTree {
 
     private func applyShadow(to entry: Entry, node: UINode, explicitSpring: SpringConfig?, animated: Bool, isNew: Bool) {
         let enabled = node.shadow == true || node.shadowColor != nil || node.shadowRadius != nil || node.shadowOpacity != nil
-        let isNotch = entry.layer is NotchPillContainerLayer
+        let isNotch = entry.layer is ConcavePillLayer
         let targetOpacity: Float = enabled ? Float(node.shadowOpacity ?? (isNotch ? 0.45 : 0.35)) : 0
 
         if enabled {
             let color = IslandPalette.parseCGColor(node.shadowColor, fallback: IslandPalette.blackCG)
             let radius = CGFloat(node.shadowRadius ?? (isNotch ? 16 : 12))
             let offsetY = CGFloat(node.shadowOffsetY ?? (isNotch ? 6 : 4))
-            if let notch = entry.layer as? NotchPillContainerLayer {
+            if let notch = entry.layer as? ConcavePillLayer {
                 notch.setShadowStyle(color: color, radius: radius, offsetY: offsetY)
             } else {
                 entry.layer.shadowColor = color
@@ -1677,7 +1684,7 @@ final class NodeLayerTree {
         let spring: SpringConfig? = (animated && explicitSpring != nil && !isNew) ? .snappy : nil
         guard isNew || abs(entry.appliedShadowOpacity - targetOpacity) > 0.001 else { return }
         entry.appliedShadowOpacity = targetOpacity
-        if let notch = entry.layer as? NotchPillContainerLayer {
+        if let notch = entry.layer as? ConcavePillLayer {
             notch.setShadowOpacity(targetOpacity, spring: spring)
         } else {
             let resolved = targetOpacity > 0.005 ? targetOpacity : 0
@@ -1693,7 +1700,7 @@ final class NodeLayerTree {
     }
 
     private func updateGenericShadowPath(for entry: Entry, spring: SpringConfig? = nil) {
-        guard !(entry.layer is NotchPillContainerLayer) else { return }
+        guard !(entry.layer is ConcavePillLayer) else { return }
         if entry.appliedShadowOpacity <= 0.005 {
             if entry.layer.shadowPath != nil {
                 entry.layer.removeAnimation(forKey: "shadowPath")
@@ -1869,7 +1876,7 @@ final class NodeLayerTree {
     }
 
     private func interactionRect(for entry: Entry, base: CGRect, forHover: Bool) -> CGRect {
-        if entry.layer is NotchPillContainerLayer {
+        if entry.layer is ConcavePillLayer {
             let pad: CGFloat = forHover && hoveredChain.contains(where: { $0 === entry }) ? 8 : 2
             return base.insetBy(dx: -pad, dy: -pad)
         }
@@ -1881,7 +1888,7 @@ final class NodeLayerTree {
 
     private func hitTest(_ entry: Entry, parentOrigin: CGPoint = .zero, at point: CGPoint, where predicate: (Entry) -> Bool) -> Entry? {
         if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return nil }
-        let isNotch = entry.layer is NotchPillContainerLayer
+        let isNotch = entry.layer is ConcavePillLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
         let hitRect = interactionRect(for: entry, base: live.union(entry.frame), forHover: false)
         if entry.node.clip == true && !hitRect.contains(point) { return nil }
@@ -1906,7 +1913,7 @@ final class NodeLayerTree {
     }
 
     private func liveFrame(of entry: Entry, parentOrigin: CGPoint) -> CGRect {
-        if let notch = entry.layer as? NotchPillContainerLayer {
+        if let notch = entry.layer as? ConcavePillLayer {
             return notch.liveRect.offsetBy(dx: parentOrigin.x, dy: parentOrigin.y)
         }
         let local = entry.appliedLocalFrame.isNull ? entry.localFrame : entry.appliedLocalFrame
@@ -1917,7 +1924,7 @@ final class NodeLayerTree {
         var origin = CGPoint.zero
         var cur = entry.parent
         while let p = cur {
-            if !(p.layer is NotchPillContainerLayer) {
+            if !(p.layer is ConcavePillLayer) {
                 let pLocal = p.appliedLocalFrame.isNull ? p.localFrame : p.appliedLocalFrame
                 origin.x += pLocal.minX
                 origin.y += pLocal.minY
@@ -1946,7 +1953,7 @@ final class NodeLayerTree {
         boundsAcc: inout CGRect
     ) {
         if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return }
-        let isNotch = entry.layer is NotchPillContainerLayer
+        let isNotch = entry.layer is ConcavePillLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
         let rect = live.union(entry.frame)
         let clipped = entry.node.clip == true
@@ -2013,7 +2020,7 @@ final class NodeLayerTree {
             return rect
         }
         var acc = entry.isPainted ? rect : .null
-        let childOrigin = (entry.layer is NotchPillContainerLayer) ? parentOrigin : live.origin
+        let childOrigin = (entry.layer is ConcavePillLayer) ? parentOrigin : live.origin
         for child in entry.children {
             let cb = collectVisibleBounds(child, parentOrigin: childOrigin)
             if !cb.isNull {
@@ -2028,7 +2035,7 @@ final class NodeLayerTree {
 
     private func collectHoverChain(_ entry: Entry, parentOrigin: CGPoint, at point: CGPoint, out: inout [Entry]) -> Bool {
         if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return false }
-        let isNotch = entry.layer is NotchPillContainerLayer
+        let isNotch = entry.layer is ConcavePillLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
         let rect = live.union(entry.frame)
         let hitRect = interactionRect(for: entry, base: rect, forHover: true)
@@ -2159,7 +2166,7 @@ private final class ShapeCircleLayer: CALayer {
     }
 }
 
-private final class NotchPillContainerLayer: CALayer {
+private final class ConcavePillLayer: CALayer {
     private let shadowLayer = CAShapeLayer()
     private let fillLayer = CAShapeLayer()
     let contentLayer = CALayer()
