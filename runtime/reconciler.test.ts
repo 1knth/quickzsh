@@ -615,4 +615,120 @@ describe("serialization", () => {
       setStylesheet("");
     }
   });
+
+  test("incremental patch mode emits minimal node diffs, deletions, replacements, and surface removals", async () => {
+    const prevEnv = process.env.QUICKZSH_PATCH;
+    process.env.QUICKZSH_PATCH = "1";
+    const messages: RuntimeMessage[] = [];
+    let setVal!: (v: string) => void;
+    let setColor!: (c: string | undefined) => void;
+    let setItems!: (xs: string[]) => void;
+    let setShowExtra!: (b: boolean) => void;
+
+    function App() {
+      const [val, _setVal] = useState("10%");
+      const [color, _setColor] = useState<string | undefined>("#fff");
+      const [items, _setItems] = useState(["a", "b"]);
+      const [showExtra, _setShowExtra] = useState(false);
+      setVal = _setVal;
+      setColor = _setColor;
+      setItems = _setItems;
+      setShowExtra = _setShowExtra;
+      return jsxs(Box, {
+        children: [
+          jsx(Surface, { id: "static", children: jsx(Text, { children: "fixed" }) }),
+          jsx(Surface, {
+            id: "bar",
+            children: jsxs(Row, {
+              children: [
+                jsx(Text, { color, children: val }),
+                jsx(Row, { children: items.map((x) => jsx(Text, { children: x }, x)) }),
+              ],
+            }),
+          }),
+          showExtra ? jsx(Surface, { id: "extra", children: jsx(Text, { children: "pop" }) }) : null,
+        ],
+      });
+    }
+
+    try {
+      render(jsx(App, {}), (msg) => messages.push(msg));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]!.type).toBe("commit");
+
+      setVal("20%");
+      await flush();
+      expect(messages).toHaveLength(2);
+      expect(messages[1]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        patches: [{ id: "bar", ops: [{ path: [0], set: { text: "20%" } }] }],
+      });
+
+      setColor(undefined);
+      await flush();
+      expect(messages[2]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        patches: [{ id: "bar", ops: [{ path: [0], del: ["color"] }] }],
+      });
+
+      setItems(["a", "b", "c"]);
+      await flush();
+      expect(messages[3]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        patches: [
+          {
+            id: "bar",
+            ops: [
+              {
+                path: [1],
+                replace: {
+                  type: "row",
+                  children: [
+                    { type: "text", key: "a", text: "a" },
+                    { type: "text", key: "b", text: "b" },
+                    { type: "text", key: "c", text: "c" },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      setShowExtra(true);
+      await flush();
+      expect(messages[4]).toEqual({
+        type: "patch",
+        order: ["static", "bar", "extra"],
+        replace: [{ kind: "surface", id: "extra", surface: {}, root: { type: "text", text: "pop" } }],
+      });
+
+      setShowExtra(false);
+      await flush();
+      expect(messages[5]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        remove: ["extra"],
+      });
+    } finally {
+      if (prevEnv === undefined) delete process.env.QUICKZSH_PATCH;
+      else process.env.QUICKZSH_PATCH = prevEnv;
+    }
+  });
+
+  test("CSS cascade clears shorthand padding and gradient when overridden by higher specificity", () => {
+    setStylesheet(`
+      .item { padding: 10px 20px; background: linear-gradient(to right, #111, #222); }
+      #special.item { padding: 6px; background: #333; }
+    `);
+    try {
+      const tree = renderTree(inSurface(jsx(Box, { id: "special", className: "item" })));
+      expect(tree.surfaces[0]!.root).toEqual({ type: "box", id: "special", padding: 6, background: "#333" });
+    } finally {
+      setStylesheet("");
+    }
+  });
 });

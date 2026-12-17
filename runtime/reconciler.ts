@@ -1,11 +1,13 @@
-import { isSurfaceCssKey, resolveCssForNode, type CssElementInfo } from "./css";
+import { hasCssRules, isSurfaceCssKey, resolveCssForNode, splitClassList, type CssElementInfo } from "./css";
 import { Fragment, jsx, type Child, type ComponentFn, type VNode } from "./jsx-runtime";
 import type {
   BatterySnapshot,
   FrontAppSnapshot,
   HostMessage,
+  NodePatch,
   RuntimeMessage,
   SurfaceDescriptor,
+  SurfacePatch,
   SystemStatsSnapshot,
   UINode,
 } from "./protocol";
@@ -27,6 +29,9 @@ const SURFACE_CONTAINER_PROPS = new Set([
   "gradientDirection",
   "opacity",
 ]);
+const STRUCTURAL_TAGS = new Set(["surface", "notch-island", "notch-tab", "notch-slot", "widget-scope"]);
+const INHERITED_TEXT_SET = new Set<string>(INHERITED_TEXT_PROPS);
+const CONTAINER_TAGS = new Set(["surface", "row", "column", "box", "stack"]);
 
 export interface LoadedWidget {
   name: string;
@@ -52,12 +57,15 @@ type EventHandler = (value?: number) => void;
 export type ControlHandler = (args: string[]) => string | void | Promise<string | void>;
 export type Send = (message: RuntimeMessage) => void;
 
-interface HostNode {
+interface StructuralNode {
+  __structural: true;
   type: string;
   key?: string | number;
   props: Record<string, any>;
-  children: HostNode[];
+  children: RenderNode[];
 }
+
+type RenderNode = StructuralNode | UINode;
 
 interface EffectHook {
   deps?: unknown[];
@@ -79,23 +87,82 @@ const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
 const componentIds = new WeakMap<ComponentFn, number>();
 const visited = new Set<string>();
+const ancestorStack: CssElementInfo[] = [];
 
 let nextComponentId = 0;
 let root: { vnode: VNode; send: Send } | null = null;
 let currentInstance: Instance | null = null;
 let currentWidgetScope: string | undefined = undefined;
-let currentAncestors: CssElementInfo[] = [];
 let hookIndex = 0;
 let effectIndex = 0;
 let scheduled = false;
-let lastCommit = "";
+let lastSurfaces: SurfaceDescriptor[] | null = null;
+let hasSentInitialCommit = false;
+
+let timeFmt: Intl.DateTimeFormat | null = null;
+let timeSecFmt: Intl.DateTimeFormat | null = null;
+let weekdayFmt: Intl.DateTimeFormat | null = null;
+let dateFmt: Intl.DateTimeFormat | null = null;
+let cachedMinuteKey = -1;
+let cachedMinuteTime = "";
+let cachedMinuteWeekday = "";
+let cachedMinuteDate = "";
+let cachedSecondKey = -1;
+let cachedSecondTime = "";
+
+function syncMinuteBucket(now: Date) {
+  const minuteKey = Math.floor(now.getTime() / 60000);
+  if (minuteKey !== cachedMinuteKey) {
+    cachedMinuteKey = minuteKey;
+    cachedMinuteTime = "";
+    cachedMinuteWeekday = "";
+    cachedMinuteDate = "";
+  }
+}
+
+function formatTime(now: Date): string {
+  syncMinuteBucket(now);
+  if (!cachedMinuteTime) {
+    timeFmt ??= new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+    cachedMinuteTime = timeFmt.format(now);
+  }
+  return cachedMinuteTime;
+}
+
+function formatTimeWithSeconds(now: Date): string {
+  const secKey = Math.floor(now.getTime() / 1000);
+  if (secKey !== cachedSecondKey) {
+    cachedSecondKey = secKey;
+    timeSecFmt ??= new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    cachedSecondTime = timeSecFmt.format(now);
+  }
+  return cachedSecondTime;
+}
+
+function formatWeekday(now: Date): string {
+  syncMinuteBucket(now);
+  if (!cachedMinuteWeekday) {
+    weekdayFmt ??= new Intl.DateTimeFormat(undefined, { weekday: "long" });
+    cachedMinuteWeekday = weekdayFmt.format(now);
+  }
+  return cachedMinuteWeekday;
+}
+
+function formatDate(now: Date): string {
+  syncMinuteBucket(now);
+  if (!cachedMinuteDate) {
+    dateFmt ??= new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric" });
+    cachedMinuteDate = dateFmt.format(now);
+  }
+  return cachedMinuteDate;
+}
 
 export function getCurrentWidgetId(): string | undefined {
   return currentWidgetScope ? `widget:${currentWidgetScope}` : undefined;
 }
 
 export function getCurrentAncestors(): CssElementInfo[] {
-  return currentAncestors;
+  return ancestorStack;
 }
 
 export function sendToHost(message: RuntimeMessage) {
@@ -111,6 +178,10 @@ function scheduleRender() {
   });
 }
 
+export function forceCommit() {
+  commit();
+}
+
 function useHook<T>(create: () => T): T {
   if (!currentInstance) throw new Error("Hooks can only be called while a component renders");
   const { hooks } = currentInstance;
@@ -120,7 +191,10 @@ function useHook<T>(create: () => T): T {
 
 function depsChanged(previous: unknown[] | undefined, next: unknown[] | undefined) {
   if (!previous || !next || previous.length !== next.length) return true;
-  return next.some((value, index) => !Object.is(value, previous[index]));
+  for (let i = 0; i < next.length; i++) {
+    if (!Object.is(next[i], previous[i])) return true;
+  }
+  return false;
 }
 
 export function useState<T>(initial: T | (() => T)) {
@@ -175,10 +249,18 @@ export function useClock(intervalMs = 1000) {
   useInterval(() => setNow(new Date()), intervalMs);
   return {
     now,
-    time: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    timeWithSeconds: now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-    weekday: now.toLocaleDateString([], { weekday: "long" }),
-    date: now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }),
+    get time() {
+      return formatTime(now);
+    },
+    get timeWithSeconds() {
+      return formatTimeWithSeconds(now);
+    },
+    get weekday() {
+      return formatWeekday(now);
+    },
+    get date() {
+      return formatDate(now);
+    },
   };
 }
 
@@ -235,10 +317,11 @@ export function useControl(surfaceId: string, handler: ControlHandler) {
 
 function syncSubscriptions() {
   if (!root) return;
-  const topics = Array.from(systemListeners.entries())
-    .filter(([, set]) => set.size > 0)
-    .map(([topic]) => topic)
-    .sort();
+  const topics: string[] = [];
+  for (const [topic, set] of systemListeners) {
+    if (set.size > 0) topics.push(topic);
+  }
+  topics.sort();
   const key = topics.join(",");
   if (key === lastSubscribedTopics) return;
   lastSubscribedTopics = key;
@@ -296,31 +379,34 @@ function componentId(component: ComponentFn) {
   return id;
 }
 
-function makeImplicitTextNode(
-  text: string,
-  inherited: Record<string, any>,
-  ancestors: CssElementInfo[],
-): HostNode {
-  const css = resolveCssForNode("text", undefined, undefined, ancestors);
-  return {
+function makeImplicitTextNode(text: string, inherited: Record<string, any> | null, cssActive: boolean): UINode {
+  const node: Record<string, any> = {
     type: "text",
-    props: {
-      size: 13,
-      weight: "medium",
-      tabular: true,
-      ...inherited,
-      ...css,
-      text,
-    },
-    children: [],
+    size: 13,
+    weight: "medium",
+    tabular: true,
   };
+  if (inherited) {
+    for (const k in inherited) {
+      if (inherited[k] !== undefined) node[k] = inherited[k];
+    }
+  }
+  if (cssActive) {
+    const css = resolveCssForNode("text", undefined, undefined, ancestorStack);
+    for (const k in css) {
+      if (css[k] !== undefined) node[k] = css[k];
+    }
+  }
+  node.text = text;
+  return node as UINode;
 }
 
-function extractInheritedText(source: Record<string, any>, base: Record<string, any>): Record<string, any> {
+function extractInheritedText(source: Record<string, any>, base: Record<string, any> | null): Record<string, any> | null {
   let next: Record<string, any> | null = null;
-  for (const key of INHERITED_TEXT_PROPS) {
+  for (let i = 0; i < INHERITED_TEXT_PROPS.length; i++) {
+    const key = INHERITED_TEXT_PROPS[i]!;
     if (source[key] !== undefined) {
-      if (!next) next = { ...base };
+      if (!next) next = base ? { ...base } : {};
       next[key] = source[key];
     }
   }
@@ -330,11 +416,11 @@ function extractInheritedText(source: Record<string, any>, base: Record<string, 
 function renderChildrenList(
   items: Child[],
   path: string,
-  inherited: Record<string, any>,
-  ancestors: CssElementInfo[],
-  widgetScope?: string,
-): HostNode[] {
-  const out: HostNode[] = [];
+  inherited: Record<string, any> | null,
+  cssActive: boolean,
+  widgetScope: string | undefined,
+  out: RenderNode[],
+) {
   let textBuf = "";
   let hasElements = false;
 
@@ -343,7 +429,7 @@ function renderChildrenList(
     const text = hasElements ? textBuf.trim() : textBuf;
     textBuf = "";
     if (!text) return;
-    out.push(makeImplicitTextNode(text, inherited, ancestors));
+    out.push(makeImplicitTextNode(text, inherited, cssActive));
   };
 
   for (let index = 0; index < items.length; index++) {
@@ -356,39 +442,53 @@ function renderChildrenList(
     if (Array.isArray(item)) {
       hasElements = true;
       flushText();
-      out.push(...renderChildrenList(item, `${path}/${index}`, inherited, ancestors, widgetScope));
+      renderChildrenList(item, `${path}/${index}`, inherited, cssActive, widgetScope, out);
       continue;
     }
     hasElements = true;
     flushText();
     const key = item.key;
-    out.push(...renderChild(item, `${path}/${key === undefined ? index : `key=${key}`}`, undefined, inherited, ancestors, widgetScope));
+    renderChildInto(
+      item,
+      `${path}/${key === undefined ? index : `key=${key}`}`,
+      undefined,
+      inherited,
+      cssActive,
+      widgetScope,
+      out,
+    );
   }
   flushText();
-  return out;
 }
 
-function renderChild(
+function renderChildInto(
   child: Child,
   path: string,
-  inheritedKey?: string | number,
-  inheritedText: Record<string, any> = {},
-  ancestors: CssElementInfo[] = [],
-  widgetScope?: string,
-): HostNode[] {
-  if (child === null || child === undefined || typeof child === "boolean") return [];
+  inheritedKey: string | number | undefined,
+  inheritedText: Record<string, any> | null,
+  cssActive: boolean,
+  widgetScope: string | undefined,
+  out: RenderNode[],
+) {
+  if (child === null || child === undefined || typeof child === "boolean") return;
   if (Array.isArray(child)) {
-    return renderChildrenList(child, path, inheritedText, ancestors, widgetScope);
+    renderChildrenList(child, path, inheritedText, cssActive, widgetScope, out);
+    return;
   }
   if (typeof child !== "object") {
     const text = String(child);
-    return text ? [makeImplicitTextNode(text, inheritedText, ancestors)] : [];
+    if (text) out.push(makeImplicitTextNode(text, inheritedText, cssActive));
+    return;
   }
 
   const { type, props } = child;
   const key = child.key ?? inheritedKey;
 
   if (typeof type === "function") {
+    if ((type as any).__stateless) {
+      renderChildInto(type(props), path, key, inheritedText, cssActive, widgetScope, out);
+      return;
+    }
     const instancePath = `${path}:${componentId(type)}:${child.key ?? ""}`;
     let instance = instances.get(instancePath);
     if (!instance) {
@@ -397,11 +497,9 @@ function renderChild(
     }
     visited.add(instancePath);
     const previousInstance = currentInstance;
-    const previousAncestors = currentAncestors;
     const previousHookIndex = hookIndex;
     const previousEffectIndex = effectIndex;
     currentInstance = instance;
-    currentAncestors = ancestors;
     hookIndex = 0;
     effectIndex = 0;
     let output: VNode | null;
@@ -409,14 +507,17 @@ function renderChild(
       output = type(props);
     } finally {
       currentInstance = previousInstance;
-      currentAncestors = previousAncestors;
       hookIndex = previousHookIndex;
       effectIndex = previousEffectIndex;
     }
-    return renderChild(output, instancePath, key, inheritedText, ancestors, widgetScope);
+    renderChildInto(output, instancePath, key, inheritedText, cssActive, widgetScope, out);
+    return;
   }
 
-  if (type === Fragment) return renderChild(props.children, path, undefined, inheritedText, ancestors, widgetScope);
+  if (type === Fragment) {
+    renderChildInto(props.children, path, undefined, inheritedText, cssActive, widgetScope, out);
+    return;
+  }
 
   const tag = String(type);
   if (tag === "widget-scope") {
@@ -424,93 +525,138 @@ function renderChild(
     const prevScope = currentWidgetScope;
     currentWidgetScope = scopeName;
     try {
-      const children = renderChild(props.children, `${path}:widget:${scopeName}`, undefined, inheritedText, ancestors, scopeName);
-      return [{ type: "widget-scope", key, props: { name: scopeName }, children }];
+      const children: RenderNode[] = [];
+      renderChildInto(props.children, `${path}:widget:${scopeName}`, undefined, inheritedText, cssActive, scopeName, children);
+      out.push({ __structural: true, type: "widget-scope", key, props: { name: scopeName }, children });
     } catch (error) {
       const send = root?.send ?? sendToHost;
       send({ type: "log", level: "error", message: `Widget '${scopeName}' failed: ${String(error)}` });
-      return [];
     } finally {
       currentWidgetScope = prevScope;
     }
+    return;
   }
 
   const hostPath = `${path}:${tag}`;
-  const rawClassName = [props.class, props.className].filter(Boolean).join(" ") || undefined;
+  const isStructural = STRUCTURAL_TAGS.has(tag);
   const effectiveId = props.id ?? (tag === "surface" && widgetScope ? `widget:${widgetScope}` : undefined);
-  const cssProps = resolveCssForNode(tag, effectiveId, rawClassName, ancestors);
 
-  const mergedProps: Record<string, any> = {};
-  if (tag === "text" || tag === "marquee") {
-    for (const [k, v] of Object.entries(inheritedText)) {
-      if (v !== undefined) mergedProps[k] = v;
+  let rawClassName: string | undefined;
+  let parsedClasses: string[] | undefined;
+  let cssProps: Record<string, any> | null = null;
+  if (cssActive) {
+    const c1 = props.class;
+    const c2 = props.className;
+    rawClassName = c1 && c2 ? `${c1} ${c2}` : c1 || c2 || undefined;
+    parsedClasses = splitClassList(rawClassName);
+    cssProps = resolveCssForNode(tag, effectiveId, undefined, ancestorStack, parsedClasses);
+  }
+
+  const isContainer = CONTAINER_TAGS.has(tag);
+  let nextInheritedText = inheritedText;
+  let inheritedCloned = false;
+
+  const target: Record<string, any> = isStructural ? {} : { type: tag };
+  if (!isStructural && key !== undefined) target.key = String(key);
+
+  if (inheritedText && (tag === "text" || tag === "marquee")) {
+    for (const k in inheritedText) {
+      if (inheritedText[k] !== undefined) target[k] = inheritedText[k];
     }
   }
-  for (const [name, value] of Object.entries(cssProps)) {
-    if (value !== undefined) mergedProps[name] = value;
+  if (cssProps) {
+    for (const name in cssProps) {
+      const value = cssProps[name];
+      if (value === undefined) continue;
+      if (isContainer && INHERITED_TEXT_SET.has(name)) {
+        if (!inheritedCloned) {
+          nextInheritedText = nextInheritedText ? { ...nextInheritedText } : {};
+          inheritedCloned = true;
+        }
+        nextInheritedText![name] = value;
+      } else {
+        target[name] = value;
+      }
+    }
   }
-  for (const [name, value] of Object.entries(props)) {
-    if (name === "children" || name === "key" || name === "class" || name === "className" || value === undefined) continue;
+  const activeHandlers = pendingHandlers ?? handlers;
+  for (const name in props) {
+    if (name === "children" || name === "key" || name === "class" || name === "className") continue;
+    const value = props[name];
+    if (value === undefined) continue;
     if (EVENT_PROPS.has(name)) {
       const handlerId = `${hostPath}:${name}`;
-      (pendingHandlers ?? handlers).set(handlerId, value as EventHandler);
-      mergedProps[name] = handlerId;
-    } else if ((name === "hover" || name === "press") && mergedProps[name] && typeof value === "object") {
-      mergedProps[name] = { ...mergedProps[name], ...value };
+      activeHandlers.set(handlerId, value as EventHandler);
+      target[name] = handlerId;
+    } else if (isContainer && INHERITED_TEXT_SET.has(name)) {
+      if (!inheritedCloned) {
+        nextInheritedText = nextInheritedText ? { ...nextInheritedText } : {};
+        inheritedCloned = true;
+      }
+      nextInheritedText![name] = value;
+    } else if ((name === "hover" || name === "press") && target[name] && typeof value === "object") {
+      target[name] = { ...target[name], ...value };
     } else {
-      mergedProps[name] = value;
+      target[name] = value;
     }
   }
 
-  const nextInheritedText =
-    tag === "text" || tag === "marquee" ? inheritedText : extractInheritedText(mergedProps, inheritedText);
-  const nextAncestors: CssElementInfo[] = [
-    ...ancestors,
-    { tags: new Set([tag.toLowerCase()]), id: effectiveId, classes: new Set((rawClassName ?? "").split(/\s+/).filter(Boolean)) },
-  ];
-
-  if (tag === "surface" || tag === "row" || tag === "column" || tag === "box" || tag === "stack") {
-    for (const textKey of INHERITED_TEXT_PROPS) {
-      delete mergedProps[textKey];
-    }
+  if (!isContainer && tag !== "text" && tag !== "marquee") {
+    nextInheritedText = extractInheritedText(target, nextInheritedText);
   }
 
-  return [
-    {
-      type: tag,
-      key,
-      props: mergedProps,
-      children: renderChild(props.children, hostPath, undefined, nextInheritedText, nextAncestors, widgetScope),
-    },
-  ];
+  const rawChildren = props.children;
+  if (rawChildren === undefined || rawChildren === null || typeof rawChildren === "boolean") {
+    if (isStructural) {
+      out.push({ __structural: true, type: tag, key, props: target, children: [] });
+    } else {
+      out.push(target as UINode);
+    }
+    return;
+  }
+
+  if (cssActive) {
+    ancestorStack.push({ tag: tag.toLowerCase(), id: effectiveId, classes: parsedClasses! });
+  }
+  const children: RenderNode[] = [];
+  try {
+    renderChildInto(rawChildren, hostPath, undefined, nextInheritedText, cssActive, widgetScope, children);
+  } finally {
+    if (cssActive) ancestorStack.pop();
+  }
+
+  if (isStructural) {
+    out.push({ __structural: true, type: tag, key, props: target, children });
+  } else {
+    if (children.length > 0) target.children = children;
+    out.push(target as UINode);
+  }
 }
 
-function toUINode(node: HostNode): UINode {
-  const uiNode = { type: node.type, ...node.props } as UINode;
-  if (node.key !== undefined) uiNode.key = String(node.key);
-  if (node.children.length > 0) uiNode.children = node.children.map(toUINode);
-  return uiNode;
-}
-
-function toRoot(nodes: HostNode[]): UINode | undefined {
+function toRoot(nodes: RenderNode[]): UINode | undefined {
   if (nodes.length === 0) return undefined;
   if (nodes.length === 1) {
-    const p = nodes[0]!.props;
+    const only = nodes[0] as UINode;
     const positioned =
-      p.position === "absolute" ||
-      p.x !== undefined ||
-      p.y !== undefined ||
-      p.left !== undefined ||
-      p.top !== undefined ||
-      p.right !== undefined ||
-      p.bottom !== undefined;
-    if (!positioned) return toUINode(nodes[0]!);
-    return { type: "box", children: [toUINode(nodes[0]!)] };
+      only.position === "absolute" ||
+      only.x !== undefined ||
+      only.y !== undefined ||
+      only.left !== undefined ||
+      only.top !== undefined ||
+      only.right !== undefined ||
+      only.bottom !== undefined;
+    if (!positioned) return only;
+    return { type: "box", children: [only] };
   }
-  return { type: "column", children: nodes.map(toUINode) };
+  return { type: "column", children: nodes as UINode[] };
 }
 
-function toSurfaces(nodes: HostNode[], scope?: string, usedIds = new Set<string>()): SurfaceDescriptor[] {
+function collectSurfaces(
+  nodes: RenderNode[],
+  scope: string | undefined,
+  usedIds: Set<string>,
+  out: SurfaceDescriptor[],
+) {
   const allocateId = (explicitId?: string): string => {
     const base = explicitId || (scope ? `widget:${scope}` : "surface");
     if (!usedIds.has(base)) {
@@ -524,70 +670,244 @@ function toSurfaces(nodes: HostNode[], scope?: string, usedIds = new Set<string>
     return next;
   };
 
-  return nodes.flatMap((node): SurfaceDescriptor[] => {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i]!;
+    if (!("__structural" in node)) {
+      if (node.children) collectSurfaces(node.children, scope, usedIds, out);
+      continue;
+    }
     if (node.type === "widget-scope") {
-      return toSurfaces(node.children, String(node.props.name ?? ""), usedIds);
+      collectSurfaces(node.children, String(node.props.name ?? ""), usedIds, out);
+      continue;
     }
     if (node.type === "surface") {
-      const { id, __kitOwnedContainer, ...rest } = node.props;
-      const surfaceId = allocateId(id);
+      const rest = node.props;
+      const surfaceId = allocateId(rest.id);
+      const kitOwned = rest.__kitOwnedContainer;
       const surface: Record<string, any> = {};
       const container: Record<string, any> = {};
-      for (const [key, value] of Object.entries(rest)) {
+      let hasContainer = false;
+      for (const key in rest) {
+        if (key === "id" || key === "__kitOwnedContainer") continue;
+        const value = rest[key];
         if (value === undefined) continue;
         if (SURFACE_CONTAINER_PROPS.has(key)) {
-          if (!__kitOwnedContainer) container[key] = value;
+          if (!kitOwned) {
+            container[key] = value;
+            hasContainer = true;
+          }
         } else if (isSurfaceCssKey(key)) {
           if (key === "blur" && value === "") continue;
           surface[key] = value;
         }
       }
-      const hasContainer = Object.keys(container).length > 0;
       const rootNode = hasContainer
         ? ({
             type: "column",
             ...container,
-            ...(node.children.length > 0 ? { children: node.children.map(toUINode) } : {}),
+            ...(node.children.length > 0 ? { children: node.children as UINode[] } : {}),
           } as UINode)
         : toRoot(node.children);
-      return [{ kind: "surface", id: surfaceId, surface, root: rootNode }];
+      out.push({ kind: "surface", id: surfaceId, surface, root: rootNode });
+      continue;
     }
     if (node.type === "notch-island") {
-      const { id, ...notchIsland } = node.props;
-      const tabs = node.children.map((tab) => {
-        const slots = tab.children.map((slot) => [slot.props.name, toRoot(slot.children)]);
-        return { ...tab.props, ...Object.fromEntries(slots) };
+      const notchIsland: Record<string, any> = {};
+      for (const k in node.props) {
+        if (k !== "id") notchIsland[k] = node.props[k];
+      }
+      const tabs = node.children.map((rawTab) => {
+        const tab = rawTab as StructuralNode;
+        const tabObj: Record<string, any> = { ...tab.props };
+        for (let s = 0; s < tab.children.length; s++) {
+          const slot = tab.children[s] as StructuralNode;
+          const slotRoot = toRoot(slot.children);
+          if (slotRoot !== undefined) tabObj[slot.props.name] = slotRoot;
+        }
+        return tabObj;
       });
-      return [{ kind: "notch-island", id: allocateId(id), notchIsland: { ...notchIsland, tabs } }];
+      notchIsland.tabs = tabs;
+      out.push({ kind: "notch-island", id: allocateId(node.props.id), notchIsland });
+      continue;
     }
-    return toSurfaces(node.children, scope, usedIds);
-  });
+    collectSurfaces(node.children, scope, usedIds, out);
+  }
+}
+
+function deepEqual(a: any, b: any): boolean {
+  if (a === b) return true;
+  if (a == null || b == null || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) {
+      if (!deepEqual(a[i], b[i])) return false;
+    }
+    return true;
+  }
+  if (Array.isArray(b)) return false;
+  let aCount = 0;
+  for (const k in a) {
+    if (a[k] === undefined) continue;
+    aCount++;
+    if (!deepEqual(a[k], b[k])) return false;
+  }
+  let bCount = 0;
+  for (const k in b) {
+    if (b[k] !== undefined) bCount++;
+  }
+  return aCount === bCount;
+}
+
+function diffNodes(prev: UINode, next: UINode, path: number[], ops: NodePatch[], maxOps: number): boolean {
+  if (prev === next) return true;
+  if (prev.type !== next.type) {
+    ops.push({ path: path.slice(), replace: next });
+    return ops.length <= maxOps;
+  }
+
+  const prevChildren = prev.children;
+  const nextChildren = next.children;
+  const prevLen = prevChildren ? prevChildren.length : 0;
+  const nextLen = nextChildren ? nextChildren.length : 0;
+  if (prevLen !== nextLen) {
+    ops.push({ path: path.slice(), replace: next });
+    return ops.length <= maxOps;
+  }
+
+  let set: Record<string, any> | null = null;
+  let del: string[] | null = null;
+  for (const k in next) {
+    if (k === "children") continue;
+    const nv = (next as any)[k];
+    const pv = (prev as any)[k];
+    if (nv === pv) continue;
+    if (nv === undefined) {
+      if (pv !== undefined) (del ??= []).push(k);
+    } else if (!deepEqual(pv, nv)) {
+      (set ??= {})[k] = nv;
+    }
+  }
+  for (const k in prev) {
+    if (k === "children") continue;
+    if ((prev as any)[k] !== undefined && (next as any)[k] === undefined) {
+      if (!del || !del.includes(k)) (del ??= []).push(k);
+    }
+  }
+
+  if (set || del) {
+    const op: NodePatch = { path: path.slice() };
+    if (set) op.set = set;
+    if (del) op.del = del;
+    ops.push(op);
+    if (ops.length > maxOps) return false;
+  }
+
+  if (prevLen > 0) {
+    for (let i = 0; i < prevLen; i++) {
+      path.push(i);
+      const ok = diffNodes(prevChildren![i]!, nextChildren![i]!, path, ops, maxOps);
+      path.pop();
+      if (!ok) return false;
+    }
+  }
+  return true;
+}
+
+function buildPatchMessage(
+  prev: SurfaceDescriptor[],
+  next: SurfaceDescriptor[],
+): Extract<RuntimeMessage, { type: "patch" }> | null {
+  const prevMap = new Map<string, SurfaceDescriptor>();
+  for (let i = 0; i < prev.length; i++) prevMap.set(prev[i]!.id, prev[i]!);
+
+  const nextIds = new Set<string>();
+  const order: string[] = [];
+  const replace: SurfaceDescriptor[] = [];
+  const patches: SurfacePatch[] = [];
+  let orderChanged = prev.length !== next.length;
+
+  for (let i = 0; i < next.length; i++) {
+    const s = next[i]!;
+    order.push(s.id);
+    nextIds.add(s.id);
+    if (!orderChanged && prev[i]!.id !== s.id) orderChanged = true;
+
+    const old = prevMap.get(s.id);
+    if (!old || old.kind !== s.kind) {
+      replace.push(s);
+      continue;
+    }
+    if (s.kind === "notch-island") {
+      if (!deepEqual(old.notchIsland, s.notchIsland)) replace.push(s);
+      continue;
+    }
+    if (!deepEqual(old.surface, s.surface)) {
+      replace.push(s);
+      continue;
+    }
+    if (!old.root && !s.root) continue;
+    if (!old.root || !s.root) {
+      replace.push(s);
+      continue;
+    }
+    const ops: NodePatch[] = [];
+    const path: number[] = [];
+    if (!diffNodes(old.root, s.root, path, ops, 16)) {
+      replace.push(s);
+    } else if (ops.length > 0) {
+      patches.push({ id: s.id, ops });
+    }
+  }
+
+  const remove: string[] = [];
+  for (let i = 0; i < prev.length; i++) {
+    const id = prev[i]!.id;
+    if (!nextIds.has(id)) remove.push(id);
+  }
+
+  if (!orderChanged && remove.length === 0 && replace.length === 0 && patches.length === 0) {
+    return null;
+  }
+
+  const msg: Extract<RuntimeMessage, { type: "patch" }> = { type: "patch", order };
+  if (remove.length > 0) msg.remove = remove;
+  if (replace.length > 0) msg.replace = replace;
+  if (patches.length > 0) msg.patches = patches;
+  return msg;
 }
 
 function commit() {
   if (!root) return;
   visited.clear();
+  ancestorStack.length = 0;
   const nextHandlers = new Map<string, EventHandler>();
   pendingHandlers = nextHandlers;
-  let surfaces: SurfaceDescriptor[];
+  const rendered: RenderNode[] = [];
+  const surfaces: SurfaceDescriptor[] = [];
   try {
-    surfaces = toSurfaces(renderChild(root.vnode, "root"));
+    renderChildInto(root.vnode, "root", undefined, null, hasCssRules(), undefined, rendered);
+    collectSurfaces(rendered, undefined, new Set(), surfaces);
   } finally {
     pendingHandlers = null;
+    ancestorStack.length = 0;
   }
   handlers = nextHandlers;
 
   const effects: EffectHook[] = [];
   for (const [path, instance] of instances) {
     if (visited.has(path)) {
-      effects.push(...instance.effects.filter((hook) => hook.pending));
+      for (let i = 0; i < instance.effects.length; i++) {
+        const hook = instance.effects[i]!;
+        if (hook.pending) effects.push(hook);
+      }
     } else {
-      for (const hook of instance.effects) hook.cleanup?.();
+      for (let i = 0; i < instance.effects.length; i++) instance.effects[i]!.cleanup?.();
       instances.delete(path);
     }
   }
-  for (const hook of effects) hook.cleanup?.();
-  for (const hook of effects) {
+  for (let i = 0; i < effects.length; i++) effects[i]!.cleanup?.();
+  for (let i = 0; i < effects.length; i++) {
+    const hook = effects[i]!;
     const { effect, deps } = hook.pending!;
     hook.pending = undefined;
     hook.deps = deps;
@@ -595,11 +915,24 @@ function commit() {
   }
   syncSubscriptions();
 
-  const serialized = JSON.stringify(surfaces);
-  if (serialized === lastCommit) return;
-  lastCommit = serialized;
+  const usePatch = process.env.QUICKZSH_PATCH === "1" && hasSentInitialCommit && lastSurfaces !== null;
+  if (usePatch) {
+    const patch = buildPatchMessage(lastSurfaces!, surfaces);
+    if (!patch) return;
+    lastSurfaces = surfaces;
+    if (root.send === sendToHost) {
+      process.stdout.write(JSON.stringify(patch) + "\n");
+    } else {
+      root.send(patch);
+    }
+    return;
+  }
+
+  if (lastSurfaces !== null && deepEqual(lastSurfaces, surfaces)) return;
+  lastSurfaces = surfaces;
+  hasSentInitialCommit = true;
   if (root.send === sendToHost) {
-    process.stdout.write(`{"type":"commit","surfaces":${serialized}}\n`);
+    process.stdout.write(`{"type":"commit","surfaces":${JSON.stringify(surfaces)}}\n`);
   } else {
     root.send({ type: "commit", surfaces });
   }
@@ -626,7 +959,8 @@ export function renderTree(vnode: VNode) {
 
 export function unmount() {
   root = null;
-  lastCommit = "";
+  lastSurfaces = null;
+  hasSentInitialCommit = false;
   for (const instance of instances.values()) {
     for (const hook of instance.effects) {
       try {

@@ -27,6 +27,9 @@ final class ShellHost {
         bridge.onCommit = { [weak self] descriptors in
             self?.applyCommit(descriptors)
         }
+        bridge.onPatch = { [weak self] patch in
+            self?.applyPatch(patch)
+        }
         bridge.onCtlReply = { [weak self] reqID, output in
             guard let self, let cb = self.pendingCtl.removeValue(forKey: reqID) else { return }
             cb(output)
@@ -101,39 +104,71 @@ final class ShellHost {
             if lastDescriptors[desc.id] == desc {
                 continue
             }
-            lastDescriptors[desc.id] = desc
-            switch desc.kind {
-            case .notchIsland:
-                if let existingGeneric = genericSurfaces.removeValue(forKey: desc.id) {
-                    existingGeneric.shutdown()
+            applySurfaceDescriptor(desc)
+        }
+    }
+
+    private func applyPatch(_ patch: PatchPayload) {
+        if CACurrentMediaTime() - lastErrorAt > 0.25 {
+            hideErrorToast()
+        }
+        for id in patch.remove {
+            notchIslands.removeValue(forKey: id)?.shutdown()
+            genericSurfaces.removeValue(forKey: id)?.shutdown(animated: true)
+            lastDescriptors.removeValue(forKey: id)
+            surfaceKinds.removeValue(forKey: id)
+        }
+        surfaceOrder = patch.order
+        for desc in patch.replace {
+            surfaceKinds[desc.id] = desc.kind
+            applySurfaceDescriptor(desc)
+        }
+        for sp in patch.patches {
+            guard var desc = lastDescriptors[sp.id],
+                  let currentRoot = desc.root,
+                  let surface = genericSurfaces[sp.id] else {
+                continue
+            }
+            let nextRoot = FastRuntimeDecoder.applyPatches(sp.ops, to: currentRoot)
+            desc.root = nextRoot
+            lastDescriptors[sp.id] = desc
+            surface.updatePatched(ops: sp.ops, nextRoot: nextRoot)
+        }
+    }
+
+    private func applySurfaceDescriptor(_ desc: SurfaceDescriptor) {
+        lastDescriptors[desc.id] = desc
+        switch desc.kind {
+        case .notchIsland:
+            if let existingGeneric = genericSurfaces.removeValue(forKey: desc.id) {
+                existingGeneric.shutdown()
+            }
+            let spec = desc.notchIsland ?? NotchIslandSpec()
+            if let existing = notchIslands[desc.id] {
+                existing.update(spec: spec)
+            } else {
+                let island = NotchIslandSurface(id: desc.id, spec: spec)
+                island.onEvent = { [weak self] surfaceId, handlerId, value in
+                    self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
                 }
-                let spec = desc.notchIsland ?? NotchIslandSpec()
-                if let existing = notchIslands[desc.id] {
-                    existing.update(spec: spec)
-                } else {
-                    let island = NotchIslandSurface(id: desc.id, spec: spec)
-                    island.onEvent = { [weak self] surfaceId, handlerId, value in
-                        self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
-                    }
-                    notchIslands[desc.id] = island
-                    island.start()
+                notchIslands[desc.id] = island
+                island.start()
+            }
+        case .surface:
+            if let existingIsland = notchIslands.removeValue(forKey: desc.id) {
+                existingIsland.shutdown()
+            }
+            let spec = desc.surface ?? GenericSurfaceSpec()
+            if let existing = genericSurfaces[desc.id] {
+                existing.update(spec: spec, root: desc.root)
+            } else {
+                let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root)
+                surface.onEvent = { [weak self] surfaceId, handlerId, value in
+                    self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
                 }
-            case .surface:
-                if let existingIsland = notchIslands.removeValue(forKey: desc.id) {
-                    existingIsland.shutdown()
-                }
-                let spec = desc.surface ?? GenericSurfaceSpec()
-                if let existing = genericSurfaces[desc.id] {
-                    existing.update(spec: spec, root: desc.root)
-                } else {
-                    let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root)
-                    surface.onEvent = { [weak self] surfaceId, handlerId, value in
-                        self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
-                    }
-                    surface.setEditMode(editMode)
-                    genericSurfaces[desc.id] = surface
-                    surface.start()
-                }
+                surface.setEditMode(editMode)
+                genericSurfaces[desc.id] = surface
+                surface.start()
             }
         }
     }
@@ -267,30 +302,30 @@ final class ShellHost {
             .first(where: { !$0.isEmpty }) ?? "Runtime error"
         let trimmed = headline.count > 160 ? String(headline.prefix(157)) + "..." : headline
 
-        var icon = UINode(type: .icon)
+        let icon = UINode(type: .icon)
         icon.name = "exclamationmark.triangle.fill"
         icon.size = 14
         icon.color = "#f87171"
 
-        var title = UINode(type: .text)
+        let title = UINode(type: .text)
         title.text = "quickzsh error"
         title.size = 11
         title.weight = "semibold"
         title.color = "#fca5a5"
 
-        var detail = UINode(type: .text)
+        let detail = UINode(type: .text)
         detail.text = trimmed
         detail.size = 12
         detail.weight = "medium"
         detail.color = "primary"
         detail.maxLines = 2
 
-        var col = UINode(type: .column)
+        let col = UINode(type: .column)
         col.gap = 2
         col.maxWidth = 340
         col.children = [title, detail]
 
-        var row = UINode(type: .row)
+        let row = UINode(type: .row)
         row.align = "center"
         row.gap = 10
         row.paddingX = 14
@@ -356,18 +391,18 @@ final class ShellHost {
     }
 
     private func showEditBanner() {
-        var icon = UINode(type: .icon)
+        let icon = UINode(type: .icon)
         icon.name = "hand.draw.fill"
         icon.size = 13
         icon.color = "#38bdf8"
 
-        var label = UINode(type: .text)
+        let label = UINode(type: .text)
         label.text = "Edit Mode — drag widgets · click here to finish"
         label.size = 12
         label.weight = "semibold"
         label.color = "primary"
 
-        var row = UINode(type: .row)
+        let row = UINode(type: .row)
         row.align = "center"
         row.gap = 8
         row.paddingX = 14

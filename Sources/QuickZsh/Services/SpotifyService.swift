@@ -35,6 +35,8 @@ private actor SpotifyTokenStore {
     private let session: URLSession
     private var accessToken: String = ""
     private var tokenExpiry: TimeInterval = 0
+    private var cachedEnvMtime: TimeInterval = -1
+    private var cachedEnv: [String: String]?
 
     init(secretsPath: String, tokenCachePath: String, session: URLSession) {
         self.secretsPath = secretsPath
@@ -49,6 +51,8 @@ private actor SpotifyTokenStore {
     func updateSecretsPath(_ next: String) -> Bool {
         guard next != secretsPath else { return false }
         secretsPath = next
+        cachedEnvMtime = -1
+        cachedEnv = nil
         invalidate()
         return true
     }
@@ -117,6 +121,16 @@ private actor SpotifyTokenStore {
     }
 
     private func parseEnvFile(_ path: String) -> [String: String]? {
+        var st = stat()
+        guard stat(path, &st) == 0 else {
+            cachedEnvMtime = -1
+            cachedEnv = nil
+            return nil
+        }
+        let mtime = Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) * 1e-9
+        if mtime == cachedEnvMtime {
+            return cachedEnv
+        }
         guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
         var out: [String: String] = [:]
         for rawLine in text.components(separatedBy: .newlines) {
@@ -131,6 +145,8 @@ private actor SpotifyTokenStore {
             }
             out[key] = val
         }
+        cachedEnvMtime = mtime
+        cachedEnv = out
         return out
     }
 }

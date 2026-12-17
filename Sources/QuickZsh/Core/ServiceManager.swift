@@ -275,7 +275,7 @@ enum ServiceManager {
             if let status = ControlServer.request(["status"]), !status.isEmpty {
                 return status
             }
-            usleep(50_000)
+            usleep(5_000)
         }
         return nil
     }
@@ -286,7 +286,7 @@ enum ServiceManager {
             if !ControlServer.isDaemonRunning() {
                 return true
             }
-            usleep(40_000)
+            usleep(5_000)
         }
         return !ControlServer.isDaemonRunning()
     }

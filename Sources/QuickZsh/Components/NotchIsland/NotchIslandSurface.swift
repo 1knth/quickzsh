@@ -45,6 +45,8 @@ final class NotchIslandSurface: NSObject {
 
     private let modePath: String
     private let windowHeight: CGFloat = 156
+    private var cgDisplayBounds: CGRect = .zero
+    private var primaryScreenHeight: CGFloat = 956
 
     init(id: String, spec: NotchIslandSpec) {
         self.id = id
@@ -73,6 +75,7 @@ final class NotchIslandSurface: NSObject {
 
         super.init()
 
+        refreshDisplayGeometryCache()
         self.activeTabID = spec.defaultMode ?? tabs.first?.id ?? "music"
         self.lastNonOffTabID = tabs.first(where: { !$0.isOff })?.id ?? activeTabID
 
@@ -328,8 +331,14 @@ final class NotchIslandSurface: NSObject {
         }
     }
 
+    private func refreshDisplayGeometryCache() {
+        cgDisplayBounds = CGDisplayBounds(metrics.displayID)
+        primaryScreenHeight = NSScreen.screens.first?.frame.height ?? metrics.screenFrame.height
+    }
+
     private func reanchorForScreenChange() {
         metrics = NotchMetrics.current()
+        refreshDisplayGeometryCache()
         clock.setDisplay(metrics.displayID)
         let frame = Self.panelFrame(for: metrics, height: windowHeight)
         panel.setFrame(frame, display: true)
@@ -349,13 +358,12 @@ final class NotchIslandSurface: NSObject {
         }
     }
 
-    private func pointerInView() -> CGPoint {
-        let p = NSEvent.mouseLocation
-        return CGPoint(x: p.x - panel.frame.minX, y: panel.frame.maxY - p.y)
+    private func pointerInView(from mouse: CGPoint = NSEvent.mouseLocation) -> CGPoint {
+        CGPoint(x: mouse.x - panel.frame.minX, y: panel.frame.maxY - mouse.y)
     }
 
-    private func isPointerInIsland(margin: CGFloat = 0) -> Bool {
-        let p = pointerInView()
+    private func isPointerInIsland(margin: CGFloat = 0, point: CGPoint? = nil) -> Bool {
+        let p = point ?? pointerInView()
         let rect = islandView.currentPillRect.union(islandView.targetPillRect)
         let hit = CGRect(
             x: rect.minX - margin,
@@ -367,7 +375,8 @@ final class NotchIslandSurface: NSObject {
     }
 
     private func handlePointerEvent() {
-        let p = pointerInView()
+        let mouse = NSEvent.mouseLocation
+        let p = pointerInView(from: mouse)
         if expansion == .idle && !menuBarGuard.isArmed && !islandView.isDragging && (p.y > 160 || p.y < -10) {
             if !panel.ignoresMouseEvents {
                 panel.ignoresMouseEvents = true
@@ -379,14 +388,16 @@ final class NotchIslandSurface: NSObject {
             return
         }
         let activeMargin: CGFloat = expansion == .idle ? 2 : 8
-        let inside = isPointerInIsland(margin: activeMargin)
+        let inside = isPointerInIsland(margin: activeMargin, point: p)
         let shouldCapture = inside || islandView.isDragging
 
         if panel.ignoresMouseEvents == shouldCapture {
             panel.ignoresMouseEvents = !shouldCapture
         }
 
-        updateMenuBarGuard()
+        if p.y < 125 || menuBarGuard.isArmed {
+            updateMenuBarGuard(mouse: mouse)
+        }
 
         if inside {
             hoverOutWork?.cancel()
@@ -426,10 +437,9 @@ final class NotchIslandSurface: NSObject {
         }
     }
 
-    private func updateMenuBarGuard() {
-        guard let cgEv = CGEvent(source: nil) else { return }
-        let cgPt = cgEv.location
-        let cgBounds = CGDisplayBounds(metrics.displayID)
+    private func updateMenuBarGuard(mouse: CGPoint) {
+        let cgPt = CGPoint(x: mouse.x, y: primaryScreenHeight - mouse.y)
+        let cgBounds = cgDisplayBounds
         let pill = islandView.currentPillRect.union(islandView.targetPillRect)
         let offsetX = panel.frame.minX - metrics.screenFrame.minX
         let left = cgBounds.origin.x + offsetX + pill.minX

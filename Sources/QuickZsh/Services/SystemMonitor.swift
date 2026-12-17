@@ -15,6 +15,7 @@ final class SystemMonitor {
 
     private var lastFrontApp: FrontAppSnapshot?
     private var lastBattery: BatterySnapshot?
+    private var lastStats: SystemStatsSnapshot?
 
     deinit {
         stop()
@@ -148,6 +149,7 @@ final class SystemMonitor {
         statsTimer?.invalidate()
         statsTimer = nil
         previousCPUTicks = nil
+        lastStats = nil
     }
 
     private func emitStats() {
@@ -159,6 +161,8 @@ final class SystemMonitor {
             memoryTotalGB: (totalGB * 10).rounded() / 10,
             memoryPercent: memPct
         )
+        if snapshot == lastStats { return }
+        lastStats = snapshot
         onUpdate?("system", SystemDataPayload(system: snapshot))
     }
 

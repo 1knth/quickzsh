@@ -5,6 +5,7 @@ export { getThemeNumber, getThemeVar, parseStylesheet, setStylesheet } from "./c
 export * from "./primitives";
 export type * from "./protocol";
 export {
+  forceCommit,
   handleMessage,
   render,
   renderTree,

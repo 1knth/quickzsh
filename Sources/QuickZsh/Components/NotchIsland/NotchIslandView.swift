@@ -204,10 +204,21 @@ final class NotchIslandView: NSView {
     private var lastSecondFormatted: Int = -1
     private var isScrubbingTimeline = false
     private var layoutDirty = true
+    private var springsActive = true
+    private var sublayersActive = true
     private var lastPillKey: (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (-1, -1, -1, -1, -1)
     private var wrappedTitleLines: (String, String) = ("", "")
     private var lastContentKind: IslandContentKind = .none
     private var customBounds: CGRect = .zero
+    private var cachedDims: (idleW: CGFloat, idleH: CGFloat, peekW: CGFloat, peekH: CGFloat, panelW: CGFloat, panelH: CGFloat) = (251, 33, 487, 52, 680, 114)
+    private var lastMusicSig: String = ""
+    private var lastWeatherState: WeatherState?
+    private var lastWeatherScale: CGFloat = 0
+    private var lastTimerSig: String = ""
+    private var lastCustomTab: NotchTabSpec?
+    private var lastCustomExpansion: IslandExpansion?
+    private var lastCustomBounds: CGRect = .zero
+    private var lastCustomScale: CGFloat = 0
 
     var isDragging: Bool {
         pressedZone == .timeline || pressedZone == .volume || customTree.isDragging
@@ -389,8 +400,8 @@ final class NotchIslandView: NSView {
     private func applyTheme() {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        pillLayer.fillColor = IslandPalette.parseColor(theme?.background, fallback: IslandPalette.notchBlack).cgColor
-        rimLayer.strokeColor = IslandPalette.parseColor(theme?.rimColor, fallback: IslandPalette.rim).cgColor
+        pillLayer.fillColor = IslandPalette.parseCGColor(theme?.background, fallback: IslandPalette.blackCG)
+        rimLayer.strokeColor = IslandPalette.parseCGColor(theme?.rimColor, fallback: IslandPalette.rim.cgColor)
         if let accent = theme?.accentColor {
             eqLayer.accentColor = IslandPalette.parseColor(accent)
         }
@@ -402,6 +413,7 @@ final class NotchIslandView: NSView {
         if animatePop {
             artPop.snap(0.84)
             artPop.set(1.0, config: .open)
+            springsActive = true
             onNeedAnimation?()
         }
     }
@@ -448,32 +460,38 @@ final class NotchIslandView: NSView {
         let sc = metrics.scale
         customTree.scale = sc
 
-        let titleFont = IslandFont.make(size: 15, weight: .semibold)
-        let artistFont = IslandFont.make(size: 12.5, weight: .medium)
-        let titleColor = track.isPlaying ? IslandPalette.primary : IslandPalette.dim
-        let artistColor = track.isPlaying ? IslandPalette.dim : IslandPalette.faint
-        let displayArtist = noticeText ?? track.artist
-        let displayArtistColor = noticeText != nil ? IslandPalette.primary : artistColor
-
         let dims = computeDimensions()
+        cachedDims = dims
         let cx = notchCenterLocal
         let notchLeftLocal = cx - metrics.notchWidth / 2
         let cl = cx - dims.panelW / 2 + 18
         let panelTitleMaxW = max(80, notchLeftLocal - 10 - (cl + 70))
-        wrappedTitleLines = wrapTwoLines(track.title, font: titleFont, maxWidth: panelTitleMaxW)
 
-        let line1Text = (expansion == .panel && !wrappedTitleLines.1.isEmpty) ? wrappedTitleLines.0 : track.title
-        musicTitle.configure(text: line1Text, font: titleFont, color: titleColor, scale: sc)
-        musicTitleLine2.configure(text: wrappedTitleLines.1, font: titleFont, color: titleColor, scale: sc)
-        musicArtist.configure(text: displayArtist, font: artistFont, color: displayArtistColor, scale: sc)
+        let musicSig = "\(track.trackKey)|\(track.title)|\(track.artist)|\(track.isPlaying)|\(noticeText ?? "")|\(expansion.rawValue)|\(Int(panelTitleMaxW))|\(Int(sc * 100))|\(theme?.accentColor ?? "")"
+        if musicSig != lastMusicSig {
+            lastMusicSig = musicSig
+            let titleFont = IslandFont.make(size: 15, weight: .semibold)
+            let artistFont = IslandFont.make(size: 12.5, weight: .medium)
+            let titleColor = track.isPlaying ? IslandPalette.primary : IslandPalette.dim
+            let artistColor = track.isPlaying ? IslandPalette.dim : IslandPalette.faint
+            let displayArtist = noticeText ?? track.artist
+            let displayArtistColor = noticeText != nil ? IslandPalette.primary : artistColor
 
-        playBtn.configure(
-            symbol: track.isPlaying ? "pause.fill" : "play.fill",
-            pointSize: 15,
-            weight: .semibold,
-            tint: IslandPalette.primary,
-            scale: sc
-        )
+            wrappedTitleLines = wrapTwoLines(track.title, font: titleFont, maxWidth: panelTitleMaxW)
+
+            let line1Text = (expansion == .panel && !wrappedTitleLines.1.isEmpty) ? wrappedTitleLines.0 : track.title
+            musicTitle.configure(text: line1Text, font: titleFont, color: titleColor, scale: sc)
+            musicTitleLine2.configure(text: wrappedTitleLines.1, font: titleFont, color: titleColor, scale: sc)
+            musicArtist.configure(text: displayArtist, font: artistFont, color: displayArtistColor, scale: sc)
+
+            playBtn.configure(
+                symbol: track.isPlaying ? "pause.fill" : "play.fill",
+                pointSize: 15,
+                weight: .semibold,
+                tint: IslandPalette.primary,
+                scale: sc
+            )
+        }
 
         eqLayer.isPlaying = track.isPlaying
         eqLayer.accentColor = theme?.accentColor.map { IslandPalette.parseColor($0) } ?? track.accent
@@ -486,38 +504,46 @@ final class NotchIslandView: NSView {
             volumeSlider.fraction = CGFloat(track.volume) / 100.0
         }
 
-        wxGlyph.contents = IslandFont.symbolImage(weather.symbolName, pointSize: 30, weight: .regular, color: IslandPalette.primary, scale: sc)
-        wxTemp.configure(text: weather.tempText, font: IslandFont.make(size: 34, weight: .semibold), color: IslandPalette.primary, scale: sc)
-        wxCond.configure(text: weather.condition, font: IslandFont.make(size: 15, weight: .semibold), color: IslandPalette.primary, scale: sc)
-        wxSub.configure(text: "\(weather.location) · H \(weather.highText)  L \(weather.lowText)", font: IslandFont.make(size: 12.5, weight: .medium), color: IslandPalette.dim, scale: sc)
+        if lastWeatherState != weather || lastWeatherScale != sc {
+            lastWeatherState = weather
+            lastWeatherScale = sc
+            wxGlyph.contents = IslandFont.symbolImage(weather.symbolName, pointSize: 30, weight: .regular, color: IslandPalette.primary, scale: sc)
+            wxTemp.configure(text: weather.tempText, font: IslandFont.make(size: 34, weight: .semibold), color: IslandPalette.primary, scale: sc)
+            wxCond.configure(text: weather.condition, font: IslandFont.make(size: 15, weight: .semibold), color: IslandPalette.primary, scale: sc)
+            wxSub.configure(text: "\(weather.location) · H \(weather.highText)  L \(weather.lowText)", font: IslandFont.make(size: 12.5, weight: .medium), color: IslandPalette.dim, scale: sc)
 
-        for i in 0..<5 {
-            if i < weather.hourly.count {
-                let h = weather.hourly[i]
-                wxHourTime[i].configure(text: h.hourLabel, font: IslandFont.make(size: 11, weight: .medium), color: IslandPalette.dim, alignment: .right, scale: sc)
-                wxHourIcon[i].contents = IslandFont.symbolImage(h.symbolName, pointSize: 11.5, weight: .medium, color: IslandPalette.primary, scale: sc)
-                wxHourTemp[i].configure(text: h.tempText, font: IslandFont.make(size: 12, weight: .medium), color: IslandPalette.primary, alignment: .left, scale: sc)
-            } else {
-                wxHourTime[i].configure(text: "", font: IslandFont.make(size: 11, weight: .medium), color: IslandPalette.dim, scale: sc)
-                wxHourIcon[i].contents = nil
-                wxHourTemp[i].configure(text: "", font: IslandFont.make(size: 12, weight: .medium), color: IslandPalette.primary, scale: sc)
+            for i in 0..<5 {
+                if i < weather.hourly.count {
+                    let h = weather.hourly[i]
+                    wxHourTime[i].configure(text: h.hourLabel, font: IslandFont.make(size: 11, weight: .medium), color: IslandPalette.dim, alignment: .right, scale: sc)
+                    wxHourIcon[i].contents = IslandFont.symbolImage(h.symbolName, pointSize: 11.5, weight: .medium, color: IslandPalette.primary, scale: sc)
+                    wxHourTemp[i].configure(text: h.tempText, font: IslandFont.make(size: 12, weight: .medium), color: IslandPalette.primary, alignment: .left, scale: sc)
+                } else {
+                    wxHourTime[i].configure(text: "", font: IslandFont.make(size: 11, weight: .medium), color: IslandPalette.dim, scale: sc)
+                    wxHourIcon[i].contents = nil
+                    wxHourTemp[i].configure(text: "", font: IslandFont.make(size: 12, weight: .medium), color: IslandPalette.primary, scale: sc)
+                }
             }
         }
 
-        let tmTint = timerPhase == .run ? IslandPalette.primary : IslandPalette.dim
-        tmGlyph.contents = IslandFont.symbolImage("timer", pointSize: 14, weight: .regular, color: tmTint, scale: sc)
-        tmTime.configure(text: timerRemainingText, font: IslandFont.make(size: 34, weight: .semibold, tabular: true), color: IslandPalette.primary, scale: sc)
-        tmStatusSub.configure(text: "Focus timer · \(timerPhase.statusLabel)", font: IslandFont.make(size: 12.5, weight: .medium), color: IslandPalette.dim, scale: sc)
-        tmStartBtn.configure(symbol: timerPhase == .run ? "pause.fill" : "play.fill", pointSize: 14, weight: .semibold, tint: IslandPalette.primary, scale: sc)
+        let timerSig = "\(timerPhase.rawValue)|\(timerRemainingText)|\(timerPresetMinutes)|\(timerPresetOptions)|\(Int(sc * 100))"
+        if timerSig != lastTimerSig {
+            lastTimerSig = timerSig
+            let tmTint = timerPhase == .run ? IslandPalette.primary : IslandPalette.dim
+            tmGlyph.contents = IslandFont.symbolImage("timer", pointSize: 14, weight: .regular, color: tmTint, scale: sc)
+            tmTime.configure(text: timerRemainingText, font: IslandFont.make(size: 34, weight: .semibold, tabular: true), color: IslandPalette.primary, scale: sc)
+            tmStatusSub.configure(text: "Focus timer · \(timerPhase.statusLabel)", font: IslandFont.make(size: 12.5, weight: .medium), color: IslandPalette.dim, scale: sc)
+            tmStartBtn.configure(symbol: timerPhase == .run ? "pause.fill" : "play.fill", pointSize: 14, weight: .semibold, tint: IslandPalette.primary, scale: sc)
 
-        let presets = timerPresetOptions.isEmpty ? [5, 15, 25] : Array(timerPresetOptions.prefix(3))
-        for i in 0..<tmPresets.count {
-            if i < presets.count {
-                let mins = presets[i]
-                tmPresets[i].isHidden = false
-                tmPresets[i].configure(title: "\(mins)m", active: timerPresetMinutes == mins, scale: sc)
-            } else {
-                tmPresets[i].isHidden = true
+            let presets = timerPresetOptions.isEmpty ? [5, 15, 25] : Array(timerPresetOptions.prefix(3))
+            for i in 0..<tmPresets.count {
+                if i < presets.count {
+                    let mins = presets[i]
+                    tmPresets[i].isHidden = false
+                    tmPresets[i].configure(title: "\(mins)m", active: timerPresetMinutes == mins, scale: sc)
+                } else {
+                    tmPresets[i].isHidden = true
+                }
             }
         }
 
@@ -542,12 +568,19 @@ final class NotchIslandView: NSView {
                 targetRect = CGRect(x: cx - dims.panelW / 2 + 18, y: topInset, width: dims.panelW - 36, height: max(20, dims.panelH - topInset - 12))
             }
             customBounds = targetRect
-            CATransaction.begin()
-            CATransaction.setDisableActions(true)
-            customContainer.frame = targetRect
-            CATransaction.commit()
-            customTree.update(node: node, in: CGRect(origin: .zero, size: targetRect.size), animated: true)
-        } else {
+            if lastCustomTab != custom || lastCustomExpansion != expansion || lastCustomBounds != targetRect || lastCustomScale != sc {
+                lastCustomTab = custom
+                lastCustomExpansion = expansion
+                lastCustomBounds = targetRect
+                lastCustomScale = sc
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                customContainer.frame = targetRect
+                CATransaction.commit()
+                customTree.update(node: node, in: CGRect(origin: .zero, size: targetRect.size), animated: true)
+            }
+        } else if lastCustomTab != nil {
+            lastCustomTab = nil
             customTree.update(node: nil, in: .zero, animated: false)
         }
     }
@@ -623,8 +656,10 @@ final class NotchIslandView: NSView {
     func syncTargets(animated: Bool) {
         refreshContentTexts()
         layoutDirty = true
+        springsActive = true
+        sublayersActive = true
         let cx = notchCenterLocal
-        let dims = computeDimensions()
+        let dims = cachedDims
         let isOffIdle = (isOffTab(activeTabID) && expansion == .idle)
 
         let targetW: CGFloat
@@ -651,13 +686,14 @@ final class NotchIslandView: NSView {
 
         let growing = targetW > pillW.value + 1 || targetH > pillH.value + 1
         let cfg: SpringConfig = growing ? .open : .close
+        let pxCfg: SpringConfig = cfg.pixel
         let snapEnteringKind = animated && expansion == .panel && contentKind != lastContentKind
         lastContentKind = contentKind
 
-        func set(_ spring: inout SpringValue, _ value: CGFloat, _ c: SpringConfig = cfg) {
+        func set(_ spring: inout SpringValue, _ value: CGFloat, _ c: SpringConfig = pxCfg) {
             if animated { spring.set(value, config: c) } else { spring.snap(value) }
         }
-        func setKind(_ spring: inout SpringValue, _ value: CGFloat, matches: Bool, _ c: SpringConfig = cfg) {
+        func setKind(_ spring: inout SpringValue, _ value: CGFloat, matches: Bool, _ c: SpringConfig = pxCfg) {
             if animated && !(snapEnteringKind && matches) { spring.set(value, config: c) } else { spring.snap(value) }
         }
 
@@ -897,53 +933,70 @@ final class NotchIslandView: NSView {
 
     @discardableResult
     func step(dt: CGFloat) -> Bool {
+        var springsMoved = false
+        if springsActive {
+            func s(_ sp: inout SpringValue) { if sp.step(dt: dt) { springsMoved = true } }
+
+            s(&pillW); s(&pillH); s(&pillR); s(&pillEar); s(&rimAlpha)
+            s(&artX); s(&artY); s(&artSize); s(&artRadius); s(&artAlpha); s(&artPop)
+            s(&eqX); s(&eqBottomY); s(&eqAlpha)
+            s(&titleX); s(&titleY); s(&titleW); s(&titleScale); s(&titleAlpha); s(&titleLine2Alpha)
+            s(&artistX); s(&artistY); s(&artistW); s(&artistScale); s(&artistAlpha)
+            s(&panelMetaAlpha); s(&ctlAlpha); s(&ctlCenterX); s(&ctlY); s(&ctlStep); s(&ctlDiameter)
+            s(&trackAlpha); s(&trackX); s(&trackY); s(&trackW)
+            s(&volAlpha); s(&switcherAlpha); s(&customAlpha)
+            s(&noneBoxAlpha); s(&noneGlyphAlpha); s(&noneTextAlpha)
+            s(&noneBoxX); s(&noneBoxY); s(&noneBoxS); s(&noneBoxR); s(&noneGlyphScale)
+            s(&noneTextX); s(&noneTextY); s(&noneTextScale)
+            s(&wxGlyphAlpha); s(&wxGlyphCX); s(&wxGlyphCY); s(&wxGlyphScale)
+            s(&wxTempAlpha); s(&wxTempX); s(&wxTempY); s(&wxTempScale)
+            s(&wxDetailAlpha); s(&wxDetailX); s(&wxDetailY); s(&wxDetailScale); s(&wxHourlyAlpha)
+            s(&tmGlyphAlpha); s(&tmGlyphX); s(&tmGlyphY)
+            s(&tmTimeAlpha); s(&tmTimeX); s(&tmTimeY); s(&tmTimeScale)
+            s(&tmPanelAlpha); s(&tmBtnAlpha); s(&tmStartX); s(&tmResetX); s(&tmBtnY)
+
+            if !springsMoved {
+                springsActive = false
+            }
+        }
+
+        let needMusicProgress = contentKind == .music && track.isPlaying && !isScrubbingTimeline && track.durationMs > 0 && expansion != .idle
+        let scrollTitle = titleAlpha.value > 0.5 && !(expansion == .panel && !wrappedTitleLines.1.isEmpty)
+        let scrollArtist = artistAlpha.value > 0.5
+
+        if !springsMoved && !sublayersActive && !layoutDirty && !needMusicProgress && !scrollTitle && !scrollArtist {
+            let eqActive = eqLayer.tick(dt: dt, visible: eqAlpha.value > 0.01)
+            let customActive = customTree.step(dt: dt)
+            return eqActive || customActive
+        }
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         defer { CATransaction.commit() }
 
-        var springsMoved = false
-        func s(_ sp: inout SpringValue) { if sp.step(dt: dt) { springsMoved = true } }
-
-        s(&pillW); s(&pillH); s(&pillR); s(&pillEar); s(&rimAlpha)
-        s(&artX); s(&artY); s(&artSize); s(&artRadius); s(&artAlpha); s(&artPop)
-        s(&eqX); s(&eqBottomY); s(&eqAlpha)
-        s(&titleX); s(&titleY); s(&titleW); s(&titleScale); s(&titleAlpha); s(&titleLine2Alpha)
-        s(&artistX); s(&artistY); s(&artistW); s(&artistScale); s(&artistAlpha)
-        s(&panelMetaAlpha); s(&ctlAlpha); s(&ctlCenterX); s(&ctlY); s(&ctlStep); s(&ctlDiameter)
-        s(&trackAlpha); s(&trackX); s(&trackY); s(&trackW)
-        s(&volAlpha); s(&switcherAlpha); s(&customAlpha)
-        s(&noneBoxAlpha); s(&noneGlyphAlpha); s(&noneTextAlpha)
-        s(&noneBoxX); s(&noneBoxY); s(&noneBoxS); s(&noneBoxR); s(&noneGlyphScale)
-        s(&noneTextX); s(&noneTextY); s(&noneTextScale)
-        s(&wxGlyphAlpha); s(&wxGlyphCX); s(&wxGlyphCY); s(&wxGlyphScale)
-        s(&wxTempAlpha); s(&wxTempX); s(&wxTempY); s(&wxTempScale)
-        s(&wxDetailAlpha); s(&wxDetailX); s(&wxDetailY); s(&wxDetailScale); s(&wxHourlyAlpha)
-        s(&tmGlyphAlpha); s(&tmGlyphX); s(&tmGlyphY)
-        s(&tmTimeAlpha); s(&tmTimeX); s(&tmTimeY); s(&tmTimeScale)
-        s(&tmPanelAlpha); s(&tmBtnAlpha); s(&tmStartX); s(&tmResetX); s(&tmBtnY)
-
         var active = springsMoved
-        if prevBtn.step(dt: dt) { active = true }
-        if playBtn.step(dt: dt) { active = true }
-        if nextBtn.step(dt: dt) { active = true }
-        if tmStartBtn.step(dt: dt) { active = true }
-        if tmResetBtn.step(dt: dt) { active = true }
-        for pill in tmPresets where pill.step(dt: dt) { active = true }
-        if modeSwitcher.step(dt: dt) { active = true }
+        var subActive = false
+        if prevBtn.step(dt: dt) { subActive = true }
+        if playBtn.step(dt: dt) { subActive = true }
+        if nextBtn.step(dt: dt) { subActive = true }
+        if tmStartBtn.step(dt: dt) { subActive = true }
+        if tmResetBtn.step(dt: dt) { subActive = true }
+        for pill in tmPresets where pill.step(dt: dt) { subActive = true }
+        if modeSwitcher.step(dt: dt) { subActive = true }
+        if timelineSlider.step(dt: dt) { subActive = true }
+        if volumeSlider.step(dt: dt) { subActive = true }
+        sublayersActive = subActive
+        if subActive { active = true }
         if customTree.step(dt: dt) { active = true }
 
-        if contentKind == .music && track.isPlaying && !isScrubbingTimeline && track.durationMs > 0 {
+        if needMusicProgress {
             let nowMs = track.currentProgressMs()
-            if expansion != .idle {
-                timelineSlider.snapFraction(CGFloat(nowMs / track.durationMs))
-                if expansion == .panel {
-                    updateTimeLabels(ms: nowMs)
-                }
-                active = true
+            timelineSlider.snapFraction(CGFloat(nowMs / track.durationMs))
+            if expansion == .panel {
+                updateTimeLabels(ms: nowMs)
             }
+            active = true
         }
-        if timelineSlider.step(dt: dt) { active = true }
-        if volumeSlider.step(dt: dt) { active = true }
 
         if eqLayer.tick(dt: dt, visible: eqAlpha.value > 0.01) { active = true }
 
@@ -952,9 +1005,8 @@ final class NotchIslandView: NSView {
             applyFrame()
         }
 
-        let scrollTitle = titleAlpha.value > 0.5 && !(expansion == .panel && !wrappedTitleLines.1.isEmpty)
         if musicTitle.tick(dt: dt, active: scrollTitle) { active = true }
-        if musicArtist.tick(dt: dt, active: artistAlpha.value > 0.5) { active = true }
+        if musicArtist.tick(dt: dt, active: scrollArtist) { active = true }
 
         return active
     }
@@ -988,164 +1040,272 @@ final class NotchIslandView: NSView {
             }
         }
 
-        customContainer.opacity = Float(max(0, min(1, customAlpha.value)))
-        customContainer.isHidden = customAlpha.value < 0.005
+        let customVis = customAlpha.value >= 0.005
+        customContainer.isHidden = !customVis
+        if customVis {
+            customContainer.opacity = Float(max(0, min(1, customAlpha.value)))
+        }
 
-        let dims = computeDimensions()
+        let dims = cachedDims
         let le = cx - dims.panelW / 2
         let re = cx + dims.panelW / 2
         let cl = le + 18
         let cr = re - 18
 
-        let asz = max(1, artSize.value)
-        artContainer.bounds = CGRect(x: 0, y: 0, width: asz, height: asz)
-        artContainer.position = CGPoint(x: artX.value + asz / 2, y: artY.value + asz / 2)
-        artContainer.cornerRadius = artRadius.value
-        artContainer.opacity = Float(max(0, min(1, artAlpha.value)))
-        artContainer.transform = CATransform3DMakeScale(artPop.value, artPop.value, 1)
-        artLayer.frame = artContainer.bounds
-
-        eqLayer.frame = CGRect(x: eqX.value, y: eqBottomY.value - 14, width: 18, height: 14)
-        eqLayer.opacity = Float(max(0, min(1, eqAlpha.value)))
-
-        let tScale = max(0.1, titleScale.value)
-        musicTitle.setLayout(
-            position: CGPoint(x: titleX.value, y: titleY.value),
-            unscaledSize: CGSize(width: max(30, titleW.value / tScale), height: 20),
-            scale: tScale
-        )
-        musicTitle.opacity = Float(max(0, min(1, titleAlpha.value)))
-
-        musicTitleLine2.bounds = CGRect(x: 0, y: 0, width: max(30, titleW.value), height: 20)
-        musicTitleLine2.position = CGPoint(x: titleX.value, y: titleY.value + 19 * tScale)
-        musicTitleLine2.transform = CATransform3DMakeScale(tScale, tScale, 1)
-        musicTitleLine2.opacity = Float(max(0, min(1, titleLine2Alpha.value)))
-
-        let aScale = max(0.1, artistScale.value)
-        musicArtist.setLayout(
-            position: CGPoint(x: artistX.value, y: artistY.value),
-            unscaledSize: CGSize(width: max(30, artistW.value / aScale), height: 17),
-            scale: aScale
-        )
-        musicArtist.opacity = Float(max(0, min(1, artistAlpha.value)))
-
-        let btnD = ctlDiameter.value
-        let cA = Float(max(0, min(1, ctlAlpha.value)))
-        prevBtn.setCenter(CGPoint(x: ctlCenterX.value - ctlStep.value, y: ctlY.value), diameter: btnD)
-        playBtn.setCenter(CGPoint(x: ctlCenterX.value, y: ctlY.value), diameter: btnD)
-        nextBtn.setCenter(CGPoint(x: ctlCenterX.value + ctlStep.value, y: ctlY.value), diameter: btnD)
-        prevBtn.opacity = cA
-        playBtn.opacity = cA
-        nextBtn.opacity = cA
-
-        timelineSlider.frame = CGRect(x: trackX.value, y: trackY.value - 8, width: max(10, trackW.value), height: 16)
-        timelineSlider.opacity = Float(max(0, min(1, trackAlpha.value)))
-        timelineSlider.layoutParts()
-
-        let pA = Float(max(0, min(1, panelMetaAlpha.value)))
-        timeElapsed.frame = CGRect(x: cl, y: 95, width: 48, height: 14)
-        timeElapsed.opacity = pA
-        timeRemaining.frame = CGRect(x: cr - 48, y: 95, width: 48, height: 14)
-        timeRemaining.opacity = pA
-
-        let vA = Float(max(0, min(1, volAlpha.value)))
-        let vtw: CGFloat = 96
-        let vhX = cr - 18
-        let vtX = vhX - 8 - vtw
-        let vlX = vtX - 8 - 12
-        let volY: CGFloat = 58
-        volLoLayer.frame = CGRect(x: vlX, y: volY - 8, width: 14, height: 16)
-        volLoLayer.opacity = vA
-        volHiLayer.frame = CGRect(x: vhX, y: volY - 8, width: 18, height: 16)
-        volHiLayer.opacity = vA
-        volumeSlider.frame = CGRect(x: vtX, y: volY - 9, width: vtw, height: 18)
-        volumeSlider.opacity = vA
-        volumeSlider.layoutParts()
-
-        let swX = cr - modeSwitcher.totalWidth
-        modeSwitcher.frame = CGRect(x: swX, y: 12, width: modeSwitcher.totalWidth, height: modeSwitcher.totalHeight)
-        modeSwitcher.opacity = Float(max(0, min(1, switcherAlpha.value)))
-
-        let nbS = max(1, noneBoxS.value)
-        noneBox.frame = CGRect(x: noneBoxX.value, y: noneBoxY.value, width: nbS, height: nbS)
-        noneBox.cornerRadius = noneBoxR.value
-        noneBox.opacity = Float(max(0, min(1, noneBoxAlpha.value)))
-
-        noneGlyph.bounds = CGRect(x: 0, y: 0, width: 40, height: 40)
-        noneGlyph.position = CGPoint(x: noneBoxX.value + nbS / 2, y: noneBoxY.value + nbS / 2)
-        noneGlyph.transform = CATransform3DMakeScale(noneGlyphScale.value, noneGlyphScale.value, 1)
-        noneGlyph.opacity = Float(max(0, min(1, noneGlyphAlpha.value)))
-
-        let ntScale = max(0.1, noneTextScale.value)
-        noneTitle.bounds = CGRect(x: 0, y: 0, width: 180, height: 20)
-        noneTitle.position = CGPoint(x: noneTextX.value, y: noneTextY.value)
-        noneTitle.transform = CATransform3DMakeScale(ntScale, ntScale, 1)
-        noneTitle.opacity = Float(max(0, min(1, noneTextAlpha.value)))
-
-        noneSub.bounds = CGRect(x: 0, y: 0, width: 180, height: 16)
-        noneSub.position = CGPoint(x: noneTextX.value, y: noneTextY.value + 20 * ntScale)
-        noneSub.transform = CATransform3DMakeScale(ntScale, ntScale, 1)
-        noneSub.opacity = Float(max(0, min(1, noneTextAlpha.value)))
-
-        wxGlyph.bounds = CGRect(x: 0, y: 0, width: 48, height: 48)
-        wxGlyph.position = CGPoint(x: wxGlyphCX.value, y: wxGlyphCY.value)
-        wxGlyph.transform = CATransform3DMakeScale(wxGlyphScale.value, wxGlyphScale.value, 1)
-        wxGlyph.opacity = Float(max(0, min(1, wxGlyphAlpha.value)))
-
-        let wtScale = max(0.1, wxTempScale.value)
-        wxTemp.bounds = CGRect(x: 0, y: 0, width: 120, height: 42)
-        wxTemp.position = CGPoint(x: wxTempX.value, y: wxTempY.value)
-        wxTemp.transform = CATransform3DMakeScale(wtScale, wtScale, 1)
-        wxTemp.opacity = Float(max(0, min(1, wxTempAlpha.value)))
-
-        let wdScale = max(0.1, wxDetailScale.value)
-        let wdA = Float(max(0, min(1, wxDetailAlpha.value)))
-        wxCond.bounds = CGRect(x: 0, y: 0, width: 180, height: 20)
-        wxCond.position = CGPoint(x: wxDetailX.value, y: wxDetailY.value)
-        wxCond.transform = CATransform3DMakeScale(wdScale, wdScale, 1)
-        wxCond.opacity = wdA
-
-        wxSub.bounds = CGRect(x: 0, y: 0, width: 200, height: 16)
-        wxSub.position = CGPoint(x: wxDetailX.value, y: wxDetailY.value + 20 * wdScale)
-        wxSub.transform = CATransform3DMakeScale(wdScale, wdScale, 1)
-        wxSub.opacity = wdA
-
-        let whA = Float(max(0, min(1, wxHourlyAlpha.value)))
-        let span = (cr - cl) / 5
-        for i in 0..<5 {
-            let colCX = cl + (CGFloat(i) + 0.5) * span
-            wxHourTime[i].frame = CGRect(x: colCX - 54, y: 84, width: 40, height: 14)
-            wxHourTime[i].opacity = whA
-            wxHourIcon[i].frame = CGRect(x: colCX - 10, y: 83, width: 18, height: 16)
-            wxHourIcon[i].opacity = whA
-            wxHourTemp[i].frame = CGRect(x: colCX + 11, y: 83, width: 38, height: 16)
-            wxHourTemp[i].opacity = whA
+        let artVis = artAlpha.value >= 0.005
+        artContainer.isHidden = !artVis
+        if artVis {
+            let asz = max(1, artSize.value)
+            artContainer.bounds = CGRect(x: 0, y: 0, width: asz, height: asz)
+            artContainer.position = CGPoint(x: artX.value + asz / 2, y: artY.value + asz / 2)
+            artContainer.cornerRadius = artRadius.value
+            artContainer.opacity = Float(max(0, min(1, artAlpha.value)))
+            artContainer.transform = CATransform3DMakeScale(artPop.value, artPop.value, 1)
+            artLayer.frame = artContainer.bounds
         }
 
-        tmGlyph.frame = CGRect(x: tmGlyphX.value, y: tmGlyphY.value - 12, width: 28, height: 24)
-        tmGlyph.opacity = Float(max(0, min(1, tmGlyphAlpha.value)))
+        let eqVis = eqAlpha.value >= 0.005
+        eqLayer.isHidden = !eqVis
+        if eqVis {
+            eqLayer.frame = CGRect(x: eqX.value, y: eqBottomY.value - 14, width: 18, height: 14)
+            eqLayer.opacity = Float(max(0, min(1, eqAlpha.value)))
+        }
 
-        let ttScale = max(0.1, tmTimeScale.value)
-        tmTime.bounds = CGRect(x: 0, y: 0, width: 140, height: 42)
-        tmTime.position = CGPoint(x: tmTimeX.value, y: tmTimeY.value)
-        tmTime.transform = CATransform3DMakeScale(ttScale, ttScale, 1)
-        tmTime.opacity = Float(max(0, min(1, tmTimeAlpha.value)))
+        let titleVis = titleAlpha.value >= 0.005
+        musicTitle.isHidden = !titleVis
+        let tScale = max(0.1, titleScale.value)
+        if titleVis {
+            musicTitle.setLayout(
+                position: CGPoint(x: titleX.value, y: titleY.value),
+                unscaledSize: CGSize(width: max(30, titleW.value / tScale), height: 20),
+                scale: tScale
+            )
+            musicTitle.opacity = Float(max(0, min(1, titleAlpha.value)))
+        }
 
-        let tpaA = Float(max(0, min(1, tmPanelAlpha.value)))
-        tmStatusSub.frame = CGRect(x: cl + 6, y: 58, width: 180, height: 16)
-        tmStatusSub.opacity = tpaA
+        let title2Vis = titleLine2Alpha.value >= 0.005
+        musicTitleLine2.isHidden = !title2Vis
+        if title2Vis {
+            musicTitleLine2.bounds = CGRect(x: 0, y: 0, width: max(30, titleW.value), height: 20)
+            musicTitleLine2.position = CGPoint(x: titleX.value, y: titleY.value + 19 * tScale)
+            musicTitleLine2.transform = CATransform3DMakeScale(tScale, tScale, 1)
+            musicTitleLine2.opacity = Float(max(0, min(1, titleLine2Alpha.value)))
+        }
 
-        let tbA = Float(max(0, min(1, tmBtnAlpha.value)))
-        tmStartBtn.setCenter(CGPoint(x: tmStartX.value, y: tmBtnY.value), diameter: 30)
-        tmResetBtn.setCenter(CGPoint(x: tmResetX.value, y: tmBtnY.value), diameter: 30)
-        tmStartBtn.opacity = tbA
-        tmResetBtn.opacity = tbA
+        let artistVis = artistAlpha.value >= 0.005
+        musicArtist.isHidden = !artistVis
+        if artistVis {
+            let aScale = max(0.1, artistScale.value)
+            musicArtist.setLayout(
+                position: CGPoint(x: artistX.value, y: artistY.value),
+                unscaledSize: CGSize(width: max(30, artistW.value / aScale), height: 17),
+                scale: aScale
+            )
+            musicArtist.opacity = Float(max(0, min(1, artistAlpha.value)))
+        }
 
+        let ctlVis = ctlAlpha.value >= 0.005
+        prevBtn.isHidden = !ctlVis
+        playBtn.isHidden = !ctlVis
+        nextBtn.isHidden = !ctlVis
+        if ctlVis {
+            let btnD = ctlDiameter.value
+            let cA = Float(max(0, min(1, ctlAlpha.value)))
+            prevBtn.setCenter(CGPoint(x: ctlCenterX.value - ctlStep.value, y: ctlY.value), diameter: btnD)
+            playBtn.setCenter(CGPoint(x: ctlCenterX.value, y: ctlY.value), diameter: btnD)
+            nextBtn.setCenter(CGPoint(x: ctlCenterX.value + ctlStep.value, y: ctlY.value), diameter: btnD)
+            prevBtn.opacity = cA
+            playBtn.opacity = cA
+            nextBtn.opacity = cA
+        }
+
+        let trackVis = trackAlpha.value >= 0.005
+        timelineSlider.isHidden = !trackVis
+        if trackVis {
+            timelineSlider.frame = CGRect(x: trackX.value, y: trackY.value - 8, width: max(10, trackW.value), height: 16)
+            timelineSlider.opacity = Float(max(0, min(1, trackAlpha.value)))
+            timelineSlider.layoutParts()
+        }
+
+        let metaVis = panelMetaAlpha.value >= 0.005
+        timeElapsed.isHidden = !metaVis
+        timeRemaining.isHidden = !metaVis
+        if metaVis {
+            let pA = Float(max(0, min(1, panelMetaAlpha.value)))
+            timeElapsed.frame = CGRect(x: cl, y: 95, width: 48, height: 14)
+            timeElapsed.opacity = pA
+            timeRemaining.frame = CGRect(x: cr - 48, y: 95, width: 48, height: 14)
+            timeRemaining.opacity = pA
+        }
+
+        let volVis = volAlpha.value >= 0.005
+        volLoLayer.isHidden = !volVis
+        volHiLayer.isHidden = !volVis
+        volumeSlider.isHidden = !volVis
+        if volVis {
+            let vA = Float(max(0, min(1, volAlpha.value)))
+            let vtw: CGFloat = 96
+            let vhX = cr - 18
+            let vtX = vhX - 8 - vtw
+            let vlX = vtX - 8 - 12
+            let volY: CGFloat = 58
+            volLoLayer.frame = CGRect(x: vlX, y: volY - 8, width: 14, height: 16)
+            volLoLayer.opacity = vA
+            volHiLayer.frame = CGRect(x: vhX, y: volY - 8, width: 18, height: 16)
+            volHiLayer.opacity = vA
+            volumeSlider.frame = CGRect(x: vtX, y: volY - 9, width: vtw, height: 18)
+            volumeSlider.opacity = vA
+            volumeSlider.layoutParts()
+        }
+
+        let swVis = switcherAlpha.value >= 0.005
+        modeSwitcher.isHidden = !swVis
+        if swVis {
+            let swX = cr - modeSwitcher.totalWidth
+            modeSwitcher.frame = CGRect(x: swX, y: 12, width: modeSwitcher.totalWidth, height: modeSwitcher.totalHeight)
+            modeSwitcher.opacity = Float(max(0, min(1, switcherAlpha.value)))
+        }
+
+        let nbS = max(1, noneBoxS.value)
+        let noneBoxVis = noneBoxAlpha.value >= 0.005
+        noneBox.isHidden = !noneBoxVis
+        if noneBoxVis {
+            noneBox.frame = CGRect(x: noneBoxX.value, y: noneBoxY.value, width: nbS, height: nbS)
+            noneBox.cornerRadius = noneBoxR.value
+            noneBox.opacity = Float(max(0, min(1, noneBoxAlpha.value)))
+        }
+
+        let noneGlyphVis = noneGlyphAlpha.value >= 0.005
+        noneGlyph.isHidden = !noneGlyphVis
+        if noneGlyphVis {
+            noneGlyph.bounds = CGRect(x: 0, y: 0, width: 40, height: 40)
+            noneGlyph.position = CGPoint(x: noneBoxX.value + nbS / 2, y: noneBoxY.value + nbS / 2)
+            noneGlyph.transform = CATransform3DMakeScale(noneGlyphScale.value, noneGlyphScale.value, 1)
+            noneGlyph.opacity = Float(max(0, min(1, noneGlyphAlpha.value)))
+        }
+
+        let noneTextVis = noneTextAlpha.value >= 0.005
+        noneTitle.isHidden = !noneTextVis
+        noneSub.isHidden = !noneTextVis
+        if noneTextVis {
+            let ntScale = max(0.1, noneTextScale.value)
+            let ntA = Float(max(0, min(1, noneTextAlpha.value)))
+            noneTitle.bounds = CGRect(x: 0, y: 0, width: 180, height: 20)
+            noneTitle.position = CGPoint(x: noneTextX.value, y: noneTextY.value)
+            noneTitle.transform = CATransform3DMakeScale(ntScale, ntScale, 1)
+            noneTitle.opacity = ntA
+
+            noneSub.bounds = CGRect(x: 0, y: 0, width: 180, height: 16)
+            noneSub.position = CGPoint(x: noneTextX.value, y: noneTextY.value + 20 * ntScale)
+            noneSub.transform = CATransform3DMakeScale(ntScale, ntScale, 1)
+            noneSub.opacity = ntA
+        }
+
+        let wxGlyphVis = wxGlyphAlpha.value >= 0.005
+        wxGlyph.isHidden = !wxGlyphVis
+        if wxGlyphVis {
+            wxGlyph.bounds = CGRect(x: 0, y: 0, width: 48, height: 48)
+            wxGlyph.position = CGPoint(x: wxGlyphCX.value, y: wxGlyphCY.value)
+            wxGlyph.transform = CATransform3DMakeScale(wxGlyphScale.value, wxGlyphScale.value, 1)
+            wxGlyph.opacity = Float(max(0, min(1, wxGlyphAlpha.value)))
+        }
+
+        let wxTempVis = wxTempAlpha.value >= 0.005
+        wxTemp.isHidden = !wxTempVis
+        if wxTempVis {
+            let wtScale = max(0.1, wxTempScale.value)
+            wxTemp.bounds = CGRect(x: 0, y: 0, width: 120, height: 42)
+            wxTemp.position = CGPoint(x: wxTempX.value, y: wxTempY.value)
+            wxTemp.transform = CATransform3DMakeScale(wtScale, wtScale, 1)
+            wxTemp.opacity = Float(max(0, min(1, wxTempAlpha.value)))
+        }
+
+        let wxDetailVis = wxDetailAlpha.value >= 0.005
+        wxCond.isHidden = !wxDetailVis
+        wxSub.isHidden = !wxDetailVis
+        if wxDetailVis {
+            let wdScale = max(0.1, wxDetailScale.value)
+            let wdA = Float(max(0, min(1, wxDetailAlpha.value)))
+            wxCond.bounds = CGRect(x: 0, y: 0, width: 180, height: 20)
+            wxCond.position = CGPoint(x: wxDetailX.value, y: wxDetailY.value)
+            wxCond.transform = CATransform3DMakeScale(wdScale, wdScale, 1)
+            wxCond.opacity = wdA
+
+            wxSub.bounds = CGRect(x: 0, y: 0, width: 200, height: 16)
+            wxSub.position = CGPoint(x: wxDetailX.value, y: wxDetailY.value + 20 * wdScale)
+            wxSub.transform = CATransform3DMakeScale(wdScale, wdScale, 1)
+            wxSub.opacity = wdA
+        }
+
+        let wxHourlyVis = wxHourlyAlpha.value >= 0.005
+        if wxHourlyVis {
+            let whA = Float(max(0, min(1, wxHourlyAlpha.value)))
+            let span = (cr - cl) / 5
+            for i in 0..<5 {
+                let colCX = cl + (CGFloat(i) + 0.5) * span
+                wxHourTime[i].isHidden = false
+                wxHourIcon[i].isHidden = false
+                wxHourTemp[i].isHidden = false
+                wxHourTime[i].frame = CGRect(x: colCX - 54, y: 84, width: 40, height: 14)
+                wxHourTime[i].opacity = whA
+                wxHourIcon[i].frame = CGRect(x: colCX - 10, y: 83, width: 18, height: 16)
+                wxHourIcon[i].opacity = whA
+                wxHourTemp[i].frame = CGRect(x: colCX + 11, y: 83, width: 38, height: 16)
+                wxHourTemp[i].opacity = whA
+            }
+        } else if !wxHourTime[0].isHidden {
+            for i in 0..<5 {
+                wxHourTime[i].isHidden = true
+                wxHourIcon[i].isHidden = true
+                wxHourTemp[i].isHidden = true
+            }
+        }
+
+        let tmGlyphVis = tmGlyphAlpha.value >= 0.005
+        tmGlyph.isHidden = !tmGlyphVis
+        if tmGlyphVis {
+            tmGlyph.frame = CGRect(x: tmGlyphX.value, y: tmGlyphY.value - 12, width: 28, height: 24)
+            tmGlyph.opacity = Float(max(0, min(1, tmGlyphAlpha.value)))
+        }
+
+        let tmTimeVis = tmTimeAlpha.value >= 0.005
+        tmTime.isHidden = !tmTimeVis
+        if tmTimeVis {
+            let ttScale = max(0.1, tmTimeScale.value)
+            tmTime.bounds = CGRect(x: 0, y: 0, width: 140, height: 42)
+            tmTime.position = CGPoint(x: tmTimeX.value, y: tmTimeY.value)
+            tmTime.transform = CATransform3DMakeScale(ttScale, ttScale, 1)
+            tmTime.opacity = Float(max(0, min(1, tmTimeAlpha.value)))
+        }
+
+        let tmPanelVis = tmPanelAlpha.value >= 0.005
+        tmStatusSub.isHidden = !tmPanelVis
         let count = min(tmPresets.count, max(1, timerPresetOptions.count))
-        for i in 0..<count {
-            let offsetFromRight = CGFloat(count - 1 - i) * 46
-            tmPresets[i].setRect(CGRect(x: cr - 40 - offsetFromRight, y: 44, width: 40, height: 24))
-            tmPresets[i].opacity = tpaA
+        if tmPanelVis {
+            let tpaA = Float(max(0, min(1, tmPanelAlpha.value)))
+            tmStatusSub.frame = CGRect(x: cl + 6, y: 58, width: 180, height: 16)
+            tmStatusSub.opacity = tpaA
+            for i in 0..<count {
+                let offsetFromRight = CGFloat(count - 1 - i) * 46
+                tmPresets[i].isHidden = false
+                tmPresets[i].setRect(CGRect(x: cr - 40 - offsetFromRight, y: 44, width: 40, height: 24))
+                tmPresets[i].opacity = tpaA
+            }
+        } else {
+            for i in 0..<tmPresets.count {
+                tmPresets[i].isHidden = true
+            }
+        }
+
+        let tmBtnVis = tmBtnAlpha.value >= 0.005
+        tmStartBtn.isHidden = !tmBtnVis
+        tmResetBtn.isHidden = !tmBtnVis
+        if tmBtnVis {
+            let tbA = Float(max(0, min(1, tmBtnAlpha.value)))
+            tmStartBtn.setCenter(CGPoint(x: tmStartX.value, y: tmBtnY.value), diameter: 30)
+            tmResetBtn.setCenter(CGPoint(x: tmResetX.value, y: tmBtnY.value), diameter: 30)
+            tmStartBtn.opacity = tbA
+            tmResetBtn.opacity = tbA
         }
     }
 
@@ -1195,6 +1355,7 @@ final class NotchIslandView: NSView {
         applyHover(zone: hoveredZone, active: false)
         hoveredZone = next
         applyHover(zone: hoveredZone, active: true)
+        sublayersActive = true
         onNeedAnimation?()
     }
 
@@ -1236,6 +1397,7 @@ final class NotchIslandView: NSView {
         if case .switcher = zone {
             pressedZone = zone
             applyPress(zone: zone, pressed: true)
+            sublayersActive = true
             onNeedAnimation?()
             return
         }
@@ -1250,6 +1412,7 @@ final class NotchIslandView: NSView {
 
         pressedZone = zone
         applyPress(zone: zone, pressed: true)
+        sublayersActive = true
 
         if zone == .timeline {
             isScrubbingTimeline = true
@@ -1287,6 +1450,7 @@ final class NotchIslandView: NSView {
 
         let endZone = hitZone(at: p)
         applyPress(zone: started, pressed: false)
+        sublayersActive = true
 
         switch started {
         case .timeline:

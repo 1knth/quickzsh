@@ -12,18 +12,48 @@ export interface ParsedStyleRule {
   declarations: Record<string, string>;
 }
 
+interface CompiledRule extends ParsedStyleRule {
+  rank: number;
+  props: Record<string, any>;
+  clears: string[] | null;
+}
+
 export interface Stylesheet {
   vars: Record<string, string>;
   rules: ParsedStyleRule[];
 }
 
-export interface CssElementInfo {
-  tags: Set<string>;
-  id?: string;
-  classes: Set<string>;
+interface CompiledStylesheet {
+  vars: Record<string, string>;
+  resolvedVars: Record<string, string>;
+  resolvedNumbers: Record<string, number>;
+  rules: CompiledRule[];
+  byId: Map<string, CompiledRule[]>;
+  byClass: Map<string, CompiledRule[]>;
+  byTag: Map<string, CompiledRule[]>;
+  universal: CompiledRule[];
 }
 
-const EMPTY_SHEET: Stylesheet = { vars: {}, rules: [] };
+export interface CssElementInfo {
+  tag: string;
+  tags?: string[];
+  id?: string;
+  classes: string[];
+}
+
+const EMPTY_OBJECT: Record<string, any> = Object.freeze({});
+const EMPTY_STRINGS: string[] = [];
+
+const EMPTY_SHEET: CompiledStylesheet = {
+  vars: {},
+  resolvedVars: {},
+  resolvedNumbers: {},
+  rules: [],
+  byId: new Map(),
+  byClass: new Map(),
+  byTag: new Map(),
+  universal: [],
+};
 
 const WEIGHT_MAP: Record<string, string> = {
   "100": "ultralight",
@@ -100,6 +130,7 @@ export function parseStylesheet(css: string): Stylesheet {
     if (!rawSelectors || !rawBody) continue;
 
     const declarations: Record<string, string> = {};
+    let hasDecl = false;
     for (const part of rawBody.split(";")) {
       const colon = part.indexOf(":");
       if (colon <= 0) continue;
@@ -110,10 +141,11 @@ export function parseStylesheet(css: string): Stylesheet {
         vars[prop] = val;
       } else {
         declarations[prop.toLowerCase()] = val;
+        hasDecl = true;
       }
     }
 
-    if (Object.keys(declarations).length === 0) continue;
+    if (!hasDecl) continue;
 
     for (const sel of rawSelectors.split(",")) {
       const trimmed = sel.trim();
@@ -285,24 +317,27 @@ function parseCoord(value: string): number | `${number}%` | undefined {
   return parseNum(trimmed);
 }
 
-function clearPaddingKeys(out: Record<string, any>, keys: string[]) {
-  for (const key of keys) delete out[key];
+function clearKeys(out: Record<string, any>, clears: Set<string>, keys: string[]) {
+  for (const key of keys) {
+    delete out[key];
+    clears.add(key);
+  }
 }
 
-function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>) {
+function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>, clears: Set<string>) {
   const val = rawVal.trim();
   switch (prop) {
     case "padding": {
       const nums = val.split(/\s+/).map(parseNum).filter((n): n is number => n !== undefined);
       if (nums.length === 1) {
-        clearPaddingKeys(out, ["paddingX", "paddingY", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]);
+        clearKeys(out, clears, ["paddingX", "paddingY", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]);
         out.padding = nums[0];
       } else if (nums.length === 2) {
-        clearPaddingKeys(out, ["padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]);
+        clearKeys(out, clears, ["padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]);
         out.paddingY = nums[0];
         out.paddingX = nums[1];
       } else if (nums.length === 4) {
-        clearPaddingKeys(out, ["padding", "paddingX", "paddingY"]);
+        clearKeys(out, clears, ["padding", "paddingX", "paddingY"]);
         out.paddingTop = nums[0];
         out.paddingRight = nums[1];
         out.paddingBottom = nums[2];
@@ -313,7 +348,7 @@ function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>
     case "padding-x": {
       const n = parseNum(val);
       if (n !== undefined) {
-        clearPaddingKeys(out, ["paddingLeft", "paddingRight"]);
+        clearKeys(out, clears, ["paddingLeft", "paddingRight"]);
         out.paddingX = n;
       }
       break;
@@ -321,7 +356,7 @@ function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>
     case "padding-y": {
       const n = parseNum(val);
       if (n !== undefined) {
-        clearPaddingKeys(out, ["paddingTop", "paddingBottom"]);
+        clearKeys(out, clears, ["paddingTop", "paddingBottom"]);
         out.paddingY = n;
       }
       break;
@@ -474,13 +509,12 @@ function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>
           stops = parts.slice(1);
         }
         if (stops.length >= 2) {
-          delete out.background;
+          clearKeys(out, clears, ["background"]);
           out.gradient = stops;
           if (dir) out.gradientDirection = dir;
         }
       } else {
-        delete out.gradient;
-        delete out.gradientDirection;
+        clearKeys(out, clears, ["gradient", "gradientDirection"]);
         out.background = val;
       }
       break;
@@ -628,11 +662,109 @@ function parseTimeSeconds(value: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
+function compileStylesheet(sheet: Stylesheet): CompiledStylesheet {
+  const resolvedVars: Record<string, string> = {};
+  const resolvedNumbers: Record<string, number> = {};
+  for (const key in sheet.vars) {
+    const resolved = resolveVars(sheet.vars[key]!, sheet.vars);
+    resolvedVars[key] = resolved;
+    const num = parseNum(resolved);
+    if (num !== undefined) resolvedNumbers[key] = num;
+  }
+
+  const sorted = [...sheet.rules].sort((a, b) => a.specificity - b.specificity || a.order - b.order);
+  const byId = new Map<string, CompiledRule[]>();
+  const byClass = new Map<string, CompiledRule[]>();
+  const byTag = new Map<string, CompiledRule[]>();
+  const universal: CompiledRule[] = [];
+  const rules: CompiledRule[] = [];
+
+  for (let rank = 0; rank < sorted.length; rank++) {
+    const rule = sorted[rank]!;
+    const rawOut: Record<string, any> = {};
+    const clears = new Set<string>();
+    for (const prop in rule.declarations) {
+      const resolved = resolveVars(rule.declarations[prop]!, resolvedVars);
+      applyDeclaration(prop, resolved, rawOut, clears);
+    }
+
+    let props: Record<string, any>;
+    let clearList: string[] | null = null;
+    if (!rule.pseudo) {
+      props = rawOut;
+      if (clears.size > 0) {
+        for (const k in props) clears.delete(k);
+        if (clears.size > 0) clearList = Array.from(clears);
+      }
+    } else {
+      const patch: Record<string, any> = {};
+      for (const k in rawOut) {
+        if (PATCH_KEYS.has(k) && rawOut[k] !== undefined) patch[k] = rawOut[k];
+      }
+      props = patch;
+    }
+
+    const compiled: CompiledRule = { ...rule, rank, props, clears: clearList };
+    rules.push(compiled);
+
+    const last = compiled.parts[compiled.parts.length - 1]!;
+    if (last.id) {
+      let bucket = byId.get(last.id);
+      if (!bucket) {
+        bucket = [];
+        byId.set(last.id, bucket);
+      }
+      bucket.push(compiled);
+    } else if (last.classes.length > 0) {
+      const cls = last.classes[0]!;
+      let bucket = byClass.get(cls);
+      if (!bucket) {
+        bucket = [];
+        byClass.set(cls, bucket);
+      }
+      bucket.push(compiled);
+    } else if (last.tag) {
+      let bucket = byTag.get(last.tag);
+      if (!bucket) {
+        bucket = [];
+        byTag.set(last.tag, bucket);
+      }
+      bucket.push(compiled);
+    } else {
+      universal.push(compiled);
+    }
+  }
+
+  return { vars: sheet.vars, resolvedVars, resolvedNumbers, rules, byId, byClass, byTag, universal };
+}
+
+export function splitClassList(raw?: string): string[] {
+  if (!raw) return EMPTY_STRINGS;
+  const trimmed = raw.trim();
+  if (!trimmed) return EMPTY_STRINGS;
+  if (!/\s/.test(trimmed)) return [trimmed];
+  return trimmed.split(/\s+/);
+}
+
+function elementHasTag(el: CssElementInfo, tag: string): boolean {
+  if (el.tag === tag) return true;
+  const tags = el.tags;
+  if (!tags) return false;
+  for (let i = 0; i < tags.length; i++) {
+    if (tags[i] === tag) return true;
+  }
+  return false;
+}
+
 function matchesSimple(selector: SimpleSelector, el: CssElementInfo): boolean {
-  if (selector.tag && !el.tags.has(selector.tag)) return false;
+  if (selector.tag && !elementHasTag(el, selector.tag)) return false;
   if (selector.id && selector.id !== el.id) return false;
-  for (const cls of selector.classes) {
-    if (!el.classes.has(cls)) return false;
+  const selClasses = selector.classes;
+  if (selClasses.length === 0) return true;
+  const elClasses = el.classes;
+  if (elClasses.length === 0) return false;
+  for (let i = 0; i < selClasses.length; i++) {
+    if (!elClasses.includes(selClasses[i]!)) return false;
   }
   return true;
 }
@@ -650,23 +782,41 @@ function matchesChain(parts: SimpleSelector[], target: CssElementInfo, ancestors
   return partIndex < 0;
 }
 
-let activeSheet: Stylesheet = EMPTY_SHEET;
+let activeSheet: CompiledStylesheet = EMPTY_SHEET;
+
+export function hasCssRules(): boolean {
+  return activeSheet.rules.length > 0;
+}
 
 export function setStylesheet(css: string) {
-  activeSheet = css.trim() ? parseStylesheet(css) : EMPTY_SHEET;
+  activeSheet = css.trim() ? compileStylesheet(parseStylesheet(css)) : EMPTY_SHEET;
 }
 
 export function getThemeVar(name: string, fallback: string): string {
   const key = name.startsWith("--") ? name : `--${name}`;
-  const raw = activeSheet.vars[key];
-  return raw !== undefined ? resolveVars(raw, activeSheet.vars) : fallback;
+  const found = activeSheet.resolvedVars[key];
+  return found !== undefined ? found : fallback;
 }
 
 export function getThemeNumber(name: string, fallback: number): number {
-  const raw = getThemeVar(name, "");
-  if (!raw) return fallback;
-  const parsed = parseNum(raw);
-  return parsed !== undefined ? parsed : fallback;
+  const key = name.startsWith("--") ? name : `--${name}`;
+  const found = activeSheet.resolvedNumbers[key];
+  return found !== undefined ? found : fallback;
+}
+
+function collectBucket(
+  bucket: CompiledRule[] | undefined,
+  target: CssElementInfo,
+  ancestors: CssElementInfo[],
+  matched: CompiledRule[],
+) {
+  if (!bucket) return;
+  for (let i = 0; i < bucket.length; i++) {
+    const rule = bucket[i]!;
+    if (matchesChain(rule.parts, target, ancestors)) {
+      matched.push(rule);
+    }
+  }
 }
 
 export function resolveCssForNode(
@@ -674,37 +824,55 @@ export function resolveCssForNode(
   id?: string,
   classList?: string,
   ancestors: CssElementInfo[] = [],
+  preParsedClasses?: string[],
 ): Record<string, any> {
-  if (activeSheet.rules.length === 0) return {};
-  const tagList = Array.isArray(tag) ? tag : [tag];
-  const target: CssElementInfo = {
-    tags: new Set(tagList.map((t) => t.toLowerCase())),
-    id,
-    classes: new Set((classList ?? "").split(/\s+/).filter(Boolean)),
-  };
+  if (activeSheet.rules.length === 0) return EMPTY_OBJECT;
 
-  const matched = activeSheet.rules.filter((rule) => matchesChain(rule.parts, target, ancestors));
-  if (matched.length === 0) return {};
-  matched.sort((a, b) => a.specificity - b.specificity || a.order - b.order);
+  const classes = preParsedClasses ?? splitClassList(classList);
+  const target: CssElementInfo = Array.isArray(tag)
+    ? { tag: tag[0]!.toLowerCase(), tags: tag.map((t) => t.toLowerCase()), id, classes }
+    : { tag: tag.toLowerCase(), id, classes };
+
+  const matched: CompiledRule[] = [];
+  if (id) collectBucket(activeSheet.byId.get(id), target, ancestors, matched);
+  for (let i = 0; i < classes.length; i++) {
+    collectBucket(activeSheet.byClass.get(classes[i]!), target, ancestors, matched);
+  }
+  if (target.tags) {
+    for (let i = 0; i < target.tags.length; i++) {
+      collectBucket(activeSheet.byTag.get(target.tags[i]!), target, ancestors, matched);
+    }
+  } else {
+    collectBucket(activeSheet.byTag.get(target.tag), target, ancestors, matched);
+  }
+  if (activeSheet.universal.length > 0) {
+    collectBucket(activeSheet.universal, target, ancestors, matched);
+  }
+
+  const len = matched.length;
+  if (len === 0) return EMPTY_OBJECT;
+  if (len === 1) {
+    const only = matched[0]!;
+    if (!only.pseudo) return only.props;
+    return { [only.pseudo === "hover" ? "hover" : "press"]: { ...only.props } };
+  }
+
+  matched.sort((a, b) => a.rank - b.rank);
 
   const out: Record<string, any> = {};
-  for (const rule of matched) {
+  for (let i = 0; i < len; i++) {
+    const rule = matched[i]!;
     if (!rule.pseudo) {
-      for (const [prop, rawVal] of Object.entries(rule.declarations)) {
-        const resolved = resolveVars(rawVal, activeSheet.vars);
-        applyDeclaration(prop, resolved, out);
+      if (rule.clears) {
+        for (let c = 0; c < rule.clears.length; c++) delete out[rule.clears[c]!];
       }
+      const p = rule.props;
+      for (const k in p) out[k] = p[k];
     } else {
       const patchKey = rule.pseudo === "hover" ? "hover" : "press";
-      const parsedPatch: Record<string, any> = {};
-      for (const [prop, rawVal] of Object.entries(rule.declarations)) {
-        const resolved = resolveVars(rawVal, activeSheet.vars);
-        applyDeclaration(prop, resolved, parsedPatch);
-      }
       const patch = (out[patchKey] ??= {});
-      for (const [k, v] of Object.entries(parsedPatch)) {
-        if (PATCH_KEYS.has(k) && v !== undefined) patch[k] = v;
-      }
+      const p = rule.props;
+      for (const k in p) patch[k] = p[k];
     }
   }
   return out;

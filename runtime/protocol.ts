@@ -257,8 +257,27 @@ export interface SystemDataPayload {
   system?: SystemStatsSnapshot;
 }
 
+export interface NodePatch {
+  path: number[];
+  set?: Record<string, any>;
+  del?: string[];
+  replace?: UINode;
+}
+
+export interface SurfacePatch {
+  id: string;
+  ops: NodePatch[];
+}
+
 export type RuntimeMessage =
   | { type: "commit"; surfaces: SurfaceDescriptor[] }
+  | {
+      type: "patch";
+      order: string[];
+      remove?: string[];
+      replace?: SurfaceDescriptor[];
+      patches?: SurfacePatch[];
+    }
   | { type: "ctlReply"; requestId?: string; output: string }
   | { type: "log"; level: string; message: string }
   | { type: "reloadRequest" }

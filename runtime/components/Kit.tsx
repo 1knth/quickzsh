@@ -123,7 +123,8 @@ function resolveKitSurface(role: "pill" | "card", props: KitSurfaceProps) {
   const resolvedDraggable = pickDefined<boolean>(draggable, css.draggable, true);
 
   const cssSurfaceExtras: Record<string, any> = {};
-  for (const [k, v] of Object.entries(css)) {
+  for (const k in css) {
+    const v = css[k];
     if (isSurfaceCssKey(k) && v !== undefined) cssSurfaceExtras[k] = v;
   }
 
