@@ -223,6 +223,7 @@ final class GenericSurfaceController {
             panel.hidesOnDeactivate = false
             panel.level = windowLevel()
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            panel.acceptsMouseMovedEvents = true
             panel.isReleasedWhenClosed = false
 
             let view = GenericSurfaceView(frame: CGRect(origin: .zero, size: size), scale: max(screen.backingScaleFactor, 1))
@@ -438,16 +439,16 @@ private final class GenericSurfaceView: NSView {
     init(frame frameRect: NSRect, scale: CGFloat) {
         self.tree = NodeLayerTree(scale: scale)
         super.init(frame: frameRect)
-        wantsLayer = true
-        layer = surfaceLayer
         surfaceLayer.isGeometryFlipped = true
         surfaceLayer.cornerCurve = .continuous
+        layer = surfaceLayer
+        wantsLayer = true
 
         contentView.frame = CGRect(origin: .zero, size: frameRect.size)
         contentView.autoresizingMask = [.width, .height]
-        contentView.wantsLayer = true
         contentLayer.isGeometryFlipped = true
         contentView.layer = contentLayer
+        contentView.wantsLayer = true
         contentLayer.addSublayer(tree.rootLayer)
 
         editOutlineLayer.fillColor = nil
@@ -647,7 +648,12 @@ private final class GenericSurfaceView: NSView {
                 if !panel.ignoresMouseEvents {
                     panel.ignoresMouseEvents = true
                 }
-                tree.handleHover(at: nil)
+                if tree.hasHover {
+                    tree.handleHover(at: nil)
+                }
+                if !(suppressMenuBar && (menuBarGuard?.isArmed ?? false)) {
+                    return
+                }
             } else {
                 let inside = tree.hasVisibleHit(at: localPoint, margin: 4)
                 let capture = inside || tree.isDragging
@@ -656,7 +662,7 @@ private final class GenericSurfaceView: NSView {
                 }
                 if inside {
                     tree.handleHover(at: localPoint)
-                } else if !tree.isDragging {
+                } else if !tree.isDragging && tree.hasHover {
                     tree.handleHover(at: nil)
                 }
             }
@@ -835,7 +841,7 @@ private final class GenericSurfaceView: NSView {
     func stopClock() { clock.stop() }
 
     override func mouseMoved(with event: NSEvent) {
-        if isEditing { return }
+        if isEditing || clickThroughMode == .empty { return }
         tree.handleHover(at: convert(event.locationInWindow, from: nil))
     }
 
@@ -847,6 +853,7 @@ private final class GenericSurfaceView: NSView {
             }
             return
         }
+        if clickThroughMode == .empty { return }
         tree.handleHover(at: convert(event.locationInWindow, from: nil))
     }
 
@@ -855,7 +862,7 @@ private final class GenericSurfaceView: NSView {
             NSCursor.pop()
             showingGrabCursor = false
         }
-        if isEditing { return }
+        if isEditing || clickThroughMode == .empty { return }
         tree.handleHover(at: nil)
     }
 

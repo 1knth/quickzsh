@@ -76,6 +76,7 @@ final class NodeLayerTree {
     }()
 
     var isDragging: Bool { draggedSlider != nil }
+    var hasHover: Bool { !hoveredChain.isEmpty }
 
     init(scale: CGFloat = 2) {
         self.scale = scale
@@ -957,6 +958,17 @@ final class NodeLayerTree {
         }
         entry.frame = box.frame
         entry.localFrame = local
+        if let notch = entry.layer as? NotchPillContainerLayer {
+            notch.setScale(scale)
+            let prevLayoutW = notch.layoutWidth
+            notch.layoutWidth = local.width
+            if !isNew && prevLayoutW != local.width && notch.bounds.width > 0 {
+                notch.updatePath(
+                    bottomRadius: max(0, entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(node.radius ?? 0)),
+                    earRadius: max(0, entry.appliedEarRadius >= 0 ? entry.appliedEarRadius : CGFloat(node.earRadius ?? 0))
+                )
+            }
+        }
 
         let targetOpacity = CGFloat(effectiveOpacity(for: entry))
         let targetScale = CGFloat(effectiveScale(for: entry))
@@ -1064,6 +1076,9 @@ final class NodeLayerTree {
                 if entry.offsetYSpring == nil { entry.offsetYSpring = SpringValue(targetOY, config: pxConfig) }
                 entry.offsetYSpring?.set(targetOY, config: pxConfig)
                 if entry.offsetYSpring?.isSettled == false { needsAnim = true }
+            }
+            if isNew && enterPatch == nil && (targetScale != 1 || targetRotation != 0 || targetOX != 0 || targetOY != 0) {
+                applyTransform(scale: targetScale, rotationDeg: targetRotation, offsetX: targetOX, offsetY: targetOY, to: entry)
             }
         } else {
             entry.frameSprings = nil
@@ -1269,7 +1284,7 @@ final class NodeLayerTree {
         case .circle: return ShapeCircleLayer()
         case .path, .line: return CAShapeLayer()
         default:
-            if (node.earRadius ?? 0) > 0 {
+            if node.earRadius != nil {
                 return NotchPillContainerLayer()
             }
             if node.gradient != nil {
@@ -1290,7 +1305,7 @@ final class NodeLayerTree {
         case .circle: return layer is ShapeCircleLayer
         case .path, .line: return layer is CAShapeLayer
         default:
-            if (node.earRadius ?? 0) > 0 { return layer is NotchPillContainerLayer }
+            if node.earRadius != nil { return layer is NotchPillContainerLayer }
             if node.gradient != nil { return layer is CAGradientLayer }
             return type(of: layer) == CALayer.self
         }
@@ -1416,6 +1431,23 @@ final class NodeLayerTree {
 
     private func applyShadow(to entry: Entry, node: UINode) {
         let enabled = node.shadow == true || node.shadowColor != nil || node.shadowRadius != nil || node.shadowOpacity != nil
+        if let notch = entry.layer as? NotchPillContainerLayer {
+            guard enabled else {
+                if entry.appliedShadowActive {
+                    notch.setShadow(color: IslandPalette.blackCG, radius: 0, opacity: 0, offsetY: 0)
+                    entry.appliedShadowActive = false
+                }
+                return
+            }
+            entry.appliedShadowActive = true
+            notch.setShadow(
+                color: IslandPalette.parseCGColor(node.shadowColor, fallback: IslandPalette.blackCG),
+                radius: CGFloat(node.shadowRadius ?? 16),
+                opacity: Float(node.shadowOpacity ?? 0.45),
+                offsetY: CGFloat(node.shadowOffsetY ?? 6)
+            )
+            return
+        }
         guard enabled else {
             if entry.appliedShadowActive {
                 entry.layer.shadowOpacity = 0
@@ -1576,6 +1608,7 @@ final class NodeLayerTree {
     }
 
     private func hitTest(_ entry: Entry, at point: CGPoint, where predicate: (Entry) -> Bool) -> Entry? {
+        if entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return nil }
         if entry.node.clip == true && !entry.frame.contains(point) { return nil }
         for child in entry.children.reversed() {
             if let hit = hitTest(child, at: point, where: predicate) {
@@ -1661,6 +1694,7 @@ final class NodeLayerTree {
     }
 
     private func collectHoverChain(_ entry: Entry, at point: CGPoint, out: inout [Entry]) -> Bool {
+        if entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return false }
         if !entry.frame.contains(point) {
             if entry.node.clip == true { return false }
             for child in entry.children.reversed() {
@@ -1788,14 +1822,20 @@ private final class ShapeCircleLayer: CALayer {
 }
 
 private final class NotchPillContainerLayer: CALayer {
+    private let shadowLayer = CAShapeLayer()
     private let fillLayer = CAShapeLayer()
     let contentLayer = CALayer()
     private let maskLayer = CAShapeLayer()
     private let rimLayer = CAShapeLayer()
+    var layoutWidth: CGFloat = 0
 
     override init() {
         super.init()
         masksToBounds = false
+        shadowLayer.fillColor = IslandPalette.blackCG
+        shadowLayer.shadowOpacity = 0
+        shadowLayer.isHidden = true
+        addSublayer(shadowLayer)
         fillLayer.fillColor = nil
         addSublayer(fillLayer)
         addSublayer(contentLayer)
@@ -1811,6 +1851,17 @@ private final class NotchPillContainerLayer: CALayer {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    func setScale(_ scale: CGFloat) {
+        if contentsScale != scale {
+            contentsScale = scale
+            shadowLayer.contentsScale = scale
+            fillLayer.contentsScale = scale
+            contentLayer.contentsScale = scale
+            maskLayer.contentsScale = scale
+            rimLayer.contentsScale = scale
+        }
+    }
+
     func setFillColor(_ color: CGColor?) {
         fillLayer.fillColor = color
     }
@@ -1823,16 +1874,30 @@ private final class NotchPillContainerLayer: CALayer {
         rimLayer.lineWidth = width
     }
 
+    func setShadow(color: CGColor, radius: CGFloat, opacity: Float, offsetY: CGFloat) {
+        shadowLayer.shadowColor = color
+        shadowLayer.shadowRadius = radius
+        shadowLayer.shadowOpacity = opacity
+        shadowLayer.shadowOffset = CGSize(width: 0, height: offsetY)
+        shadowLayer.isHidden = opacity <= 0.005
+    }
+
     func setClip(_ clip: Bool) {
         contentLayer.mask = clip ? maskLayer : nil
     }
 
     func updatePath(bottomRadius: CGFloat, earRadius: CGFloat) {
         let b = bounds
+        let contentW = layoutWidth > 0 ? layoutWidth : b.width
+        let offsetX = (b.width - contentW) * 0.5
+        shadowLayer.frame = b
         fillLayer.frame = b
-        contentLayer.frame = b
         rimLayer.frame = b
+        contentLayer.frame = CGRect(x: offsetX, y: 0, width: contentW, height: b.height)
+        maskLayer.frame = CGRect(origin: .zero, size: contentLayer.bounds.size)
         guard b.width > 0 && b.height > 0 else {
+            shadowLayer.path = nil
+            shadowLayer.shadowPath = nil
             fillLayer.path = nil
             maskLayer.path = nil
             rimLayer.path = nil
@@ -1846,7 +1911,19 @@ private final class NotchPillContainerLayer: CALayer {
             earRadius: earRadius
         )
         fillLayer.path = path
-        maskLayer.path = path
         rimLayer.path = path
+        shadowLayer.path = path
+        shadowLayer.shadowPath = path
+        if abs(offsetX) < 0.01 {
+            maskLayer.path = path
+        } else {
+            maskLayer.path = PillShape.path(
+                centerX: contentW / 2,
+                width: b.width,
+                height: b.height,
+                bottomRadius: bottomRadius,
+                earRadius: earRadius
+            )
+        }
     }
 }
