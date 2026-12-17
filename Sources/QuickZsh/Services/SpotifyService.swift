@@ -29,6 +29,112 @@ struct TrackState: Equatable {
     }
 }
 
+private actor SpotifyTokenStore {
+    private var secretsPath: String
+    private let tokenCachePath: String
+    private let session: URLSession
+    private var accessToken: String = ""
+    private var tokenExpiry: TimeInterval = 0
+
+    init(secretsPath: String, tokenCachePath: String, session: URLSession) {
+        self.secretsPath = secretsPath
+        self.tokenCachePath = tokenCachePath
+        self.session = session
+        if let cached = Self.readCachedToken(at: tokenCachePath) {
+            self.accessToken = cached.token
+            self.tokenExpiry = cached.expiry
+        }
+    }
+
+    func updateSecretsPath(_ next: String) -> Bool {
+        guard next != secretsPath else { return false }
+        secretsPath = next
+        invalidate()
+        return true
+    }
+
+    func invalidate() {
+        accessToken = ""
+        tokenExpiry = 0
+        try? FileManager.default.removeItem(atPath: tokenCachePath)
+    }
+
+    func validToken() async -> String? {
+        if !accessToken.isEmpty && Date().timeIntervalSince1970 < tokenExpiry {
+            return accessToken
+        }
+        if let cached = Self.readCachedToken(at: tokenCachePath) {
+            accessToken = cached.token
+            tokenExpiry = cached.expiry
+            return accessToken
+        }
+        guard let env = parseEnvFile(secretsPath),
+              let clientID = env["CLIENT_ID"], !clientID.isEmpty,
+              let clientSecret = env["CLIENT_SECRET"], !clientSecret.isEmpty,
+              let refreshToken = env["REFRESH_TOKEN"], !refreshToken.isEmpty else {
+            return nil
+        }
+
+        var req = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
+        req.httpMethod = "POST"
+        let basic = Data("\(clientID):\(clientSecret)".utf8).base64EncodedString()
+        req.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
+        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        var comps = URLComponents()
+        comps.queryItems = [
+            URLQueryItem(name: "grant_type", value: "refresh_token"),
+            URLQueryItem(name: "refresh_token", value: refreshToken)
+        ]
+        req.httpBody = comps.percentEncodedQuery?.data(using: .utf8)
+
+        guard let (data, resp) = try? await session.data(for: req),
+              let http = resp as? HTTPURLResponse, http.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let tok = json["access_token"] as? String, !tok.isEmpty else {
+            return nil
+        }
+        let expiresIn = (json["expires_in"] as? Double) ?? 3600
+        let expiry = Date().timeIntervalSince1970 + expiresIn - 60
+        accessToken = tok
+        tokenExpiry = expiry
+
+        let payload = "\(tok) \(Int(expiry))\n"
+        FileManager.default.createFile(
+            atPath: tokenCachePath,
+            contents: payload.data(using: .utf8),
+            attributes: [.posixPermissions: 0o600]
+        )
+        return tok
+    }
+
+    private static func readCachedToken(at path: String) -> (token: String, expiry: TimeInterval)? {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
+        guard parts.count >= 2, let exp = TimeInterval(parts[1]), Date().timeIntervalSince1970 < exp else {
+            return nil
+        }
+        return (String(parts[0]), exp)
+    }
+
+    private func parseEnvFile(_ path: String) -> [String: String]? {
+        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
+        var out: [String: String] = [:]
+        for rawLine in text.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if line.isEmpty || line.hasPrefix("#") { continue }
+            let clean = line.hasPrefix("export ") ? String(line.dropFirst(7)) : line
+            guard let eq = clean.firstIndex(of: "=") else { continue }
+            let key = clean[..<eq].trimmingCharacters(in: .whitespaces)
+            var val = clean[clean.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            if (val.hasPrefix("\"") && val.hasSuffix("\"")) || (val.hasPrefix("'") && val.hasSuffix("'")) {
+                val = String(val.dropFirst().dropLast())
+            }
+            out[key] = val
+        }
+        return out
+    }
+}
+
 final class SpotifyService: @unchecked Sendable {
     var state = TrackState()
     var albumArt: CGImage?
@@ -36,10 +142,7 @@ final class SpotifyService: @unchecked Sendable {
     var onNotice: ((String) -> Void)?
 
     private let session: URLSession
-    private var secretsPath: String
-    private let tokenCachePath: String
-    private var accessToken: String = ""
-    private var tokenExpiry: TimeInterval = 0
+    private let tokenStore: SpotifyTokenStore
     private var pollTimer: Timer?
     private var lastArtURL: String = ""
     private var lastVolumePushAt: CFTimeInterval = 0
@@ -55,27 +158,32 @@ final class SpotifyService: @unchecked Sendable {
         cfg.timeoutIntervalForRequest = 8
         cfg.timeoutIntervalForResource = 12
         self.session = URLSession(configuration: cfg)
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        self.secretsPath = Self.resolvePath(envPath ?? "~/.config/.env", home: home)
-        let tmp = NSTemporaryDirectory()
-        self.tokenCachePath = "\(tmp)sketchybar-music-\(getuid()).token"
-        loadCachedToken()
+        let secretsPath = Self.resolveSecretsPath(envPath)
+        let tokenCachePath = "\(NSTemporaryDirectory())quickzsh-spotify-\(getuid()).token"
+        self.tokenStore = SpotifyTokenStore(secretsPath: secretsPath, tokenCachePath: tokenCachePath, session: session)
     }
 
     func configure(envPath: String?) {
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        let next = Self.resolvePath(envPath ?? "~/.config/.env", home: home)
-        guard next != secretsPath else { return }
-        secretsPath = next
-        invalidateToken()
-        poll(force: true)
+        let next = Self.resolveSecretsPath(envPath)
+        Task { [weak self] in
+            guard let self else { return }
+            if await self.tokenStore.updateSecretsPath(next) {
+                await MainActor.run { self.poll(force: true) }
+            }
+        }
     }
 
-    private static func resolvePath(_ path: String, home: String) -> String {
-        if path.hasPrefix("~/") {
-            return home + String(path.dropFirst())
+    private static func resolveSecretsPath(_ envPath: String?) -> String {
+        let fm = FileManager.default
+        let home = fm.homeDirectoryForCurrentUser.path
+        if let envPath, !envPath.isEmpty {
+            return envPath.hasPrefix("~/") ? home + String(envPath.dropFirst()) : envPath
         }
-        return path
+        let appEnv = "\(home)/.config/quickzsh/.env"
+        if fm.fileExists(atPath: appEnv) {
+            return appEnv
+        }
+        return "\(home)/.config/.env"
     }
 
     func start() {
@@ -238,7 +346,7 @@ final class SpotifyService: @unchecked Sendable {
         defer {
             DispatchQueue.main.async { [weak self] in self?.pollInFlight = false }
         }
-        guard let token = await validToken() else {
+        guard let token = await tokenStore.validToken() else {
             await clearIfStale()
             return
         }
@@ -262,7 +370,7 @@ final class SpotifyService: @unchecked Sendable {
             return
         }
         if http.statusCode == 401 {
-            invalidateToken()
+            await tokenStore.invalidate()
             await clearIfStale()
             return
         }
@@ -302,7 +410,8 @@ final class SpotifyService: @unchecked Sendable {
         let key = "\(id)|\(artURL)"
         let fetchedNow = CACurrentMediaTime()
 
-        let needArt = !artURL.isEmpty && artURL != lastArtURL
+        let currentLastArt = await MainActor.run { self.lastArtURL }
+        let needArt = !artURL.isEmpty && artURL != currentLastArt
         var downloadedArt: CGImage?
         var extractedAccent: NSColor?
         if needArt, let url = URL(string: artURL), let (imgData, _) = try? await session.data(from: url),
@@ -354,7 +463,7 @@ final class SpotifyService: @unchecked Sendable {
 
     private func apiRequest(method: String, path: String) async -> (ok: Bool, status: Int, error: String) {
         for attempt in 0..<2 {
-            guard let token = await validToken() else {
+            guard let token = await tokenStore.validToken() else {
                 return (false, 0, "Spotify sign-in failed")
             }
             guard let url = URL(string: "https://api.spotify.com/v1\(path)") else {
@@ -369,7 +478,7 @@ final class SpotifyService: @unchecked Sendable {
                 return (false, 0, "Spotify network error")
             }
             if http.statusCode == 401 && attempt == 0 {
-                invalidateToken()
+                await tokenStore.invalidate()
                 continue
             }
             if (200..<300).contains(http.statusCode) {
@@ -380,86 +489,6 @@ final class SpotifyService: @unchecked Sendable {
             return (false, http.statusCode, msg)
         }
         return (false, 401, "Spotify sign-in failed")
-    }
-
-    private func loadCachedToken() {
-        guard let text = try? String(contentsOfFile: tokenCachePath, encoding: .utf8) else { return }
-        let parts = text.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: " ")
-        if parts.count >= 2, let exp = TimeInterval(parts[1]), Date().timeIntervalSince1970 < exp {
-            accessToken = String(parts[0])
-            tokenExpiry = exp
-        }
-    }
-
-    private func invalidateToken() {
-        accessToken = ""
-        tokenExpiry = 0
-        try? FileManager.default.removeItem(atPath: tokenCachePath)
-    }
-
-    private func validToken() async -> String? {
-        if !accessToken.isEmpty && Date().timeIntervalSince1970 < tokenExpiry {
-            return accessToken
-        }
-        loadCachedToken()
-        if !accessToken.isEmpty && Date().timeIntervalSince1970 < tokenExpiry {
-            return accessToken
-        }
-        guard let env = parseEnvFile(secretsPath),
-              let clientID = env["CLIENT_ID"], !clientID.isEmpty,
-              let clientSecret = env["CLIENT_SECRET"], !clientSecret.isEmpty,
-              let refreshToken = env["REFRESH_TOKEN"], !refreshToken.isEmpty else {
-            return nil
-        }
-
-        var req = URLRequest(url: URL(string: "https://accounts.spotify.com/api/token")!)
-        req.httpMethod = "POST"
-        let basic = Data("\(clientID):\(clientSecret)".utf8).base64EncodedString()
-        req.setValue("Basic \(basic)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        var comps = URLComponents()
-        comps.queryItems = [
-            URLQueryItem(name: "grant_type", value: "refresh_token"),
-            URLQueryItem(name: "refresh_token", value: refreshToken)
-        ]
-        req.httpBody = comps.percentEncodedQuery?.data(using: .utf8)
-
-        guard let (data, resp) = try? await session.data(for: req),
-              let http = resp as? HTTPURLResponse, http.statusCode == 200,
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let tok = json["access_token"] as? String, !tok.isEmpty else {
-            return nil
-        }
-        let expiresIn = (json["expires_in"] as? Double) ?? 3600
-        let expiry = Date().timeIntervalSince1970 + expiresIn - 60
-        accessToken = tok
-        tokenExpiry = expiry
-
-        let payload = "\(tok) \(Int(expiry))\n"
-        FileManager.default.createFile(
-            atPath: tokenCachePath,
-            contents: payload.data(using: .utf8),
-            attributes: [.posixPermissions: 0o600]
-        )
-        return tok
-    }
-
-    private func parseEnvFile(_ path: String) -> [String: String]? {
-        guard let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
-        var out: [String: String] = [:]
-        for rawLine in text.components(separatedBy: .newlines) {
-            let line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.isEmpty || line.hasPrefix("#") { continue }
-            let clean = line.hasPrefix("export ") ? String(line.dropFirst(7)) : line
-            guard let eq = clean.firstIndex(of: "=") else { continue }
-            let key = clean[..<eq].trimmingCharacters(in: .whitespaces)
-            var val = clean[clean.index(after: eq)...].trimmingCharacters(in: .whitespaces)
-            if (val.hasPrefix("\"") && val.hasSuffix("\"")) || (val.hasPrefix("'") && val.hasSuffix("'")) {
-                val = String(val.dropFirst().dropLast())
-            }
-            out[key] = val
-        }
-        return out
     }
 
     static func cleanText(_ text: String) -> String {

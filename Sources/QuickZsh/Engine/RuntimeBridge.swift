@@ -1,22 +1,29 @@
 import Foundation
+import QuartzCore
 
 final class RuntimeBridge {
-    let entryPath: String
+    private let explicitEntry: String?
+    private(set) var entryPath: String
     let runtimeDir: String
     let bunPath: String
 
     var onCommit: (([SurfaceDescriptor]) -> Void)?
     var onCtlReply: ((String, String) -> Void)?
     var onLog: ((String, String) -> Void)?
+    var onSubscribe: ((Set<String>) -> Void)?
 
     private var process: Process?
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
     private var buffer = Data()
     private var stopping = false
+    private var launchTime: CFTimeInterval = 0
+    private var restartAttempt = 0
+    private var restartWork: DispatchWorkItem?
 
-    init(entryPath: String) {
-        self.entryPath = entryPath
+    init(explicitEntry: String?) {
+        self.explicitEntry = explicitEntry
+        self.entryPath = Self.resolveEntryPath(explicitEntry)
         self.runtimeDir = Self.resolveRuntimeDir()
         self.bunPath = Self.resolveBunPath()
     }
@@ -27,19 +34,22 @@ final class RuntimeBridge {
 
     func start() {
         stopping = false
+        restartAttempt = 0
         launchWorker()
     }
 
     func reload() {
-        if let proc = process, proc.isRunning {
-            send(HostMessage(type: "reload"))
-        } else {
-            launchWorker()
-        }
+        restartWork?.cancel()
+        restartWork = nil
+        restartAttempt = 0
+        entryPath = Self.resolveEntryPath(explicitEntry)
+        launchWorker()
     }
 
     func stop() {
         stopping = true
+        restartWork?.cancel()
+        restartWork = nil
         if let proc = process, proc.isRunning {
             send(HostMessage(type: "shutdown"))
             try? stdinPipe?.fileHandleForWriting.close()
@@ -79,6 +89,7 @@ final class RuntimeBridge {
         buffer.removeAll()
 
         let runner = URL(fileURLWithPath: runtimeDir).appendingPathComponent("runner.ts").path
+        let runtimeTsconfig = URL(fileURLWithPath: runtimeDir).appendingPathComponent("tsconfig.json").path
         guard FileManager.default.fileExists(atPath: runner) else {
             onLog?("error", "Runtime runner not found at \(runner)")
             return
@@ -88,10 +99,21 @@ final class RuntimeBridge {
             return
         }
 
+        let entryDir = URL(fileURLWithPath: entryPath).deletingLastPathComponent()
+        let entryTsconfig = entryDir.appendingPathComponent("tsconfig.json").path
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: bunPath)
-        proc.arguments = ["run", runner, entryPath]
+        var args = ["run"]
+        if !FileManager.default.fileExists(atPath: entryTsconfig),
+           FileManager.default.fileExists(atPath: runtimeTsconfig) {
+            args.append(contentsOf: ["--tsconfig-override", runtimeTsconfig])
+        }
+        args.append(contentsOf: [runner, entryPath])
+        proc.arguments = args
         proc.environment = ProcessInfo.processInfo.environment
+        if FileManager.default.fileExists(atPath: entryDir.path) {
+            proc.currentDirectoryURL = entryDir
+        }
 
         let inPipe = Pipe()
         let outPipe = Pipe()
@@ -117,12 +139,28 @@ final class RuntimeBridge {
                 self.stdinPipe = nil
                 self.stdoutPipe = nil
                 guard !self.stopping else { return }
-                self.onLog?("warn", "TSX runtime exited with status \(terminated.terminationStatus)")
+                let uptime = CACurrentMediaTime() - self.launchTime
+                if uptime >= 10 {
+                    self.restartAttempt = 0
+                } else {
+                    self.restartAttempt += 1
+                }
+                let delay = min(5.0, 0.5 * pow(2.0, Double(min(self.restartAttempt, 4))))
+                self.onLog?("warn", "TSX runtime exited with status \(terminated.terminationStatus); restarting in \(String(format: "%.1f", delay))s")
+                self.restartWork?.cancel()
+                let work = DispatchWorkItem { [weak self] in
+                    guard let self, !self.stopping else { return }
+                    self.restartWork = nil
+                    self.launchWorker()
+                }
+                self.restartWork = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
             }
         }
 
         do {
             try proc.run()
+            self.launchTime = CACurrentMediaTime()
             self.process = proc
             self.stdinPipe = inPipe
             self.stdoutPipe = outPipe
@@ -153,6 +191,10 @@ final class RuntimeBridge {
                 }
             case "log":
                 onLog?(msg.level ?? "info", msg.message ?? "")
+            case "reloadRequest":
+                reload()
+            case "subscribe":
+                onSubscribe?(Set(msg.topics ?? []))
             default:
                 break
             }
@@ -173,8 +215,8 @@ final class RuntimeBridge {
         }
         let home = fm.homeDirectoryForCurrentUser.path
         let candidates = [
-            "\(home)/.bun/bin/bun",
             "/opt/homebrew/bin/bun",
+            "\(home)/.bun/bin/bun",
             "/usr/local/bin/bun"
         ]
         for candidate in candidates where fm.isExecutableFile(atPath: candidate) {
@@ -191,11 +233,16 @@ final class RuntimeBridge {
             return explicit
         }
 
-        let exeURL = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+        let exeURL = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).resolvingSymlinksInPath()
         let exeDir = exeURL.deletingLastPathComponent()
         let home = fm.homeDirectoryForCurrentUser.path
 
-        let candidates: [URL] = [
+        var candidates: [URL] = []
+        if let resourceURL = Bundle.main.resourceURL {
+            candidates.append(resourceURL.appendingPathComponent("runtime"))
+        }
+        candidates.append(contentsOf: [
+            exeDir.appendingPathComponent("../Resources/runtime").standardized,
             exeDir.appendingPathComponent("runtime"),
             exeDir.appendingPathComponent("../share/quickzsh/runtime").standardized,
             exeDir.appendingPathComponent("../../runtime").standardized,
@@ -203,7 +250,7 @@ final class RuntimeBridge {
             URL(fileURLWithPath: fm.currentDirectoryPath).appendingPathComponent("runtime"),
             URL(fileURLWithPath: "\(home)/.local/share/quickzsh/runtime"),
             URL(fileURLWithPath: "\(home)/.config/quickzsh/.runtime")
-        ]
+        ])
 
         for dir in candidates {
             if fm.fileExists(atPath: dir.appendingPathComponent("runner.ts").path) {

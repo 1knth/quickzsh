@@ -16,6 +16,10 @@ enum FlexLayout {
         place(node: node, measured: measure(node, scale: scale), in: bounds)
     }
 
+    static func measureSize(node: UINode, scale: CGFloat) -> CGSize {
+        measure(node, scale: scale).size
+    }
+
     private static func place(node: UINode, measured: MeasuredNode, in bounds: CGRect) -> LayoutBox {
         let width = node.width.map { CGFloat($0) } ?? bounds.width
         let height = node.height.map { CGFloat($0) } ?? bounds.height
@@ -37,8 +41,8 @@ enum FlexLayout {
             height: max(0, frame.height - insets.top - insets.bottom)
         )
 
-        let absolute = children.enumerated().filter { $0.element.position == "absolute" }
-        let flowing = children.enumerated().filter { $0.element.position != "absolute" }
+        let absolute = children.enumerated().filter { isAbsolute($0.element) }
+        let flowing = children.enumerated().filter { !isAbsolute($0.element) }
         var boxes = Array(repeating: LayoutBox(frame: .zero, children: []), count: children.count)
 
         if node.type == .stack {
@@ -133,16 +137,16 @@ enum FlexLayout {
             let w = CGFloat(child.width ?? Double(size.width))
             let h = CGFloat(child.height ?? Double(size.height))
             let x: CGFloat
-            if let left = child.left {
-                x = CGFloat(left)
+            if let explicitX = child.left ?? child.x {
+                x = CGFloat(explicitX)
             } else if let right = child.right {
                 x = inner.width - w - CGFloat(right)
             } else {
                 x = 0
             }
             let y: CGFloat
-            if let top = child.top {
-                y = CGFloat(top)
+            if let explicitY = child.top ?? child.y {
+                y = CGFloat(explicitY)
             } else if let bottom = child.bottom {
                 y = inner.height - h - CGFloat(bottom)
             } else {
@@ -164,9 +168,10 @@ enum FlexLayout {
                 size: CGFloat(node.size ?? 12),
                 weight: IslandFont.weight(node.weight),
                 tabular: node.tabular ?? false,
-                monospace: node.monospace ?? false
+                monospace: node.monospace ?? false,
+                family: node.font
             )
-            base = IslandFont.measure(node.text ?? "", font: font)
+            base = IslandFont.measure(node.text ?? "", font: font, letterSpacing: CGFloat(node.letterSpacing ?? 0))
         case .button:
             if let label = node.label, !label.isEmpty {
                 let fontSize = CGFloat(node.size ?? 11.5)
@@ -187,6 +192,26 @@ enum FlexLayout {
             base = CGSize(width: 100, height: CGFloat(node.baseHeight ?? 4) + 12)
         case .image:
             base = CGSize(width: CGFloat(node.width ?? 48), height: CGFloat(node.height ?? 48))
+        case .circle:
+            let d = CGFloat(node.size ?? node.diameter ?? 32)
+            base = CGSize(width: d, height: d)
+        case .line:
+            let sw = node.strokeWidth ?? 2
+            let w = max(node.x1 ?? 0, node.x2 ?? 0, sw) + sw
+            let h = max(node.y1 ?? 0, node.y2 ?? 0, sw) + sw
+            base = CGSize(width: CGFloat(max(w, 1)), height: CGFloat(max(h, 1)))
+        case .path:
+            if let vb = node.viewBox, vb.count >= 4 {
+                base = CGSize(width: CGFloat(max(vb[2], 1)), height: CGFloat(max(vb[3], 1)))
+            } else if let d = node.d {
+                let bounds = SVGPathParser.parse(d).boundingBoxOfPath
+                let pad = CGFloat(node.strokeWidth ?? 0)
+                let w = bounds.isNull || bounds.isEmpty ? CGFloat(node.size ?? 32) : max(bounds.maxX + pad, 1)
+                let h = bounds.isNull || bounds.isEmpty ? CGFloat(node.size ?? 32) : max(bounds.maxY + pad, 1)
+                base = CGSize(width: w, height: h)
+            } else {
+                base = CGSize(width: CGFloat(node.size ?? 32), height: CGFloat(node.size ?? 32))
+            }
         case .spacer:
             base = .zero
         case .row, .column, .box, .stack:
@@ -194,7 +219,7 @@ enum FlexLayout {
             let gap = CGFloat(node.gap ?? 0)
             var childSizes: [CGSize] = []
             childSizes.reserveCapacity(children.count)
-            for (index, child) in children.enumerated() where child.position != "absolute" {
+            for (index, child) in children.enumerated() where !isAbsolute(child) {
                 childSizes.append(measuredChildren[index].size)
             }
             let contentW: CGFloat
@@ -217,6 +242,10 @@ enum FlexLayout {
             height: bounded(CGFloat(node.height ?? Double(base.height)), min: node.minHeight, max: node.maxHeight)
         )
         return MeasuredNode(size: size, children: measuredChildren)
+    }
+
+    private static func isAbsolute(_ node: UINode) -> Bool {
+        node.position == "absolute" || node.x != nil || node.y != nil
     }
 
     private static func isAutoSpacer(_ node: UINode) -> Bool {

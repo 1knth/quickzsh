@@ -1,24 +1,45 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  Badge,
+  Bar,
   Box,
+  box,
   Button,
+  Card,
+  Circle,
   handleMessage,
+  Icon,
+  icon,
+  Line,
   MusicTab,
   NotchIsland,
   NotchTab,
   OffTab,
+  Overlay,
+  Path,
+  Pill,
+  pill,
   renderTree,
+  Ring,
+  ring,
   Row,
+  setStylesheet,
+  setWidgets,
   Slider,
   Surface,
   Text,
+  text,
   unmount,
+  useBattery,
   useCommand,
   useControl,
   useEffect,
+  useFrontApp,
   useMemo,
   useRef,
   useState,
+  useSystemStats,
+  Widgets,
   type RuntimeMessage,
   type UINode,
 } from "./index";
@@ -279,5 +300,319 @@ describe("serialization", () => {
       type: "commit",
       surfaces: [{ kind: "surface", id: "pill", surface: {}, root: { type: "text", text: "hi" } }],
     });
+  });
+
+  test("Surface auto-generates unique ids and lifts inline container props", () => {
+    const tree = renderTree(
+      jsxs(Box, {
+        children: [
+          jsx(Surface, { blur: "hud", padding: 10, gap: 6, children: jsx(Text, { children: "one" }) }),
+          jsx(Surface, { x: 40, y: "25%", draggable: true, children: jsx(Text, { children: "two" }) }),
+        ],
+      }),
+    );
+    expect(tree.surfaces).toStrictEqual([
+      {
+        kind: "surface",
+        id: "surface",
+        surface: { blur: "hud" },
+        root: { type: "column", padding: 10, gap: 6, children: [{ type: "text", text: "one" }] },
+      },
+      {
+        kind: "surface",
+        id: "surface-2",
+        surface: { x: 40, y: "25%", draggable: true },
+        root: { type: "text", text: "two" },
+      },
+    ]);
+  });
+
+  test("Overlay and vector primitives serialize cleanly with x/y positioning", () => {
+    const tree = renderTree(
+      jsxs(Overlay, {
+        children: [
+          jsx(Circle, { x: 100, y: 80, size: 48, stroke: "#34d399", strokeWidth: 4, progress: 0.75 }),
+          jsx(Path, { d: "M 0 0 L 20 20", stroke: "#fff", strokeWidth: 2 }),
+          jsx(Line, { x1: 0, y1: 10, x2: 100, y2: 10, stroke: "#fff" }),
+        ],
+      }),
+    );
+    expect(tree.surfaces).toStrictEqual([
+      {
+        kind: "surface",
+        id: "surface",
+        surface: { fullscreen: true, clickThrough: true, level: "overlay", background: "clear", radius: 0 },
+        root: {
+          type: "column",
+          children: [
+            { type: "circle", x: 100, y: 80, size: 48, stroke: "#34d399", strokeWidth: 4, progress: 0.75 },
+            { type: "path", d: "M 0 0 L 20 20", stroke: "#fff", strokeWidth: 2 },
+            { type: "line", x1: 0, y1: 10, x2: 100, y2: 10, stroke: "#fff" },
+          ],
+        },
+      },
+    ]);
+  });
+
+  test("Overlay with a single positioned child wraps it in a box so x/y applies", () => {
+    const tree = renderTree(jsx(Overlay, { children: jsx(Circle, { x: 200, y: 150, size: 40, fill: "#f00" }) }));
+    expect(tree.surfaces[0]!.root).toStrictEqual({
+      type: "box",
+      children: [{ type: "circle", x: 200, y: 150, size: 40, fill: "#f00" }],
+    });
+  });
+
+  test("Widgets scopes auto-generated surface ids by widget filename", () => {
+    setWidgets([
+      { name: "clock", Component: () => jsx(Surface, { children: jsx(Text, { children: "12:00" }) }) },
+      { name: "cpu", Component: () => jsx(Surface, { children: jsx(Text, { children: "5%" }) }) },
+    ]);
+    try {
+      const tree = renderTree(jsx(Widgets, {}));
+      expect(tree.surfaces.map((s) => s.id)).toEqual(["widget:clock", "widget:cpu"]);
+    } finally {
+      setWidgets([]);
+    }
+  });
+
+  test("system hooks subscribe lazily and re-render on host system messages", async () => {
+    const messages: RuntimeMessage[] = [];
+    function Hud() {
+      const app = useFrontApp();
+      const batt = useBattery();
+      const stats = useSystemStats();
+      return jsx(Surface, {
+        id: "hud",
+        children: jsx(Text, { children: `${app.name}|${batt.percent}|${stats.cpu}` }),
+      });
+    }
+
+    render(jsx(Hud, {}), (message) => messages.push(message));
+    expect(messages.find((m) => m.type === "subscribe")).toEqual({
+      type: "subscribe",
+      topics: ["battery", "frontApp", "system"],
+    });
+
+    await handleMessage({ type: "system", topic: "frontApp", data: { frontApp: { name: "Ghostty", bundleId: "com.mitchellh.ghostty" } } });
+    await handleMessage({ type: "system", topic: "battery", data: { battery: { percent: 84, charging: true, pluggedIn: true, lowPowerMode: false, hasBattery: true } } });
+    await handleMessage({ type: "system", topic: "system", data: { system: { cpu: 23, memoryUsedGB: 9.2, memoryTotalGB: 16, memoryPercent: 58 } } });
+    await flush();
+
+    const lastCommit = messages.findLast((m) => m.type === "commit");
+    expect(lastCommit).toMatchObject({ type: "commit", surfaces: [{ id: "hud", root: { text: "Ghostty|84|23" } }] });
+  });
+
+  test("onRightClick and onScroll dispatch through handler ids", async () => {
+    let rightClicks = 0;
+    let scrollDelta = 0;
+    const tree = renderTree(
+      inSurface(
+        jsx(Box, {
+          onRightClick: () => rightClicks++,
+          onScroll: (delta) => {
+            scrollDelta += delta;
+          },
+        }),
+      ),
+    );
+    const root = tree.surfaces[0]!.root!;
+    await handleMessage({ type: "event", handlerId: root.onRightClick });
+    await handleMessage({ type: "event", handlerId: root.onScroll, value: -12.5 });
+    expect(rightClicks).toBe(1);
+    expect(scrollDelta).toBe(-12.5);
+  });
+
+  test("adjacent text/number children coalesce and skip whitespace between elements", () => {
+    const tree = renderTree(
+      jsx(Pill, {
+        at: "top-right",
+        children: ["CPU ", 23, "%", " ", jsx(Icon, { name: "bolt.fill" }), " ", "OK"],
+      }),
+    );
+    const surface = tree.surfaces[0]!;
+    expect(surface.surface).toMatchObject({ anchor: "top-right", blur: "hud", shadow: true, draggable: true });
+    expect(surface.root!.type).toBe("row");
+    expect(surface.root!.children!.map((c) => (c.type === "text" ? c.text : c.type))).toEqual(["CPU 23%", "icon", "OK"]);
+  });
+
+  test("Kit primitives (Card, Ring, Bar, Badge) and shorthand props serialize cleanly", () => {
+    const tree = renderTree(
+      jsxs(Card, {
+        at: [40, "20%"],
+        title: "Battery",
+        children: [
+          jsx(Ring, { value: 0.5, label: "50%" }),
+          jsx(Bar, { value: 0.5, width: 100, height: 6 }),
+          jsx(Badge, { icon: "bolt.fill", children: "Charging" }),
+          jsx(Box, { p: 8, bg: "#111", r: 6, w: 50, h: 20 }),
+        ],
+      }),
+    );
+    const surface = tree.surfaces[0]!;
+    expect(surface.surface).toMatchObject({ x: 40, y: "20%", blur: "hud", shadow: true, draggable: true, borderWidth: 0.75 });
+    expect(surface.root!.type).toBe("column");
+    expect(surface.root!.children).toHaveLength(5);
+    expect(surface.root!.children![4]).toMatchObject({ type: "box", padding: 8, background: "#111", radius: 6, width: 50, height: 20 });
+  });
+
+  test("CSS stylesheet overrides Pill defaults, inherits text color, and supports vars/rgba/descendants", () => {
+    setStylesheet(`
+      :root { --accent: #38bdf8; }
+      #clock {
+        padding: 12px 24px;
+        background: #111;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 24px;
+        color: var(--accent, rgba(0, 0, 0, 0.5));
+        backdrop-filter: none;
+      }
+      #clock text { font-size: 16px; }
+    `);
+    try {
+      const tree = renderTree(jsx(Pill, { id: "clock", children: "12:34" }));
+      const surface = tree.surfaces[0]!;
+      expect(surface.surface).toMatchObject({
+        background: "#111",
+        borderWidth: 1,
+        borderColor: "rgba(255,255,255,0.25)".replace(/,/g, ", "),
+        radius: 24,
+        shadow: false,
+      });
+      expect(surface.surface!.blur).toBeUndefined();
+      expect(surface.root).toMatchObject({
+        type: "row",
+        paddingY: 12,
+        paddingX: 24,
+        children: [{ type: "text", text: "12:34", color: "#38bdf8", size: 16 }],
+      });
+    } finally {
+      setStylesheet("");
+    }
+  });
+
+  test("Fluent builder is immutable, supports chaining, and inherits color into text", () => {
+    const base = text("hi");
+    const red = base.color("#f00").bold();
+    const blue = base.color("#00f").size(18);
+    expect(red.props.color).toBe("#f00");
+    expect(blue.props.color).toBe("#00f");
+    expect(blue.props.weight).toBeUndefined();
+
+    const tree = renderTree(
+      pill(icon("bolt.fill").color("#34d399"), ring(0.8).size(20).id("bat"), "80%")
+        .at(["50%", "10%"])
+        .color("#e2e8f0"),
+    );
+    const surface = tree.surfaces[0]!;
+    expect(surface.surface).toMatchObject({ x: "50%", y: "10%" });
+    const children = surface.root!.children!;
+    expect(children[0]).toMatchObject({ type: "icon", name: "bolt.fill", color: "#34d399" });
+    expect(children[1]).toMatchObject({ type: "circle", id: "bat", size: 20, progress: 0.8 });
+    expect(children[2]).toMatchObject({ type: "text", text: "80%", color: "#e2e8f0" });
+  });
+
+  test("One throwing drop-in widget is isolated and does not break healthy widgets", () => {
+    const errors: RuntimeMessage[] = [];
+    setWidgets([
+      {
+        name: "broken",
+        Component: () => {
+          throw new Error("boom");
+        },
+      },
+      { name: "ok", Component: () => pill("alive") },
+    ]);
+    try {
+      render(jsx(Widgets, {}), (msg) => errors.push(msg));
+      expect(errors.some((m) => m.type === "log" && m.level === "error")).toBe(true);
+      const lastCommit = errors.findLast((m) => m.type === "commit");
+      expect(lastCommit).toMatchObject({ type: "commit", surfaces: [{ id: "widget:ok" }] });
+    } finally {
+      setWidgets([]);
+    }
+  });
+
+  test("Round 2 CSS & Kit edge cases: specificity, gradient/opacity, Bar/Badge shorthands, and pill.px()", () => {
+    setStylesheet(`
+      surface { border-radius: 8px; background: linear-gradient(to right, #111, #222); }
+      pill { border-radius: 20px; background: #333; anchor: bottom-left; }
+      surface#widget:clock { opacity: 0.9; }
+      #clock .badge { background: #ef4444; }
+    `);
+    try {
+      const pTree = renderTree(pill("hi").id("clock").px(20).gradient(["#111", "#222"], "horizontal").opacity(0.85));
+      expect(pTree.surfaces[0]!.surface).toMatchObject({ radius: 20, anchor: "bottom-left", background: "#333" });
+      expect(pTree.surfaces[0]!.root).toMatchObject({
+        type: "row",
+        paddingX: 20,
+        paddingY: 7,
+        gradient: ["#111", "#222"],
+        gradientDirection: "horizontal",
+        opacity: 0.85,
+      });
+
+      const nested = renderTree(
+        jsx(Pill, {
+          id: "clock",
+          children: [
+            jsx(Badge, { p: 6, children: "Live" }),
+            jsx(Bar, { value: 0.5, w: 200, h: 8, bg: "#222", r: 2 }),
+          ],
+        }),
+      );
+      const [badgeNode, barNode] = nested.surfaces[0]!.root!.children!;
+      expect(badgeNode).toMatchObject({ type: "row", padding: 6, background: "#ef4444" });
+      expect(barNode).toMatchObject({ type: "box", width: 200, height: 8, background: "#222", radius: 2 });
+    } finally {
+      setStylesheet("");
+    }
+  });
+
+  test("Animations: CSS :hover/:active, custom spring, enter/exit, delay, and ambient animate loops", () => {
+    setStylesheet(`
+      .chip { background: #ffffff14; spring: bouncy; enter: pop; exit: fade; delay: 50ms; }
+      .chip:hover { transform: scale(1.08) translateY(-2px); background: #ffffff28; }
+      .chip:active { transform: scale(0.94); }
+      .dot { animate: pulse; animate-duration: 1.5s; }
+    `);
+    try {
+      const tree = renderTree(
+        pill(
+          box().cls("chip"),
+          box().cls("dot"),
+          box().spring({ duration: 0.4, bounce: 0.35 }).enter({ opacity: 0, y: 10 }).exit("zoom").hover({ scale: 1.1, bg: "#34d399" }).press({ scale: 0.9 }).animate("spin", 2).delay(0.1),
+        )
+          .enter("pop")
+          .exit("fade")
+          .spring("bouncy"),
+      );
+      const surface = tree.surfaces[0]!;
+      expect(surface.surface).toMatchObject({ enter: "pop", exit: "fade", spring: "bouncy" });
+      const [chip, dot, custom] = surface.root!.children!;
+      expect(chip).toMatchObject({
+        type: "box",
+        background: "#ffffff14",
+        spring: "bouncy",
+        enter: "pop",
+        exit: "fade",
+        delay: 0.05,
+        hover: { scale: 1.08, offsetY: -2, background: "#ffffff28" },
+        press: { scale: 0.94 },
+      });
+      expect(dot).toMatchObject({ type: "box", animate: "pulse", animateDuration: 1.5 });
+      expect(custom).toMatchObject({
+        type: "box",
+        spring: { duration: 0.4, bounce: 0.35 },
+        enter: { opacity: 0, offsetY: 10 },
+        exit: "zoom",
+        hover: { scale: 1.1, background: "#34d399" },
+        press: { scale: 0.9 },
+        animate: "spin",
+        animateDuration: 2,
+        delay: 0.1,
+      });
+    } finally {
+      setStylesheet("");
+    }
   });
 });

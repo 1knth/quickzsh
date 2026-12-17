@@ -147,10 +147,21 @@ enum IslandFont {
         }
     }
 
-    static func make(size: CGFloat, weight: NSFont.Weight, tabular: Bool = false, monospace: Bool = false) -> NSFont {
-        let base = monospace
-            ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
-            : NSFont.systemFont(ofSize: size, weight: weight)
+    static func make(size: CGFloat, weight: NSFont.Weight, tabular: Bool = false, monospace: Bool = false, family: String? = nil) -> NSFont {
+        let base: NSFont
+        if let family, !family.isEmpty, let custom = NSFont(name: family, size: size) {
+            base = custom
+        } else if let family, !family.isEmpty {
+            let desc = NSFontDescriptor(fontAttributes: [
+                .family: family,
+                .traits: [NSFontDescriptor.TraitKey.weight: weight]
+            ])
+            base = NSFont(descriptor: desc, size: size) ?? NSFont.systemFont(ofSize: size, weight: weight)
+        } else {
+            base = monospace
+                ? NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+                : NSFont.systemFont(ofSize: size, weight: weight)
+        }
         guard tabular && !monospace else { return base }
         let desc = base.fontDescriptor.addingAttributes([
             .featureSettings: [[
@@ -161,12 +172,17 @@ enum IslandFont {
         return NSFont(descriptor: desc, size: size) ?? base
     }
 
-    static func measure(_ text: String, font: NSFont) -> CGSize {
+    static func measure(_ text: String, font: NSFont, letterSpacing: CGFloat = 0) -> CGSize {
         guard !text.isEmpty else { return .zero }
-        let attr = NSAttributedString(string: text, attributes: [.font: font])
+        var attrs: [NSAttributedString.Key: Any] = [.font: font]
+        if letterSpacing != 0 {
+            attrs[.kern] = letterSpacing
+        }
+        let attr = NSAttributedString(string: text, attributes: attrs)
         let line = CTLineCreateWithAttributedString(attr)
         let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-        return CGSize(width: ceil(bounds.width) + 2, height: ceil(font.ascender - font.descender))
+        let typographicWidth = CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
+        return CGSize(width: ceil(max(bounds.width, typographicWidth)) + 2, height: ceil(font.ascender - font.descender))
     }
 
     private struct SymbolKey: Hashable {

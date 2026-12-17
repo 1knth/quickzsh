@@ -10,7 +10,10 @@ export type NodeType =
   | "button"
   | "slider"
   | "equalizer"
-  | "image";
+  | "image"
+  | "circle"
+  | "path"
+  | "line";
 
 export type FontWeight =
   | "ultralight"
@@ -21,6 +24,40 @@ export type FontWeight =
   | "semibold"
   | "bold"
   | "heavy";
+
+export type BlurMaterial =
+  | "hud"
+  | "popover"
+  | "sidebar"
+  | "menu"
+  | "under-window"
+  | "sheet"
+  | "header";
+
+export type CoordValue = number | `${number}%`;
+
+export type SpringPreset = "open" | "close" | "snappy" | "crisp" | "soft" | "bouncy" | "gentle" | "wobbly" | "none";
+
+export type SpringSpec =
+  | SpringPreset
+  | { stiffness?: number; damping?: number; duration?: number; bounce?: number };
+
+export interface VisualPatch {
+  opacity?: number;
+  scale?: number;
+  rotation?: number;
+  offsetX?: number;
+  offsetY?: number;
+  background?: string;
+  borderColor?: string;
+  radius?: number;
+}
+
+export type TransitionPreset = "fade" | "pop" | "zoom" | "slide-up" | "slide-down" | "slide-left" | "slide-right";
+
+export type TransitionSpec = TransitionPreset | VisualPatch;
+
+export type AnimateMode = "pulse" | "breathe" | "spin" | "float" | "wiggle";
 
 export interface NodeStyle {
   id?: string;
@@ -42,23 +79,43 @@ export interface NodeStyle {
   align?: string;
   justify?: string;
   position?: string;
+  x?: number;
+  y?: number;
   top?: number;
   left?: number;
   right?: number;
   bottom?: number;
   background?: string;
+  gradient?: string[];
+  gradientDirection?: "vertical" | "horizontal" | "diagonal";
   borderColor?: string;
   borderWidth?: number;
   radius?: number;
   opacity?: number;
+  scale?: number;
+  rotation?: number;
   clip?: boolean;
-  spring?: string;
+  shadow?: boolean;
+  shadowColor?: string;
+  shadowRadius?: number;
+  shadowOpacity?: number;
+  shadowOffsetY?: number;
+  spring?: SpringSpec;
+  delay?: number;
+  enter?: TransitionSpec;
+  exit?: TransitionSpec;
+  hover?: VisualPatch;
+  press?: VisualPatch;
+  animate?: AnimateMode;
+  animateDuration?: number;
 }
 
 export interface UINode extends NodeStyle {
   type: NodeType;
   key?: string;
   text?: string;
+  font?: string;
+  letterSpacing?: number;
   size?: number;
   weight?: FontWeight;
   color?: string;
@@ -81,7 +138,24 @@ export interface UINode extends NodeStyle {
   trackColor?: string;
   playing?: boolean;
   src?: string;
+  fill?: string;
+  stroke?: string;
+  strokeWidth?: number;
+  lineCap?: "butt" | "round" | "square";
+  lineJoin?: "miter" | "round" | "bevel";
+  dash?: number[];
+  progress?: number;
+  strokeStart?: number;
+  strokeEnd?: number;
+  d?: string;
+  viewBox?: [number, number, number, number];
+  x1?: number;
+  y1?: number;
+  x2?: number;
+  y2?: number;
   onClick?: string;
+  onRightClick?: string;
+  onScroll?: string;
   onHoverStart?: string;
   onHoverEnd?: string;
   onChange?: string;
@@ -93,6 +167,12 @@ export interface WeatherConfig {
   location?: string;
   latitude?: number;
   longitude?: number;
+}
+
+export interface NotchTheme {
+  background?: string;
+  rimColor?: string;
+  accentColor?: string;
 }
 
 export interface NotchTabSpec {
@@ -114,19 +194,33 @@ export interface NotchIslandSpec {
   weather?: WeatherConfig;
   timerPresets?: number[];
   spotifyEnvPath?: string;
+  theme?: NotchTheme;
 }
 
 export interface GenericSurfaceSpec {
   anchor?: string;
   screen?: string;
+  x?: CoordValue;
+  y?: CoordValue;
   width?: number;
   height?: number;
   marginX?: number;
   marginY?: number;
   level?: string;
+  fullscreen?: boolean;
   clickThrough?: boolean;
+  draggable?: boolean;
+  rememberPosition?: boolean;
   background?: string;
+  borderColor?: string;
+  borderWidth?: number;
+  blur?: BlurMaterial;
+  appearance?: "dark" | "light";
+  shadow?: boolean;
   radius?: number;
+  spring?: SpringSpec;
+  enter?: TransitionSpec;
+  exit?: TransitionSpec;
 }
 
 export interface SurfaceDescriptor {
@@ -137,16 +231,46 @@ export interface SurfaceDescriptor {
   root?: UINode;
 }
 
+export interface FrontAppSnapshot {
+  name: string;
+  bundleId: string;
+}
+
+export interface BatterySnapshot {
+  percent: number;
+  charging: boolean;
+  pluggedIn: boolean;
+  lowPowerMode: boolean;
+  hasBattery: boolean;
+}
+
+export interface SystemStatsSnapshot {
+  cpu: number;
+  memoryUsedGB: number;
+  memoryTotalGB: number;
+  memoryPercent: number;
+}
+
+export interface SystemDataPayload {
+  frontApp?: FrontAppSnapshot;
+  battery?: BatterySnapshot;
+  system?: SystemStatsSnapshot;
+}
+
 export type RuntimeMessage =
   | { type: "commit"; surfaces: SurfaceDescriptor[] }
   | { type: "ctlReply"; requestId?: string; output: string }
-  | { type: "log"; level: string; message: string };
+  | { type: "log"; level: string; message: string }
+  | { type: "reloadRequest" }
+  | { type: "subscribe"; topics: string[] };
 
 export interface HostMessage {
-  type: "event" | "ctl" | "reload" | "shutdown";
+  type: "event" | "ctl" | "reload" | "shutdown" | "system";
   surfaceId?: string;
   handlerId?: string;
   value?: number;
   requestId?: string;
   args?: string[];
+  topic?: "frontApp" | "battery" | "system";
+  data?: SystemDataPayload;
 }

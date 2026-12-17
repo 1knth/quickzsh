@@ -30,7 +30,7 @@ final class TimerService {
     private var tickTimer: Timer?
 
     init(presets: [Int]? = nil) {
-        self.statePath = "\(NSTemporaryDirectory())sketchybar-music-\(getuid()).timer"
+        self.statePath = "\(NSTemporaryDirectory())quickzsh-timer-\(getuid()).state"
         if let presets, !presets.isEmpty {
             self.presets = Array(presets.prefix(3))
         }
