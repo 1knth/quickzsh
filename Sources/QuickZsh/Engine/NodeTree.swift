@@ -144,6 +144,7 @@ final class UINode: Equatable {
     var borderColor: String?
     var borderWidth: Double?
     var radius: Double?
+    var earRadius: Double?
     var opacity: Double?
     var scale: Double?
     var rotation: Double?
@@ -247,7 +248,7 @@ final class UINode: Equatable {
         c.gap = gap; c.align = align; c.justify = justify; c.position = position
         c.x = x; c.y = y; c.top = top; c.left = left; c.right = right; c.bottom = bottom
         c.background = background; c.gradient = gradient; c.gradientDirection = gradientDirection
-        c.borderColor = borderColor; c.borderWidth = borderWidth; c.radius = radius
+        c.borderColor = borderColor; c.borderWidth = borderWidth; c.radius = radius; c.earRadius = earRadius
         c.opacity = opacity; c.scale = scale; c.rotation = rotation; c.clip = clip
         c.shadow = shadow; c.shadowColor = shadowColor; c.shadowRadius = shadowRadius
         c.shadowOpacity = shadowOpacity; c.shadowOffsetY = shadowOffsetY
@@ -283,7 +284,7 @@ final class UINode: Equatable {
             && gap == other.gap && align == other.align && justify == other.justify && position == other.position
             && x == other.x && y == other.y && top == other.top && left == other.left && right == other.right && bottom == other.bottom
             && background == other.background && gradient == other.gradient && gradientDirection == other.gradientDirection
-            && borderColor == other.borderColor && borderWidth == other.borderWidth && radius == other.radius
+            && borderColor == other.borderColor && borderWidth == other.borderWidth && radius == other.radius && earRadius == other.earRadius
             && opacity == other.opacity && scale == other.scale && rotation == other.rotation && clip == other.clip
             && shadow == other.shadow && shadowColor == other.shadowColor && shadowRadius == other.shadowRadius
             && shadowOpacity == other.shadowOpacity && shadowOffsetY == other.shadowOffsetY
@@ -365,6 +366,7 @@ final class UINode: Equatable {
         case "borderColor": borderColor = nil
         case "borderWidth": borderWidth = nil
         case "radius": radius = nil
+        case "earRadius": earRadius = nil
         case "opacity": opacity = nil
         case "scale": scale = nil
         case "rotation": rotation = nil
@@ -453,38 +455,33 @@ struct PatchPayload {
     var patches: [SurfacePatch]
 }
 
-struct WeatherConfig: Codable, Equatable {
-    var location: String?
-    var latitude: Double?
-    var longitude: Double?
-}
+enum ClickThroughMode: Codable, Equatable {
+    case disabled
+    case all
+    case empty
 
-struct NotchTabSpec: Equatable {
-    var id: String
-    var builtin: String?
-    var icon: String?
-    var idleWingWidth: Double?
-    var peekWingWidth: Double?
-    var peekHeight: Double?
-    var panelHeight: Double?
-    var idle: UINode?
-    var peek: UINode?
-    var panel: UINode?
-}
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let flag = try? container.decode(Bool.self) {
+            self = flag ? .all : .disabled
+            return
+        }
+        let raw = try container.decode(String.self).lowercased()
+        switch raw {
+        case "auto", "empty": self = .empty
+        case "true", "all": self = .all
+        default: self = .disabled
+        }
+    }
 
-struct NotchTheme: Codable, Equatable {
-    var background: String?
-    var rimColor: String?
-    var accentColor: String?
-}
-
-struct NotchIslandSpec: Equatable {
-    var defaultMode: String?
-    var tabs: [NotchTabSpec]?
-    var weather: WeatherConfig?
-    var timerPresets: [Int]?
-    var spotifyEnvPath: String?
-    var theme: NotchTheme?
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .disabled: try container.encode(false)
+        case .all: try container.encode(true)
+        case .empty: try container.encode("auto")
+        }
+    }
 }
 
 enum CoordValue: Codable, Equatable {
@@ -536,7 +533,8 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var marginY: Double?
     var level: String?
     var fullscreen: Bool?
-    var clickThrough: Bool?
+    var clickThrough: ClickThroughMode?
+    var suppressMenuBar: Bool?
     var draggable: Bool?
     var rememberPosition: Bool?
     var background: String?
@@ -551,15 +549,8 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var exit: TransitionSpec?
 }
 
-enum SurfaceKind: String, Codable {
-    case notchIsland = "notch-island"
-    case surface = "surface"
-}
-
 struct SurfaceDescriptor: Equatable {
-    var kind: SurfaceKind
     var id: String
-    var notchIsland: NotchIslandSpec?
     var surface: GenericSurfaceSpec?
     var root: UINode?
 }
@@ -595,10 +586,73 @@ struct SystemStatsSnapshot: Codable, Equatable {
     var memoryPercent: Int
 }
 
+struct DisplaySnapshot: Codable, Equatable {
+    var id: UInt32
+    var width: Double
+    var height: Double
+    var x: Double
+    var y: Double
+    var scale: Double
+    var isMain: Bool
+    var isBuiltin: Bool
+    var hasNotch: Bool
+    var notchWidth: Double
+    var notchHeight: Double
+    var notchCenterX: Double
+    var menuBarHeight: Double
+}
+
+struct ScreenSnapshot: Codable, Equatable {
+    var width: Double
+    var height: Double
+    var visibleWidth: Double
+    var visibleHeight: Double
+    var scale: Double
+    var hasNotch: Bool
+    var notchWidth: Double
+    var notchHeight: Double
+    var notchCenterX: Double
+    var menuBarHeight: Double
+    var displays: [DisplaySnapshot]
+}
+
+struct DiskSnapshot: Codable, Equatable {
+    var path: String
+    var totalGB: Double
+    var usedGB: Double
+    var freeGB: Double
+    var usedPercent: Int
+}
+
+struct NetworkSnapshot: Codable, Equatable {
+    var connected: Bool
+    var interfaceType: String
+    var interfaceName: String
+    var ip: String
+    var isExpensive: Bool
+    var isConstrained: Bool
+}
+
+struct AudioSnapshot: Codable, Equatable {
+    var volume: Int
+    var muted: Bool
+    var deviceName: String
+}
+
+struct AppearanceSnapshot: Codable, Equatable {
+    var dark: Bool
+    var accentColor: String
+}
+
 struct SystemDataPayload: Codable, Equatable {
     var frontApp: FrontAppSnapshot?
     var battery: BatterySnapshot?
     var system: SystemStatsSnapshot?
+    var screen: ScreenSnapshot?
+    var disk: DiskSnapshot?
+    var network: NetworkSnapshot?
+    var audio: AudioSnapshot?
+    var appearance: AppearanceSnapshot?
 }
 
 struct HostMessage: Codable {
@@ -1161,6 +1215,7 @@ struct FastRuntimeDecoder {
                 case 0x65:
                     if sliceEquals(key, "enter") { node.enter = try parseTransitionSpec() }
                     else if sliceEquals(key, "exit") { node.exit = try parseTransitionSpec() }
+                    else if sliceEquals(key, "earRadius") { node.earRadius = try parseDouble() }
                     else { try skipValue() }
                 case 0x66:
                     if sliceEquals(key, "flex") { node.flex = try parseDouble() }
@@ -1311,7 +1366,8 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "marginY") { s.marginY = try parseDouble() }
             else if sliceEquals(key, "level") { s.level = try parseString() }
             else if sliceEquals(key, "fullscreen") { s.fullscreen = try parseBool() }
-            else if sliceEquals(key, "clickThrough") { s.clickThrough = try parseBool() }
+            else if sliceEquals(key, "clickThrough") { s.clickThrough = try parseClickThroughMode() }
+            else if sliceEquals(key, "suppressMenuBar") { s.suppressMenuBar = try parseBool() }
             else if sliceEquals(key, "draggable") { s.draggable = try parseBool() }
             else if sliceEquals(key, "rememberPosition") { s.rememberPosition = try parseBool() }
             else if sliceEquals(key, "background") { s.background = try parseString() }
@@ -1333,129 +1389,33 @@ struct FastRuntimeDecoder {
         }
     }
 
-    private mutating func parseWeatherConfig() throws -> WeatherConfig {
-        try expect(0x7B)
-        var w = WeatherConfig()
-        if try peek() == 0x7D { idx += 1; return w }
-        while true {
-            let key = try parseStringSlice()
-            try expect(0x3A)
-            if consumeIfNull() {
-            } else if sliceEquals(key, "location") { w.location = try parseString() }
-            else if sliceEquals(key, "latitude") { w.latitude = try parseDouble() }
-            else if sliceEquals(key, "longitude") { w.longitude = try parseDouble() }
-            else { try skipValue() }
-
-            let sep = try peek()
-            if sep == 0x2C { idx += 1 }
-            else if sep == 0x7D { idx += 1; return w }
-            else { throw FastJSONError.unexpectedByte(sep, idx) }
+    private mutating func parseClickThroughMode() throws -> ClickThroughMode {
+        let b = try peek()
+        if b == 0x22 {
+            let raw = try parseString().lowercased()
+            switch raw {
+            case "auto", "empty": return .empty
+            case "true", "all": return .all
+            default: return .disabled
+            }
         }
-    }
-
-    private mutating func parseNotchTheme() throws -> NotchTheme {
-        try expect(0x7B)
-        var t = NotchTheme()
-        if try peek() == 0x7D { idx += 1; return t }
-        while true {
-            let key = try parseStringSlice()
-            try expect(0x3A)
-            if consumeIfNull() {
-            } else if sliceEquals(key, "background") { t.background = try parseString() }
-            else if sliceEquals(key, "rimColor") { t.rimColor = try parseString() }
-            else if sliceEquals(key, "accentColor") { t.accentColor = try parseString() }
-            else { try skipValue() }
-
-            let sep = try peek()
-            if sep == 0x2C { idx += 1 }
-            else if sep == 0x7D { idx += 1; return t }
-            else { throw FastJSONError.unexpectedByte(sep, idx) }
-        }
-    }
-
-    private mutating func parseNotchTab() throws -> NotchTabSpec {
-        try expect(0x7B)
-        var tab = NotchTabSpec(id: "")
-        if try peek() == 0x7D { idx += 1; return tab }
-        while true {
-            let key = try parseStringSlice()
-            try expect(0x3A)
-            if consumeIfNull() {
-            } else if sliceEquals(key, "id") { tab.id = try parseString() }
-            else if sliceEquals(key, "builtin") { tab.builtin = try parseString() }
-            else if sliceEquals(key, "icon") { tab.icon = try parseString() }
-            else if sliceEquals(key, "idleWingWidth") { tab.idleWingWidth = try parseDouble() }
-            else if sliceEquals(key, "peekWingWidth") { tab.peekWingWidth = try parseDouble() }
-            else if sliceEquals(key, "peekHeight") { tab.peekHeight = try parseDouble() }
-            else if sliceEquals(key, "panelHeight") { tab.panelHeight = try parseDouble() }
-            else if sliceEquals(key, "idle") { tab.idle = try parseUINode() }
-            else if sliceEquals(key, "peek") { tab.peek = try parseUINode() }
-            else if sliceEquals(key, "panel") { tab.panel = try parseUINode() }
-            else { try skipValue() }
-
-            let sep = try peek()
-            if sep == 0x2C { idx += 1 }
-            else if sep == 0x7D { idx += 1; return tab }
-            else { throw FastJSONError.unexpectedByte(sep, idx) }
-        }
-    }
-
-    private mutating func parseNotchIslandSpec() throws -> NotchIslandSpec {
-        try expect(0x7B)
-        var spec = NotchIslandSpec()
-        if try peek() == 0x7D { idx += 1; return spec }
-        while true {
-            let key = try parseStringSlice()
-            try expect(0x3A)
-            if consumeIfNull() {
-            } else if sliceEquals(key, "defaultMode") { spec.defaultMode = try parseString() }
-            else if sliceEquals(key, "tabs") {
-                try expect(0x5B)
-                var tabs: [NotchTabSpec] = []
-                if try peek() != 0x5D {
-                    while true {
-                        tabs.append(try parseNotchTab())
-                        let s = try peek()
-                        if s == 0x2C { idx += 1 }
-                        else if s == 0x5D { idx += 1; break }
-                        else { throw FastJSONError.unexpectedByte(s, idx) }
-                    }
-                } else { idx += 1 }
-                spec.tabs = tabs
-            } else if sliceEquals(key, "weather") { spec.weather = try parseWeatherConfig() }
-            else if sliceEquals(key, "timerPresets") { spec.timerPresets = try parseIntArray() }
-            else if sliceEquals(key, "spotifyEnvPath") { spec.spotifyEnvPath = try parseString() }
-            else if sliceEquals(key, "theme") { spec.theme = try parseNotchTheme() }
-            else { try skipValue() }
-
-            let sep = try peek()
-            if sep == 0x2C { idx += 1 }
-            else if sep == 0x7D { idx += 1; return spec }
-            else { throw FastJSONError.unexpectedByte(sep, idx) }
-        }
+        return (try parseBool()) ? .all : .disabled
     }
 
     private mutating func parseSurfaceDescriptor() throws -> SurfaceDescriptor {
         try expect(0x7B)
-        var kind: SurfaceKind = .surface
         var id = ""
-        var notchIsland: NotchIslandSpec?
         var surface: GenericSurfaceSpec?
         var root: UINode?
         if try peek() == 0x7D {
             idx += 1
-            return SurfaceDescriptor(kind: kind, id: id)
+            return SurfaceDescriptor(id: id)
         }
         while true {
             let key = try parseStringSlice()
             try expect(0x3A)
             if consumeIfNull() {
-            } else if sliceEquals(key, "kind") {
-                let raw = try parseString()
-                guard let k = SurfaceKind(rawValue: raw) else { throw FastJSONError.invalidType(raw) }
-                kind = k
             } else if sliceEquals(key, "id") { id = try parseString() }
-            else if sliceEquals(key, "notchIsland") { notchIsland = try parseNotchIslandSpec() }
             else if sliceEquals(key, "surface") { surface = try parseGenericSurfaceSpec() }
             else if sliceEquals(key, "root") { root = try parseUINode() }
             else { try skipValue() }
@@ -1464,7 +1424,7 @@ struct FastRuntimeDecoder {
             if sep == 0x2C { idx += 1 }
             else if sep == 0x7D {
                 idx += 1
-                return SurfaceDescriptor(kind: kind, id: id, notchIsland: notchIsland, surface: surface, root: root)
+                return SurfaceDescriptor(id: id, surface: surface, root: root)
             } else {
                 throw FastJSONError.unexpectedByte(sep, idx)
             }

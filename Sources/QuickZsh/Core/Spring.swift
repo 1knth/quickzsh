@@ -207,14 +207,20 @@ private final class DisplayScheduler: NSObject {
 
     private final class Driver: NSObject {
         let displayID: CGDirectDisplayID
-        var link: CADisplayLink?
-        var lastTime: CFTimeInterval = 0
-        var clocks: [ObjectIdentifier: WeakClock] = [:]
+        private var link: CADisplayLink?
+        private var lastTime: CFTimeInterval = 0
+        private var clocks: [ObjectIdentifier: WeakClock] = [:]
+        private var activity: NSObjectProtocol?
 
         init(displayID: CGDirectDisplayID) {
             self.displayID = displayID
             super.init()
             rebuildLink()
+        }
+
+        deinit {
+            stopLink()
+            link?.invalidate()
         }
 
         func rebuildLink() {
@@ -225,9 +231,10 @@ private final class DisplayScheduler: NSObject {
                 ?? NSScreen.screens.first
             guard let screen else { return }
             let dl = screen.displayLink(target: self, selector: #selector(onVSync(_:)))
+            dl.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
             dl.isPaused = clocks.isEmpty
             dl.add(to: .main, forMode: .common)
-            self.link = dl
+            link = dl
         }
 
         func add(_ clock: DisplayClock) {
@@ -235,24 +242,44 @@ private final class DisplayScheduler: NSObject {
             let wasEmpty = clocks.isEmpty
             clocks[id] = WeakClock(clock)
             if wasEmpty {
-                if link == nil { rebuildLink() }
-                lastTime = CACurrentMediaTime()
-                link?.isPaused = false
+                startLink()
             }
         }
 
         func remove(_ id: ObjectIdentifier) {
             clocks.removeValue(forKey: id)
             if clocks.isEmpty {
-                link?.isPaused = true
+                stopLink()
+            }
+        }
+
+        private func startLink() {
+            if activity == nil {
+                activity = ProcessInfo.processInfo.beginActivity(
+                    options: [.userInteractive, .latencyCritical],
+                    reason: "quickzsh animation"
+                )
+            }
+            if link == nil { rebuildLink() }
+            lastTime = 0
+            link?.isPaused = false
+        }
+
+        private func stopLink() {
+            link?.isPaused = true
+            lastTime = 0
+            if let activity {
+                ProcessInfo.processInfo.endActivity(activity)
+                self.activity = nil
             }
         }
 
         @objc private func onVSync(_ sender: CADisplayLink) {
             let now = CACurrentMediaTime()
-            let rawDt = lastTime > 0 ? CGFloat(now - lastTime) : CGFloat(sender.duration > 0 ? sender.duration : (1.0 / 60.0))
+            let fallback = sender.duration > 0 ? CGFloat(sender.duration) : (1.0 / 60.0)
+            let rawDt = lastTime > 0 ? CGFloat(now - lastTime) : fallback
             lastTime = now
-            let dt = max(1.0 / 240.0, min(rawDt, 1.0 / 20.0))
+            let dt = max(1.0 / 240.0, min(rawDt, 1.0 / 30.0))
 
             var dead: [ObjectIdentifier] = []
             let snapshot = Array(clocks)
@@ -267,7 +294,7 @@ private final class DisplayScheduler: NSObject {
                 clocks.removeValue(forKey: id)
             }
             if clocks.isEmpty {
-                link?.isPaused = true
+                stopLink()
             }
         }
     }

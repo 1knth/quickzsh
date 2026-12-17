@@ -47,34 +47,17 @@ struct NotchMetrics {
     var screenFrame: CGRect
     var displayID: CGDirectDisplayID
     var scale: CGFloat
+    var hasNotch: Bool
     var notchWidth: CGFloat
     var notchHeight: CGFloat
     var notchCenterX: CGFloat
 
-    static func current() -> NotchMetrics {
-        let screens = NSScreen.screens
-        let target = screens.first(where: { screen in
-            guard let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
-            return CGDisplayIsBuiltin(CGDirectDisplayID(num.uint32Value)) != 0
-        }) ?? NSScreen.main ?? screens.first
-
-        guard let screen = target else {
-            return NotchMetrics(
-                screenFrame: CGRect(x: 0, y: 0, width: 1470, height: 956),
-                displayID: CGMainDisplayID(),
-                scale: 2,
-                notchWidth: 179,
-                notchHeight: 32,
-                notchCenterX: 735
-            )
-        }
-
-        let did = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map {
-            CGDirectDisplayID($0.uint32Value)
-        } ?? CGMainDisplayID()
-
+    static func metrics(for screen: NSScreen) -> NotchMetrics {
+        let did = displayID(for: screen)
         let frame = screen.frame
         let safeTop = screen.safeAreaInsets.top
+        let hasAux = screen.auxiliaryTopLeftArea != nil && screen.auxiliaryTopRightArea != nil
+        let hasNotch = safeTop > 0 || hasAux
         let notchH = safeTop > 0 ? safeTop : 32
 
         let notchW: CGFloat
@@ -91,10 +74,32 @@ struct NotchMetrics {
             screenFrame: frame,
             displayID: did,
             scale: max(screen.backingScaleFactor, 1),
+            hasNotch: hasNotch,
             notchWidth: notchW,
             notchHeight: notchH,
             notchCenterX: notchCX
         )
+    }
+
+    static func current() -> NotchMetrics {
+        let screens = NSScreen.screens
+        let target = screens.first(where: { screen in
+            guard let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+            return CGDisplayIsBuiltin(CGDirectDisplayID(num.uint32Value)) != 0
+        }) ?? NSScreen.main ?? screens.first
+
+        guard let screen = target else {
+            return NotchMetrics(
+                screenFrame: CGRect(x: 0, y: 0, width: 1470, height: 956),
+                displayID: CGMainDisplayID(),
+                scale: 2,
+                hasNotch: false,
+                notchWidth: 179,
+                notchHeight: 32,
+                notchCenterX: 735
+            )
+        }
+        return metrics(for: screen)
     }
 
     static func displayID(for screen: NSScreen) -> CGDirectDisplayID {

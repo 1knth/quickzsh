@@ -1,14 +1,23 @@
+import { existsSync, readFileSync, watch } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, resolve } from "node:path";
 import { hasCssRules, isSurfaceCssKey, resolveCssForNode, splitClassList, type CssElementInfo } from "./css";
 import { Fragment, jsx, type Child, type ComponentFn, type VNode } from "./jsx-runtime";
 import type {
+  AppearanceSnapshot,
+  AudioSnapshot,
   BatterySnapshot,
+  DiskSnapshot,
   FrontAppSnapshot,
   HostMessage,
+  NetworkSnapshot,
   NodePatch,
   RuntimeMessage,
+  ScreenSnapshot,
   SurfaceDescriptor,
   SurfacePatch,
   SystemStatsSnapshot,
+  SystemTopic,
   UINode,
 } from "./protocol";
 
@@ -29,7 +38,7 @@ const SURFACE_CONTAINER_PROPS = new Set([
   "gradientDirection",
   "opacity",
 ]);
-const STRUCTURAL_TAGS = new Set(["surface", "notch-island", "notch-tab", "notch-slot", "widget-scope"]);
+const STRUCTURAL_TAGS = new Set(["surface", "widget-scope"]);
 const INHERITED_TEXT_SET = new Set<string>(INHERITED_TEXT_PROPS);
 const CONTAINER_TAGS = new Set(["surface", "row", "column", "box", "stack"]);
 
@@ -328,7 +337,77 @@ function syncSubscriptions() {
   root.send({ type: "subscribe", topics });
 }
 
-function useSystemTopic<T>(topic: "frontApp" | "battery" | "system", initial: T): T {
+export interface Context<T> {
+  Provider: ComponentFn<{ value: T; children?: Child }>;
+  defaultValue: T;
+  _stack: T[];
+}
+
+export function createContext<T>(defaultValue: T): Context<T> {
+  const stack: T[] = [];
+  const Provider: ComponentFn<{ value: T; children?: Child }> = (props) =>
+    jsx("context-provider", { _ctx: ctx, value: props.value, children: props.children });
+  (Provider as any).__stateless = true;
+  const ctx: Context<T> = { Provider, defaultValue, _stack: stack };
+  return ctx;
+}
+
+export function useContext<T>(ctx: Context<T>): T {
+  const stack = ctx._stack;
+  return stack.length > 0 ? stack[stack.length - 1]! : ctx.defaultValue;
+}
+
+export interface FileSnapshot {
+  content: string | null;
+  exists: boolean;
+  error: string | null;
+}
+
+function expandHomePath(raw: string): string {
+  return raw.startsWith("~/") ? resolve(homedir(), raw.slice(2)) : resolve(raw);
+}
+
+function readFileSnapshot(fullPath: string): FileSnapshot {
+  if (!existsSync(fullPath)) {
+    return { content: null, exists: false, error: null };
+  }
+  try {
+    return { content: readFileSync(fullPath, "utf8"), exists: true, error: null };
+  } catch (error) {
+    return { content: null, exists: true, error: String(error) };
+  }
+}
+
+export function useFile(path: string): FileSnapshot {
+  const fullPath = expandHomePath(path);
+  const [snapshot, setSnapshot] = useState<FileSnapshot>(() => readFileSnapshot(fullPath));
+
+  useEffect(() => {
+    const refresh = () => {
+      const next = readFileSnapshot(fullPath);
+      setSnapshot((prev) =>
+        prev.content === next.content && prev.exists === next.exists && prev.error === next.error ? prev : next,
+      );
+    };
+    refresh();
+    const dir = dirname(fullPath);
+    const targetName = basename(fullPath);
+    if (!existsSync(dir)) return;
+    let watcher: ReturnType<typeof watch> | undefined;
+    try {
+      watcher = watch(dir, (_event: string, filename: string | null) => {
+        if (!filename || filename === targetName) refresh();
+      });
+    } catch {
+      return;
+    }
+    return () => watcher?.close();
+  }, [fullPath]);
+
+  return snapshot;
+}
+
+function useSystemTopic<T>(topic: SystemTopic, initial: T): T {
   const [value, setValue] = useState<T>(() => (systemCache.get(topic) as T | undefined) ?? initial);
   useEffect(() => {
     let set = systemListeners.get(topic);
@@ -367,6 +446,58 @@ export function useSystemStats(): SystemStatsSnapshot {
     memoryUsedGB: 0,
     memoryTotalGB: 0,
     memoryPercent: 0,
+  });
+}
+
+export function useScreen(): ScreenSnapshot {
+  return useSystemTopic("screen", {
+    width: 1470,
+    height: 956,
+    visibleWidth: 1470,
+    visibleHeight: 924,
+    scale: 2,
+    hasNotch: false,
+    notchWidth: 179,
+    notchHeight: 32,
+    notchCenterX: 735,
+    menuBarHeight: 32,
+    displays: [],
+  });
+}
+
+export function useDisk(): DiskSnapshot {
+  return useSystemTopic("disk", {
+    path: "/",
+    totalGB: 0,
+    usedGB: 0,
+    freeGB: 0,
+    usedPercent: 0,
+  });
+}
+
+export function useNetwork(): NetworkSnapshot {
+  return useSystemTopic("network", {
+    connected: false,
+    interfaceType: "none",
+    interfaceName: "",
+    ip: "",
+    isExpensive: false,
+    isConstrained: false,
+  });
+}
+
+export function useAudio(): AudioSnapshot {
+  return useSystemTopic("audio", {
+    volume: 0,
+    muted: false,
+    deviceName: "",
+  });
+}
+
+export function useAppearance(): AppearanceSnapshot {
+  return useSystemTopic("appearance", {
+    dark: true,
+    accentColor: "#007aff",
   });
 }
 
@@ -520,6 +651,16 @@ function renderChildInto(
   }
 
   const tag = String(type);
+  if (tag === "context-provider") {
+    const ctx = props._ctx as Context<any>;
+    ctx._stack.push(props.value);
+    try {
+      renderChildInto(props.children, path, inheritedKey, inheritedText, cssActive, widgetScope, out);
+    } finally {
+      ctx._stack.pop();
+    }
+    return;
+  }
   if (tag === "widget-scope") {
     const scopeName = String(props.name ?? "");
     const prevScope = currentWidgetScope;
@@ -711,25 +852,6 @@ function collectSurfaces(
       out.push({ kind: "surface", id: surfaceId, surface, root: rootNode });
       continue;
     }
-    if (node.type === "notch-island") {
-      const notchIsland: Record<string, any> = {};
-      for (const k in node.props) {
-        if (k !== "id") notchIsland[k] = node.props[k];
-      }
-      const tabs = node.children.map((rawTab) => {
-        const tab = rawTab as StructuralNode;
-        const tabObj: Record<string, any> = { ...tab.props };
-        for (let s = 0; s < tab.children.length; s++) {
-          const slot = tab.children[s] as StructuralNode;
-          const slotRoot = toRoot(slot.children);
-          if (slotRoot !== undefined) tabObj[slot.props.name] = slotRoot;
-        }
-        return tabObj;
-      });
-      notchIsland.tabs = tabs;
-      out.push({ kind: "notch-island", id: allocateId(node.props.id), notchIsland });
-      continue;
-    }
     collectSurfaces(node.children, scope, usedIds, out);
   }
 }
@@ -833,12 +955,8 @@ function buildPatchMessage(
     if (!orderChanged && prev[i]!.id !== s.id) orderChanged = true;
 
     const old = prevMap.get(s.id);
-    if (!old || old.kind !== s.kind) {
+    if (!old) {
       replace.push(s);
-      continue;
-    }
-    if (s.kind === "notch-island") {
-      if (!deepEqual(old.notchIsland, s.notchIsland)) replace.push(s);
       continue;
     }
     if (!deepEqual(old.surface, s.surface)) {

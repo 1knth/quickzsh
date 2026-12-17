@@ -159,10 +159,17 @@ final class GenericSurfaceController {
 
     private func applyInteractionState(to slot: WindowSlot) {
         let canDragInEdit = editMode && spec.fullscreen != true
-        slot.panel.ignoresMouseEvents = canDragInEdit ? false : (spec.clickThrough ?? (spec.fullscreen ?? false))
+        let mode: ClickThroughMode = canDragInEdit
+            ? .disabled
+            : (spec.clickThrough ?? (spec.fullscreen == true ? .all : .disabled))
         slot.panel.isMovableByWindowBackground = false
         slot.view.isDraggable = spec.draggable == true && spec.fullscreen != true
         slot.view.setEditing(canDragInEdit, radius: surfaceRadius)
+        slot.view.configurePointerBehavior(
+            clickThrough: mode,
+            suppressMenuBar: !canDragInEdit && spec.suppressMenuBar == true,
+            displayID: slot.displayID
+        )
     }
 
     private func setPanelFrame(_ panel: NSPanel, _ frame: CGRect) {
@@ -350,7 +357,7 @@ final class GenericSurfaceController {
         case "bottom-right": x = visible.maxX - mx - size.width; y = visible.minY + my
         case "center": x = visible.midX - size.width / 2; y = visible.midY - size.height / 2
         case "notch":
-            let metrics = NotchMetrics.current()
+            let metrics = NotchMetrics.metrics(for: screen)
             x = metrics.notchCenterX - size.width / 2
             y = full.maxY - size.height
         default:
@@ -372,6 +379,7 @@ final class GenericSurfaceController {
     private func windowLevel() -> NSWindow.Level {
         switch spec.level ?? "floating" {
         case "status": return .statusBar
+        case "above-menu": return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
         case "menu": return .popUpMenu
         case "overlay": return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.overlayWindow)))
         default: return .floating
@@ -406,6 +414,13 @@ private final class GenericSurfaceView: NSView {
     private var tracking: NSTrackingArea?
     private var isEditing = false
     private var showingGrabCursor = false
+    private var clickThroughMode: ClickThroughMode = .disabled
+    private var suppressMenuBar = false
+    private var menuBarGuard: MenuBarGuard?
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
+    private var cgDisplayBounds: CGRect = .zero
+    private var primaryScreenHeight: CGFloat = 956
     private var surfaceOpacitySpring: SpringValue?
     private var surfaceScaleSpring: SpringValue?
     private var surfaceOffsetXSpring: SpringValue?
@@ -559,7 +574,109 @@ private final class GenericSurfaceView: NSView {
     required init?(coder: NSCoder) { fatalError() }
 
     func setDisplay(_ id: CGDirectDisplayID) {
+        cgDisplayBounds = CGDisplayBounds(id)
+        primaryScreenHeight = NSScreen.screens.first?.frame.height ?? cgDisplayBounds.height
         clock.setDisplay(id)
+    }
+
+    func configurePointerBehavior(clickThrough: ClickThroughMode, suppressMenuBar: Bool, displayID: CGDirectDisplayID) {
+        self.clickThroughMode = clickThrough
+        self.suppressMenuBar = suppressMenuBar
+        setDisplay(displayID)
+
+        if suppressMenuBar {
+            if menuBarGuard == nil { menuBarGuard = MenuBarGuard() }
+        } else {
+            menuBarGuard?.restore()
+            menuBarGuard = nil
+        }
+
+        let needsMonitor = clickThrough == .empty || suppressMenuBar
+        if needsMonitor {
+            installPointerMonitors()
+        } else {
+            removePointerMonitors()
+        }
+
+        if let panel = window {
+            switch clickThrough {
+            case .all:
+                panel.ignoresMouseEvents = true
+            case .disabled:
+                panel.ignoresMouseEvents = false
+            case .empty:
+                handleGlobalPointer()
+            }
+        }
+    }
+
+    private func installPointerMonitors() {
+        if globalMonitor == nil {
+            globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]) { [weak self] _ in
+                self?.handleGlobalPointer()
+            }
+        }
+        if localMonitor == nil {
+            localMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+                self?.handleGlobalPointer()
+                return event
+            }
+        }
+    }
+
+    private func removePointerMonitors() {
+        if let globalMonitor {
+            NSEvent.removeMonitor(globalMonitor)
+            self.globalMonitor = nil
+        }
+        if let localMonitor {
+            NSEvent.removeMonitor(localMonitor)
+            self.localMonitor = nil
+        }
+    }
+
+    private func handleGlobalPointer() {
+        guard let panel = window, !isEditing else { return }
+        let mouse = NSEvent.mouseLocation
+        let frame = panel.frame
+        let localPoint = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+
+        if clickThroughMode == .empty {
+            let outsidePanel = localPoint.x < -8 || localPoint.x > frame.width + 8 || localPoint.y < -8 || localPoint.y > frame.height + 8
+            if outsidePanel && !tree.isDragging {
+                if !panel.ignoresMouseEvents {
+                    panel.ignoresMouseEvents = true
+                }
+                tree.handleHover(at: nil)
+            } else {
+                let inside = tree.hasVisibleHit(at: localPoint, margin: 4)
+                let capture = inside || tree.isDragging
+                if panel.ignoresMouseEvents == capture {
+                    panel.ignoresMouseEvents = !capture
+                }
+                if inside {
+                    tree.handleHover(at: localPoint)
+                } else if !tree.isDragging {
+                    tree.handleHover(at: nil)
+                }
+            }
+        }
+
+        if suppressMenuBar, let guardObj = menuBarGuard {
+            if localPoint.y < 130 || guardObj.isArmed {
+                let cgPt = CGPoint(x: mouse.x, y: primaryScreenHeight - mouse.y)
+                let content = tree.visibleContentBounds()
+                if !content.isNull {
+                    let screenOriginX = panel.screen?.frame.minX ?? cgDisplayBounds.minX
+                    let offsetX = frame.minX - screenOriginX
+                    let left = cgDisplayBounds.origin.x + offsetX + content.minX
+                    let right = cgDisplayBounds.origin.x + offsetX + content.maxX
+                    guardObj.update(pointerTopLeft: cgPt, displayBounds: cgDisplayBounds, islandLeft: left, islandRight: right)
+                } else if guardObj.isArmed {
+                    guardObj.restore()
+                }
+            }
+        }
     }
 
     override func updateTrackingAreas() {
@@ -661,6 +778,9 @@ private final class GenericSurfaceView: NSView {
     }
 
     func teardown() {
+        removePointerMonitors()
+        menuBarGuard?.restore()
+        menuBarGuard = nil
         tree.onEvent = nil
         tree.onNeedAnimation = nil
         tree.handleHover(at: nil)
