@@ -69,6 +69,7 @@ final class NodeLayerTree {
                 || node.hover != nil
                 || node.press != nil
                 || node.type == .button
+                || node.type == .segmented
                 || node.type == .slider
         }
 
@@ -174,13 +175,14 @@ final class NodeLayerTree {
 
         if animated, let config = explicitSpring {
             let pxConfig = config.pixel
+            let opacityConfig = (config == .open || config == .close) ? SpringConfig.snappy : config
             let targetOpFloat = Float(targetOpacity)
             if entry.opacitySpring != nil {
-                entry.opacitySpring?.set(targetOpacity, config: config)
+                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
                 if entry.opacitySpring?.isSettled == false { needsAnim = true }
             } else if entry.appliedOpacity >= 0 && abs(entry.appliedOpacity - targetOpFloat) > 0.001 {
-                entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: config)
-                entry.opacitySpring?.set(targetOpacity, config: config)
+                entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: opacityConfig)
+                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
                 needsAnim = true
             }
             if entry.scaleSpring != nil || node.scale != previousNode.scale {
@@ -241,12 +243,13 @@ final class NodeLayerTree {
             }
 
             let targetBc = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) }
+            let rimConfig = (entry.layer is NotchPillContainerLayer) ? SpringConfig.snappy : config
             if entry.borderColorSpring != nil {
-                entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: config)
+                entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: rimConfig)
                 if entry.borderColorSpring?.isSettled == false { needsAnim = true }
             } else if entry.appliedBorderColor != targetBc {
-                entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: config)
-                entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: config)
+                entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: rimConfig)
+                entry.borderColorSpring?.set(targetBc ?? IslandPalette.clearSRGB, config: rimConfig)
                 if entry.borderColorSpring?.isSettled == false { needsAnim = true }
             }
 
@@ -519,12 +522,14 @@ final class NodeLayerTree {
             if bg.step(dt: dt) {
                 active = true
                 let srgb = bg.srgb
+                let cleared = srgb.a <= 0.001 && bg.isSettled
+                let cg = cleared ? nil : srgb.cgColor
                 if let notch = entry.layer as? NotchPillContainerLayer {
-                    notch.setFillColor(srgb.cgColor)
+                    notch.setFillColor(cg)
                 } else {
-                    entry.layer.backgroundColor = srgb.cgColor
+                    entry.layer.backgroundColor = cg
                 }
-                entry.appliedBg = srgb
+                entry.appliedBg = cleared ? nil : srgb
             }
             entry.backgroundSpring = bg
         }
@@ -532,12 +537,14 @@ final class NodeLayerTree {
             if bc.step(dt: dt) {
                 active = true
                 let srgb = bc.srgb
+                let cleared = srgb.a <= 0.001 && bc.isSettled
+                let cg = cleared ? nil : srgb.cgColor
                 if let notch = entry.layer as? NotchPillContainerLayer {
-                    notch.setRimColor(srgb.cgColor)
+                    notch.setRimColor(cg)
                 } else {
-                    entry.layer.borderColor = srgb.cgColor
+                    entry.layer.borderColor = cg
                 }
-                entry.appliedBorderColor = srgb
+                entry.appliedBorderColor = cleared ? nil : srgb
             }
             entry.borderColorSpring = bc
         }
@@ -631,6 +638,8 @@ final class NodeLayerTree {
             case .button:
                 if let button = entry.layer as? SymbolButtonLayer, button.step(dt: dt) { active = true }
                 else if let button = entry.layer as? PresetPillLayer, button.step(dt: dt) { active = true }
+            case .segmented:
+                if let seg = entry.layer as? SegmentedLayer, seg.step(dt: dt) { active = true }
             case .equalizer:
                 if let equalizer = entry.layer as? EqualizerLayer, equalizer.tick(dt: dt, visible: leafVisible) {
                     active = true
@@ -657,6 +666,18 @@ final class NodeLayerTree {
 
     func handleHover(at point: CGPoint?) {
         applyHoverChain(point.map(hoverChain) ?? [])
+        if let point {
+            updateSegmentedHover(at: point)
+        }
+    }
+
+    private func updateSegmentedHover(at point: CGPoint) {
+        for entry in hoveredChain {
+            if let seg = entry.layer as? SegmentedLayer,
+               seg.updateHover(at: localPoint(of: point, in: entry)) {
+                markActive(entry)
+            }
+        }
     }
 
     private func applyHoverChain(_ nextChain: [Entry]) {
@@ -712,10 +733,13 @@ final class NodeLayerTree {
             hoverOut: &nextChain,
             boundsAcc: &boundsAcc
         )
-        if hitFound {
-            applyHoverChain(nextChain)
-        } else if !isDragging && !hoveredChain.isEmpty {
-            applyHoverChain([])
+        if !isDragging {
+            if hitFound {
+                applyHoverChain(nextChain)
+                updateSegmentedHover(at: point)
+            } else if !hoveredChain.isEmpty {
+                applyHoverChain([])
+            }
         }
         return (hitFound, boundsAcc)
     }
@@ -725,14 +749,27 @@ final class NodeLayerTree {
         return collectVisibleBounds(rootEntry, parentOrigin: .zero)
     }
 
+    private func isInsideNotch(_ entry: Entry) -> Bool {
+        var cur: Entry? = entry
+        while let e = cur {
+            if e.layer is NotchPillContainerLayer { return true }
+            cur = e.parent
+        }
+        return false
+    }
+
     private func updateCursor(for entry: Entry?) {
-        let interactive = entry.map {
-            $0.node.onClick != nil
-                || $0.node.onChange != nil
-                || $0.node.onCommit != nil
-                || $0.node.type == .button
-                || $0.node.type == .slider
-        } ?? false
+        let interactive: Bool
+        if let entry, !isInsideNotch(entry) {
+            interactive = entry.node.onClick != nil
+                || entry.node.onChange != nil
+                || entry.node.onCommit != nil
+                || entry.node.type == .button
+                || entry.node.type == .segmented
+                || entry.node.type == .slider
+        } else {
+            interactive = false
+        }
         if interactive && !showingPointerCursor {
             NSCursor.pointingHand.push()
             showingPointerCursor = true
@@ -758,6 +795,11 @@ final class NodeLayerTree {
         if let pill = entry.layer as? PresetPillLayer {
             pill.isPressed = true
             markActive(entry)
+        }
+        if let seg = entry.layer as? SegmentedLayer {
+            if seg.handleMouseDown(at: localPoint(of: point, in: entry)) {
+                markActive(entry)
+            }
         }
         updateInteractiveSprings(for: entry)
         return true
@@ -795,6 +837,12 @@ final class NodeLayerTree {
             slider.isDragging = false
             draggedSlider = nil
             markActive(entry)
+        } else if let seg = entry.layer as? SegmentedLayer {
+            let res = seg.handleMouseUp(at: localPoint(of: point, in: entry))
+            if res.animated { markActive(entry) }
+            if let idx = res.selected, let handler = entry.node.onChange {
+                onEvent?(handler, Double(idx))
+            }
         } else if clickHit(point) === entry {
             fire(entry.node.onClick)
         }
@@ -862,7 +910,15 @@ final class NodeLayerTree {
     private func updateInteractiveSprings(for entry: Entry) {
         let hover = entry.node.hover
         let press = entry.node.press
-        guard hover != nil || press != nil else { return }
+        let hasActiveSpring = entry.opacitySpring != nil
+            || entry.scaleSpring != nil
+            || entry.rotationSpring != nil
+            || entry.offsetXSpring != nil
+            || entry.offsetYSpring != nil
+            || entry.radiusSpring != nil
+            || entry.backgroundSpring != nil
+            || entry.borderColorSpring != nil
+        guard hover != nil || press != nil || hasActiveSpring else { return }
         let config = SpringConfig.resolve(entry.node.spring) ?? .snappy
         let pxConfig = config.pixel
         var needsAnim = false
@@ -905,24 +961,20 @@ final class NodeLayerTree {
         }
         if isVisualContainer(entry.node), entry.node.gradient == nil {
             if hover?.background != nil || press?.background != nil || entry.backgroundSpring != nil {
-                if let bgStr = effectiveBackground(for: entry) {
-                    let targetColor = IslandPalette.parseSRGB(bgStr)
-                    if entry.backgroundSpring == nil {
-                        entry.backgroundSpring = SpringColor(entry.appliedBg ?? IslandPalette.clearSRGB, config: config)
-                    }
-                    entry.backgroundSpring?.set(targetColor, config: config)
-                    if entry.backgroundSpring?.isSettled == false { needsAnim = true }
+                let targetColor = effectiveBackground(for: entry).map { IslandPalette.parseSRGB($0) } ?? IslandPalette.clearSRGB
+                if entry.backgroundSpring == nil {
+                    entry.backgroundSpring = SpringColor(entry.appliedBg ?? IslandPalette.clearSRGB, config: config)
                 }
+                entry.backgroundSpring?.set(targetColor, config: config)
+                if entry.backgroundSpring?.isSettled == false { needsAnim = true }
             }
             if hover?.borderColor != nil || press?.borderColor != nil || entry.borderColorSpring != nil {
-                if let bcStr = effectiveBorderColor(for: entry) {
-                    let targetColor = IslandPalette.parseSRGB(bcStr)
-                    if entry.borderColorSpring == nil {
-                        entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: config)
-                    }
-                    entry.borderColorSpring?.set(targetColor, config: config)
-                    if entry.borderColorSpring?.isSettled == false { needsAnim = true }
+                let targetColor = effectiveBorderColor(for: entry).map { IslandPalette.parseSRGB($0) } ?? IslandPalette.clearSRGB
+                if entry.borderColorSpring == nil {
+                    entry.borderColorSpring = SpringColor(entry.appliedBorderColor ?? IslandPalette.clearSRGB, config: config)
                 }
+                entry.borderColorSpring?.set(targetColor, config: config)
+                if entry.borderColorSpring?.isSettled == false { needsAnim = true }
             }
         }
         if needsAnim {
@@ -958,7 +1010,7 @@ final class NodeLayerTree {
     }
 
     private func isVisualContainer(_ node: UINode) -> Bool {
-        node.type != .button && node.type != .circle && node.type != .path && node.type != .line
+        node.type != .button && node.type != .segmented && node.type != .circle && node.type != .path && node.type != .line
     }
 
     @inline(__always)
@@ -1176,13 +1228,14 @@ final class NodeLayerTree {
                 }
             }
 
+            let opacityConfig = (config == .open || config == .close) ? SpringConfig.snappy : config
             let targetOpFloat = Float(targetOpacity)
             if entry.opacitySpring != nil {
-                entry.opacitySpring?.set(targetOpacity, config: config)
+                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
                 if entry.opacitySpring?.isSettled == false { needsAnim = true }
             } else if !isNew && entry.appliedOpacity >= 0 && abs(entry.appliedOpacity - targetOpFloat) > 0.001 {
-                entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: config)
-                entry.opacitySpring?.set(targetOpacity, config: config)
+                entry.opacitySpring = SpringValue(CGFloat(entry.appliedOpacity), config: opacityConfig)
+                entry.opacitySpring?.set(targetOpacity, config: opacityConfig)
                 needsAnim = true
             } else if entry.appliedOpacity != targetOpFloat {
                 applyOpacity(targetOpFloat, to: entry)
@@ -1352,6 +1405,10 @@ final class NodeLayerTree {
             if let marquee = entry.layer as? MarqueeTextLayer {
                 marquee.setLayout(position: rect.origin, unscaledSize: rect.size, scale: 1)
             }
+        case .segmented:
+            if let seg = entry.layer as? SegmentedLayer {
+                seg.setRect(rect)
+            }
         case .slider:
             if let slider = entry.layer as? SliderLayer {
                 slider.frame = rect
@@ -1420,6 +1477,7 @@ final class NodeLayerTree {
             return l
         case .button:
             return (node.label?.isEmpty == false) ? PresetPillLayer() : SymbolButtonLayer()
+        case .segmented: return SegmentedLayer()
         case .slider: return SliderLayer()
         case .equalizer: return EqualizerLayer()
         case .circle: return ShapeCircleLayer()
@@ -1441,6 +1499,7 @@ final class NodeLayerTree {
         case .marquee: return layer is MarqueeTextLayer
         case .button:
             return (node.label?.isEmpty == false) ? layer is PresetPillLayer : layer is SymbolButtonLayer
+        case .segmented: return layer is SegmentedLayer
         case .slider: return layer is SliderLayer
         case .equalizer: return layer is EqualizerLayer
         case .circle: return layer is ShapeCircleLayer
@@ -1517,6 +1576,22 @@ final class NodeLayerTree {
                     tint: color,
                     scale: scale
                 )
+            }
+        case .segmented:
+            if let seg = entry.layer as? SegmentedLayer {
+                seg.configure(
+                    icons: node.icons ?? [],
+                    selectedIndex: Int((node.value ?? 0).rounded()),
+                    scale: scale,
+                    pointSize: CGFloat(node.size ?? 11.5),
+                    weight: IslandFont.weight(node.weight ?? "semibold"),
+                    background: node.background.map { IslandPalette.parseSRGB($0) },
+                    indicator: node.fillColor.map { IslandPalette.parseSRGB($0) },
+                    hover: node.hover?.background.map { IslandPalette.parseSRGB($0) },
+                    activeTint: node.tint.map { IslandPalette.parseSRGB($0) },
+                    inactiveTint: node.color.map { IslandPalette.parseSRGB($0) }
+                )
+                if seg.needsAnimation { markActive(entry) }
             }
         case .slider:
             if let slider = entry.layer as? SliderLayer {
@@ -1775,14 +1850,29 @@ final class NodeLayerTree {
         } else if let slider = entry.layer as? SliderLayer {
             slider.isHovered = hovered
             markActive(entry)
+        } else if let seg = entry.layer as? SegmentedLayer, !hovered {
+            if seg.updateHover(at: nil) {
+                markActive(entry)
+            }
         }
+    }
+
+    private func interactionRect(for entry: Entry, base: CGRect, forHover: Bool) -> CGRect {
+        if entry.layer is NotchPillContainerLayer {
+            let pad: CGFloat = forHover && hoveredChain.contains(where: { $0 === entry }) ? 8 : 2
+            return base.insetBy(dx: -pad, dy: -pad)
+        }
+        if entry.layer is SliderLayer {
+            return base.insetBy(dx: -4, dy: -2)
+        }
+        return base
     }
 
     private func hitTest(_ entry: Entry, parentOrigin: CGPoint = .zero, at point: CGPoint, where predicate: (Entry) -> Bool) -> Entry? {
         if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return nil }
         let isNotch = entry.layer is NotchPillContainerLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
-        let hitRect = live.union(entry.frame)
+        let hitRect = interactionRect(for: entry, base: live.union(entry.frame), forHover: false)
         if entry.node.clip == true && !hitRect.contains(point) { return nil }
         let childOrigin = isNotch ? parentOrigin : live.origin
         for child in entry.children.reversed() {
@@ -1800,6 +1890,7 @@ final class NodeLayerTree {
                 || entry.node.onChange != nil
                 || entry.node.onCommit != nil
                 || entry.node.press != nil
+                || entry.node.type == .segmented
         }
     }
 
@@ -1820,6 +1911,11 @@ final class NodeLayerTree {
             cur = p.parent
         }
         return liveFrame(of: entry, parentOrigin: origin)
+    }
+
+    private func localPoint(of point: CGPoint, in entry: Entry) -> CGPoint {
+        let rect = liveFrameInRoot(of: entry)
+        return CGPoint(x: point.x - rect.minX, y: point.y - rect.minY)
     }
 
     private func walkPointer(
@@ -1850,7 +1946,7 @@ final class NodeLayerTree {
             hitFound = true
         }
 
-        let hoverRect = isNotch ? rect.insetBy(dx: -2, dy: -2) : rect
+        let hoverRect = interactionRect(for: entry, base: rect, forHover: true)
         let inHover = hoverRect.contains(point)
         let selfHovered = wantHover && !hoverFound && inHover && entry.isHoverable
         if selfHovered {
@@ -1921,7 +2017,7 @@ final class NodeLayerTree {
         let isNotch = entry.layer is NotchPillContainerLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
         let rect = live.union(entry.frame)
-        let hitRect = isNotch ? rect.insetBy(dx: -2, dy: -2) : rect
+        let hitRect = interactionRect(for: entry, base: rect, forHover: true)
         let childOrigin = isNotch ? parentOrigin : live.origin
         if !hitRect.contains(point) {
             if entry.node.clip == true { return false }
@@ -2050,7 +2146,6 @@ private final class ShapeCircleLayer: CALayer {
 }
 
 private final class NotchPillContainerLayer: CALayer {
-    private let shadowLayer = CAShapeLayer()
     private let fillLayer = CAShapeLayer()
     let contentLayer = CALayer()
     private let maskLayer = CAShapeLayer()
@@ -2059,18 +2154,14 @@ private final class NotchPillContainerLayer: CALayer {
     private var canvasSize: CGSize = .zero
     private var rimAlpha: CGFloat = 0
     private var rimWidth: CGFloat = 0
+    private var shadowActive = false
     private var lastPathKey: (CGFloat, CGFloat, CGFloat, CGFloat, CGFloat, CGFloat) = (-1, -1, -1, -1, -1, -1)
 
     override init() {
         super.init()
         masksToBounds = false
-        shadowLayer.fillColor = IslandPalette.blackCG
-        shadowLayer.shadowOpacity = 0
-        shadowLayer.opacity = 0
-        shadowLayer.isHidden = true
-        shadowLayer.contentsScale = 1
-        addSublayer(shadowLayer)
         fillLayer.fillColor = nil
+        fillLayer.shadowOpacity = 0
         addSublayer(fillLayer)
         addSublayer(contentLayer)
         rimLayer.fillColor = nil
@@ -2090,7 +2181,6 @@ private final class NotchPillContainerLayer: CALayer {
         if contentsScale != scale {
             contentsScale = scale
             fillLayer.contentsScale = scale
-            contentLayer.contentsScale = scale
             maskLayer.contentsScale = scale
             rimLayer.contentsScale = scale
         }
@@ -2102,11 +2192,7 @@ private final class NotchPillContainerLayer: CALayer {
         let rect = CGRect(origin: .zero, size: size)
         bounds = rect
         position = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
-        shadowLayer.frame = rect
-        fillLayer.frame = rect
-        rimLayer.frame = rect
         contentLayer.frame = rect
-        maskLayer.frame = rect
     }
 
     func setFillColor(_ color: CGColor?) {
@@ -2136,22 +2222,18 @@ private final class NotchPillContainerLayer: CALayer {
     }
 
     func setShadowStyle(color: CGColor, radius: CGFloat, offsetY: CGFloat) {
-        shadowLayer.shadowColor = color
-        shadowLayer.shadowRadius = radius
-        shadowLayer.shadowOffset = CGSize(width: 0, height: offsetY)
+        fillLayer.shadowColor = color
+        fillLayer.shadowRadius = radius
+        fillLayer.shadowOffset = CGSize(width: 0, height: offsetY)
     }
 
     func setShadowOpacity(_ opacity: Float) {
         let clamped = max(0, min(1, opacity))
-        shadowLayer.shadowOpacity = clamped
-        shadowLayer.opacity = clamped > 0.005 ? 1 : 0
-        let hidden = clamped <= 0.005
-        if shadowLayer.isHidden != hidden {
-            shadowLayer.isHidden = hidden
-            if !hidden, let p = fillLayer.path {
-                shadowLayer.path = p
-                shadowLayer.shadowPath = p
-            }
+        let active = clamped > 0.005
+        fillLayer.shadowOpacity = active ? clamped : 0
+        if shadowActive != active {
+            shadowActive = active
+            fillLayer.shadowPath = active ? fillLayer.path : nil
         }
     }
 
@@ -2167,9 +2249,8 @@ private final class NotchPillContainerLayer: CALayer {
         guard r.width > 0 && r.height > 0 else {
             if fillLayer.path != nil {
                 lastPathKey = (-1, -1, -1, -1, -1, -1)
-                shadowLayer.path = nil
-                shadowLayer.shadowPath = nil
                 fillLayer.path = nil
+                fillLayer.shadowPath = nil
                 maskLayer.path = nil
                 rimLayer.path = nil
             }
@@ -2193,15 +2274,14 @@ private final class NotchPillContainerLayer: CALayer {
             }
         }
         fillLayer.path = path
+        if shadowActive {
+            fillLayer.shadowPath = path
+        }
         if !rimLayer.isHidden {
             rimLayer.path = path
         }
         if contentLayer.mask != nil {
             maskLayer.path = path
-        }
-        if !shadowLayer.isHidden {
-            shadowLayer.path = path
-            shadowLayer.shadowPath = path
         }
     }
 }

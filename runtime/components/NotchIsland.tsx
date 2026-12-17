@@ -12,9 +12,9 @@ import {
   Image,
   Marquee,
   Row,
+  Segmented,
   Slider,
   Spacer,
-  Stack,
   Surface,
   Text,
 } from "../primitives";
@@ -410,7 +410,7 @@ export function MusicTab(): VNode | null {
       const images = item.album?.images ?? [];
       const artUrl = images[1]?.url ?? images[0]?.url ?? "";
       const artist = item.artists?.[0]?.name ?? "";
-      setTrack({
+      const nextTrack: TrackInfo = {
         title: item.name,
         artist,
         isPlaying: Boolean(json.is_playing),
@@ -420,6 +420,23 @@ export function MusicTab(): VNode | null {
         volume: typeof json.device?.volume_percent === "number" ? json.device.volume_percent : -1,
         supportsVolume: json.device?.supports_volume !== false,
         fetchedAt: Date.now(),
+      };
+      setTrack((prev) => {
+        if (
+          prev &&
+          !nextTrack.isPlaying &&
+          !prev.isPlaying &&
+          prev.title === nextTrack.title &&
+          prev.artist === nextTrack.artist &&
+          prev.progressMs === nextTrack.progressMs &&
+          prev.durationMs === nextTrack.durationMs &&
+          prev.artUrl === nextTrack.artUrl &&
+          prev.volume === nextTrack.volume &&
+          prev.supportsVolume === nextTrack.supportsVolume
+        ) {
+          return prev;
+        }
+        return nextTrack;
       });
     } catch {}
   }, [apiCall]);
@@ -433,7 +450,9 @@ export function MusicTab(): VNode | null {
   }, 5000);
 
   useInterval(() => {
-    if (track?.isPlaying) setNowMs(Date.now());
+    if (track?.isPlaying && ctx && ctx.expansion !== "idle" && ctx.effectiveTabId === "music" && !ctx.isOffIdle) {
+      setNowMs(Date.now());
+    }
   }, 1000);
 
   useRegisterTab(ctx, {
@@ -536,9 +555,10 @@ export function MusicTab(): VNode | null {
     );
   }
 
+  const currentNow = Math.max(nowMs, Date.now());
   const elapsedMs = Math.min(
     track.durationMs,
-    track.isPlaying ? track.progressMs + Math.max(0, nowMs - track.fetchedAt) : track.progressMs,
+    track.isPlaying ? track.progressMs + Math.max(0, currentNow - track.fetchedAt) : track.progressMs,
   );
   const progress = track.durationMs > 0 ? elapsedMs / track.durationMs : 0;
 
@@ -650,7 +670,14 @@ export function MusicTab(): VNode | null {
         opacity={expansion !== "idle" ? 1 : 0}
         spring={itemSpring}
       >
-        <Marquee size={15} weight="semibold" color={track.isPlaying ? "primary" : "dim"} width={titleW} height={20}>
+        <Marquee
+          size={15}
+          weight="semibold"
+          color={track.isPlaying ? "primary" : "dim"}
+          width={titleW}
+          height={20}
+          spring={itemSpring}
+        >
           {track.title}
         </Marquee>
       </Box>
@@ -666,7 +693,14 @@ export function MusicTab(): VNode | null {
         opacity={expansion !== "idle" ? 1 : 0}
         spring={itemSpring}
       >
-        <Marquee size={12.5} weight="medium" color={track.isPlaying ? "dim" : "faint"} width={artistW} height={17}>
+        <Marquee
+          size={12.5}
+          weight="medium"
+          color={track.isPlaying ? "dim" : "faint"}
+          width={artistW}
+          height={17}
+          spring={itemSpring}
+        >
           {track.artist || "Spotify"}
         </Marquee>
       </Box>
@@ -1432,7 +1466,7 @@ export function NotchIsland({
         hoverInRef.current = null;
         pinnedRef.current = false;
         setExpansion("peek");
-      }, 14);
+      }, 8);
     }
   };
 
@@ -1528,54 +1562,29 @@ export function NotchIsland({
               {children}
             </NotchContext.Provider>
             {tabs.length > 1 && (
-              <Box
+              <Segmented
                 key="mode-switcher"
                 position="absolute"
                 x={geo.cr - switcherWidth}
                 y={12}
                 width={switcherWidth}
                 height={24}
+                icons={tabs.map((tab) => tab.icon)}
+                value={activeIdx}
+                size={11.5}
+                weight="semibold"
                 background="#ffffff17"
-                radius={12}
+                fillColor="primary"
+                tint="ink"
+                color="dim"
+                hover={{ background: "#ffffff24" }}
                 opacity={expansion === "panel" ? 1 : 0}
                 spring="snappy"
-              >
-                <Box
-                  key="switcher-indicator"
-                  position="absolute"
-                  x={2 + activeIdx * 30}
-                  y={2}
-                  width={30}
-                  height={20}
-                  radius={10}
-                  background="primary"
-                  spring="snappy"
-                />
-                <Row position="absolute" x={2} y={0} width={tabs.length * 30} height={24} align="center">
-                  {tabs.map((tab) => {
-                    const isSelected = tab.id === activeTabId;
-                    return (
-                      <Stack
-                        key={tab.id}
-                        width={30}
-                        height={24}
-                        radius={10}
-                        hover={isSelected ? undefined : { background: "#ffffff24" }}
-                        press={{ scale: 0.92 }}
-                        spring="crisp"
-                        onClick={() => selectTab(tab.id)}
-                      >
-                        <Icon
-                          name={tab.icon}
-                          size={11.5}
-                          weight="semibold"
-                          color={isSelected ? "ink" : "dim"}
-                        />
-                      </Stack>
-                    );
-                  })}
-                </Row>
-              </Box>
+                onChange={(idx) => {
+                  const target = tabs[Math.round(idx)];
+                  if (target) selectTab(target.id);
+                }}
+              />
             )}
           </Box>
         </Box>

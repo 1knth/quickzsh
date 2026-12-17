@@ -784,3 +784,275 @@ final class SliderLayer: CALayer {
         CGRect(x: frame.minX - 4, y: frame.midY - verticalPad, width: frame.width + 8, height: verticalPad * 2)
     }
 }
+
+final class SegmentedLayer: CALayer {
+    private let bgLayer = CALayer()
+    private let hoverLayer = CALayer()
+    private let indicatorLayer = CALayer()
+    private var iconLayers: [CALayer] = []
+
+    private var indicatorX = SpringValue(2, config: .snappy)
+    private var hoverAlpha = SpringValue(0, config: .snappy)
+    private var hoverX = SpringValue(2, config: .crisp)
+    private var pressScale = SpringValue(1, config: .crisp)
+
+    private var icons: [String] = []
+    private var selectedIndex: Int = 0
+    private var hoveredIndex: Int?
+    private var pressedIndex: Int?
+    private var scale: CGFloat = 2
+    private var pointSize: CGFloat = 11.5
+    private var weight: NSFont.Weight = .semibold
+    private var activeTint: SRGBColor = SRGBColor(IslandPalette.ink)
+    private var inactiveTint: SRGBColor = SRGBColor(IslandPalette.dim)
+    private var bgSRGB: SRGBColor = SRGBColor(r: 1, g: 1, b: 1, a: 0.09)
+    private var indicatorSRGB: SRGBColor = SRGBColor(IslandPalette.primary)
+    private var hoverSRGB: SRGBColor = SRGBColor(r: 1, g: 1, b: 1, a: 0.14)
+    private var configured = false
+    private var lastBounds: CGRect = .zero
+
+    private var segWidth: CGFloat {
+        guard !icons.isEmpty else { return 30 }
+        let w = bounds.width > 4 ? (bounds.width - 4) / CGFloat(icons.count) : 30
+        return max(12, w)
+    }
+
+    var needsAnimation: Bool {
+        !indicatorX.isSettled || !hoverAlpha.isSettled || !hoverX.isSettled || !pressScale.isSettled
+    }
+
+    override init() {
+        super.init()
+        bgLayer.backgroundColor = bgSRGB.cgColor
+        bgLayer.cornerCurve = .continuous
+        addSublayer(bgLayer)
+
+        hoverLayer.backgroundColor = hoverSRGB.cgColor
+        hoverLayer.cornerCurve = .continuous
+        hoverLayer.opacity = 0
+        addSublayer(hoverLayer)
+
+        indicatorLayer.backgroundColor = indicatorSRGB.cgColor
+        indicatorLayer.cornerCurve = .continuous
+        addSublayer(indicatorLayer)
+    }
+
+    override init(layer: Any) {
+        super.init(layer: layer)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError()
+    }
+
+    func configure(
+        icons: [String],
+        selectedIndex: Int,
+        scale: CGFloat,
+        pointSize: CGFloat = 11.5,
+        weight: NSFont.Weight = .semibold,
+        background: SRGBColor? = nil,
+        indicator: SRGBColor? = nil,
+        hover: SRGBColor? = nil,
+        activeTint: SRGBColor? = nil,
+        inactiveTint: SRGBColor? = nil
+    ) {
+        let clampedSel = icons.isEmpty ? 0 : max(0, min(icons.count - 1, selectedIndex))
+        let nextBg = background ?? SRGBColor(r: 1, g: 1, b: 1, a: 0.09)
+        let nextInd = indicator ?? SRGBColor(IslandPalette.primary)
+        let nextHov = hover ?? SRGBColor(r: 1, g: 1, b: 1, a: 0.14)
+        let nextActiveTint = activeTint ?? SRGBColor(IslandPalette.ink)
+        let nextInactiveTint = inactiveTint ?? SRGBColor(IslandPalette.dim)
+
+        let countChanged = icons.count != self.icons.count
+        let iconsChanged = icons != self.icons
+        let selChanged = clampedSel != self.selectedIndex
+        let styleChanged = !configured
+            || scale != self.scale
+            || pointSize != self.pointSize
+            || weight != self.weight
+            || nextActiveTint != self.activeTint
+            || nextInactiveTint != self.inactiveTint
+            || nextBg != self.bgSRGB
+            || nextInd != self.indicatorSRGB
+            || nextHov != self.hoverSRGB
+
+        guard countChanged || iconsChanged || selChanged || styleChanged else { return }
+
+        let wasConfigured = configured
+        configured = true
+        self.icons = icons
+        self.selectedIndex = clampedSel
+        self.scale = scale
+        self.pointSize = pointSize
+        self.weight = weight
+        self.activeTint = nextActiveTint
+        self.inactiveTint = nextInactiveTint
+        if nextBg != bgSRGB || !wasConfigured {
+            bgSRGB = nextBg
+            bgLayer.backgroundColor = nextBg.cgColor
+        }
+        if nextInd != indicatorSRGB || !wasConfigured {
+            indicatorSRGB = nextInd
+            indicatorLayer.backgroundColor = nextInd.cgColor
+        }
+        if nextHov != hoverSRGB || !wasConfigured {
+            hoverSRGB = nextHov
+            hoverLayer.backgroundColor = nextHov.cgColor
+        }
+
+        if countChanged {
+            for layer in iconLayers { layer.removeFromSuperlayer() }
+            iconLayers = []
+            for _ in icons {
+                let l = CALayer()
+                l.contentsGravity = .center
+                addSublayer(l)
+                iconLayers.append(l)
+            }
+            if let hoveredIndex, hoveredIndex >= icons.count { self.hoveredIndex = nil }
+            if let pressedIndex, pressedIndex >= icons.count { self.pressedIndex = nil }
+        }
+
+        let tx = 2 + CGFloat(clampedSel) * segWidth
+        if wasConfigured && !countChanged {
+            indicatorX.set(tx, config: .snappy)
+        } else {
+            indicatorX.snap(tx)
+        }
+        if hoveredIndex == clampedSel {
+            hoverAlpha.set(0, config: .snappy)
+            pressScale.set(1, config: .crisp)
+        }
+        refreshIcons()
+        layoutParts()
+    }
+
+    func setRect(_ rect: CGRect) {
+        let sizeChanged = rect.size != lastBounds.size
+        frame = rect
+        guard sizeChanged else { return }
+        lastBounds = bounds
+        let tx = 2 + CGFloat(selectedIndex) * segWidth
+        if indicatorX.isSettled {
+            indicatorX.snap(tx)
+        } else {
+            indicatorX.set(tx, config: .snappy)
+        }
+        if let hIdx = hoveredIndex {
+            hoverX.snap(2 + CGFloat(hIdx) * segWidth)
+        }
+        layoutParts()
+    }
+
+    func segmentIndex(at localPoint: CGPoint) -> Int? {
+        guard !icons.isEmpty, bounds.contains(localPoint) else { return nil }
+        let idx = Int(floor((localPoint.x - 2) / segWidth))
+        guard idx >= 0, idx < icons.count else { return nil }
+        return idx
+    }
+
+    @discardableResult
+    func updateHover(at localPoint: CGPoint?) -> Bool {
+        let idx = localPoint.flatMap(segmentIndex(at:))
+        return applyPointerState(hoverIndex: idx, pressed: pressedIndex != nil && pressedIndex == idx)
+    }
+
+    @discardableResult
+    func handleMouseDown(at localPoint: CGPoint) -> Bool {
+        let idx = segmentIndex(at: localPoint)
+        pressedIndex = idx
+        return applyPointerState(hoverIndex: idx, pressed: idx != nil)
+    }
+
+    func handleMouseUp(at localPoint: CGPoint) -> (selected: Int?, animated: Bool) {
+        let started = pressedIndex
+        pressedIndex = nil
+        let ended = segmentIndex(at: localPoint)
+        var picked: Int?
+        var anim = false
+        if let started, started == ended {
+            picked = started
+            if started != selectedIndex {
+                selectedIndex = started
+                indicatorX.set(2 + CGFloat(started) * segWidth, config: .snappy)
+                refreshIcons()
+                anim = true
+            }
+        }
+        if applyPointerState(hoverIndex: ended, pressed: false) {
+            anim = true
+        }
+        layoutParts()
+        return (picked, anim || needsAnimation)
+    }
+
+    private func applyPointerState(hoverIndex: Int?, pressed: Bool) -> Bool {
+        let changed = hoverIndex != hoveredIndex
+        hoveredIndex = hoverIndex
+        if let idx = hoverIndex, idx != selectedIndex {
+            let tx = 2 + CGFloat(idx) * segWidth
+            if hoverAlpha.value < 0.05 {
+                hoverX.snap(tx)
+            } else {
+                hoverX.set(tx, config: .crisp)
+            }
+            hoverAlpha.set(pressed ? 1.5 : 1.0, config: .snappy)
+            pressScale.set(pressed ? 0.92 : 1.0, config: .crisp)
+        } else {
+            hoverAlpha.set(0, config: .snappy)
+            pressScale.set(1.0, config: .crisp)
+        }
+        if changed {
+            refreshIcons()
+        }
+        return needsAnimation
+    }
+
+    private func refreshIcons() {
+        for (idx, symbol) in icons.enumerated() where idx < iconLayers.count {
+            let isSel = idx == selectedIndex
+            let isHov = hoveredIndex == idx && !isSel
+            let tint = isSel ? activeTint : (isHov ? indicatorSRGB : inactiveTint)
+            iconLayers[idx].contentsScale = scale
+            iconLayers[idx].contents = IslandFont.symbolImage(symbol, pointSize: pointSize, weight: weight, srgb: tint, scale: scale)
+        }
+    }
+
+    func step(dt: CGFloat) -> Bool {
+        let a = indicatorX.step(dt: dt)
+        let b = hoverAlpha.step(dt: dt)
+        let c = hoverX.step(dt: dt)
+        let d = pressScale.step(dt: dt)
+        guard a || b || c || d else { return false }
+        layoutParts()
+        return true
+    }
+
+    func layoutParts() {
+        let w = bounds.width
+        let h = bounds.height
+        guard w > 0 && h > 0 else { return }
+        let sw = segWidth
+        let innerH = max(1, h - 4)
+        let innerR = innerH / 2
+
+        bgLayer.frame = bounds
+        bgLayer.cornerRadius = h / 2
+
+        hoverLayer.bounds = CGRect(origin: .zero, size: CGSize(width: sw, height: innerH))
+        hoverLayer.position = CGPoint(x: hoverX.value + sw / 2, y: 2 + innerH / 2)
+        hoverLayer.cornerRadius = innerR
+        hoverLayer.opacity = Float(max(0, min(1, hoverAlpha.value)))
+        let s = pressScale.value
+        hoverLayer.transform = s == 1 ? CATransform3DIdentity : CATransform3DMakeScale(s, s, 1)
+
+        indicatorLayer.frame = CGRect(x: indicatorX.value, y: 2, width: sw, height: innerH)
+        indicatorLayer.cornerRadius = innerR
+        indicatorLayer.isHidden = icons.isEmpty
+
+        for i in 0..<iconLayers.count {
+            iconLayers[i].frame = CGRect(x: 2 + CGFloat(i) * sw, y: 0, width: sw, height: h)
+        }
+    }
+}

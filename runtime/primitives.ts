@@ -62,6 +62,14 @@ export interface ButtonProps extends Omit<BoxProps, "children"> {
   children?: TextContent;
 }
 
+export interface SegmentedProps extends Omit<BoxProps, "children"> {
+  icons: string[];
+  value: number;
+  onChange?: (index: number) => void;
+  fillColor?: string;
+  tint?: string;
+}
+
 export interface SliderProps extends Omit<BoxProps, "children"> {
   value: number;
   onChange?: (value: number) => void;
@@ -333,6 +341,7 @@ export const Spacer = primitive<Omit<BoxProps, "children">>("spacer");
 export const Text = textPrimitive("text");
 export const Marquee = textPrimitive("marquee");
 export const Icon = primitive<IconProps>("icon");
+export const Segmented = primitive<SegmentedProps>("segmented");
 export const Slider = primitive<SliderProps>("slider");
 export const Equalizer = primitive<EqualizerProps>("equalizer");
 export const Image = primitive<ImageProps>("image");

@@ -8,6 +8,7 @@ export type NodeType =
   | "marquee"
   | "icon"
   | "button"
+  | "segmented"
   | "slider"
   | "equalizer"
   | "image"
@@ -126,6 +127,7 @@ export interface UINode extends NodeStyle {
   maxLines?: number;
   name?: string;
   icon?: string;
+  icons?: string[];
   label?: string;
   diameter?: number;
   active?: boolean;

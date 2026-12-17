@@ -45,6 +45,9 @@ enum FlexLayout {
             base = CGSize(width: d, height: d)
         case .equalizer:
             base = CGSize(width: 18, height: 14)
+        case .segmented:
+            let count = node.icons?.count ?? 0
+            base = CGSize(width: max(34, 4 + CGFloat(count) * 30), height: 24)
         case .slider:
             base = CGSize(width: 100, height: CGFloat(node.baseHeight ?? 4) + 12)
         case .image:

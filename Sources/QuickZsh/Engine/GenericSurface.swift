@@ -222,7 +222,7 @@ final class GenericSurfaceController {
             panel.hasShadow = spec.shadow ?? false
             panel.hidesOnDeactivate = false
             panel.level = windowLevel()
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.acceptsMouseMovedEvents = true
             panel.isReleasedWhenClosed = false
 
@@ -666,7 +666,7 @@ private final class GenericSurfaceView: NSView {
         var evaluatedBounds = false
 
         if clickThroughMode == .empty {
-            let outsidePanel = localPoint.x < -8 || localPoint.x > frame.width + 8 || localPoint.y < -8 || localPoint.y > frame.height + 8
+            let outsidePanel = localPoint.x < -12 || localPoint.x > frame.width + 12 || localPoint.y < -12 || localPoint.y > frame.height + 12
             if outsidePanel && !tree.isDragging {
                 if !panel.ignoresMouseEvents {
                     panel.ignoresMouseEvents = true
@@ -679,7 +679,8 @@ private final class GenericSurfaceView: NSView {
                     return
                 }
             } else {
-                let result = tree.evaluatePointer(at: localPoint, margin: 4, computeBounds: needsMenuGuard)
+                let margin: CGFloat = tree.hasHover ? 8 : 4
+                let result = tree.evaluatePointer(at: localPoint, margin: margin, computeBounds: needsMenuGuard)
                 contentBounds = result.contentBounds
                 evaluatedBounds = needsMenuGuard
                 let capture = result.hit || tree.isDragging
@@ -921,7 +922,13 @@ private final class GenericSurfaceView: NSView {
 
     override func mouseUp(with event: NSEvent) {
         if isEditing { return }
-        _ = tree.handleMouseUp(at: convert(event.locationInWindow, from: nil))
+        let p = convert(event.locationInWindow, from: nil)
+        _ = tree.handleMouseUp(at: p)
+        if clickThroughMode == .empty {
+            handleGlobalPointer()
+        } else {
+            tree.handleHover(at: p)
+        }
     }
 }
 

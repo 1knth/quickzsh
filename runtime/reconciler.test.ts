@@ -26,6 +26,7 @@ import {
   Ring,
   ring,
   Row,
+  Segmented,
   setStylesheet,
   setWidgets,
   Slider,
@@ -1002,5 +1003,50 @@ describe("serialization", () => {
       if (prevEnv === undefined) delete process.env.QUICKZSH_PATCH;
       else process.env.QUICKZSH_PATCH = prevEnv;
     }
+  });
+
+  test("Segmented primitive serializes icons and switches NotchIsland modes via onChange", async () => {
+    const segTree = renderTree(
+      inSurface(
+        jsx(Segmented, {
+          icons: ["music.note", "cloud.sun.fill", "timer"],
+          value: 1,
+          background: "#ffffff17",
+          fillColor: "primary",
+          onChange: () => {},
+        }),
+      ),
+    );
+    const segNode = segTree.surfaces[0]!.root!;
+    expect(segNode.type).toBe("segmented");
+    expect(segNode.icons).toEqual(["music.note", "cloud.sun.fill", "timer"]);
+    expect(segNode.value).toBe(1);
+    expect(segNode.onChange).toBeDefined();
+
+    const tree = renderTree(
+      jsxs(NotchIsland, {
+        id: "island-seg",
+        defaultMode: "music",
+        children: [jsx(TimerTab, {}), jsx(OffTab, {})],
+      }),
+    );
+    await flush();
+    const findSegmented = (n: UINode | undefined): UINode | undefined => {
+      if (!n) return undefined;
+      if (n.type === "segmented") return n;
+      for (const c of n.children ?? []) {
+        const hit = findSegmented(c);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    const switcher = findSegmented(tree.surfaces[0]!.root);
+    expect(switcher).toBeDefined();
+    expect(switcher!.icons).toEqual(["timer", "eye.slash.fill"]);
+    expect(switcher!.value).toBe(0);
+    await handleMessage({ type: "event", surfaceId: "island-seg", handlerId: switcher!.onChange!, value: 1 });
+    await flush();
+    const updated = findSegmented(tree.surfaces[0]!.root);
+    expect(updated!.value).toBe(1);
   });
 });

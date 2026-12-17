@@ -11,6 +11,7 @@ enum NodeType: String, Codable {
     case marquee
     case icon
     case button
+    case segmented
     case slider
     case equalizer
     case image
@@ -176,6 +177,7 @@ final class UINode: Equatable {
 
     var name: String?
     var icon: String?
+    var icons: [String]?
     var label: String?
     var diameter: Double?
     var active: Bool?
@@ -257,7 +259,7 @@ final class UINode: Equatable {
         c.text = text; c.font = font; c.letterSpacing = letterSpacing; c.size = size
         c.weight = weight; c.color = color; c.textAlign = textAlign
         c.tabular = tabular; c.monospace = monospace; c.maxLines = maxLines
-        c.name = name; c.icon = icon; c.label = label; c.diameter = diameter; c.active = active; c.tint = tint
+        c.name = name; c.icon = icon; c.icons = icons; c.label = label; c.diameter = diameter; c.active = active; c.tint = tint
         c.value = value; c.baseHeight = baseHeight; c.hoverHeight = hoverHeight; c.knobSize = knobSize
         c.showKnobOnHover = showKnobOnHover; c.fillColor = fillColor; c.trackColor = trackColor
         c.playing = playing; c.src = src
@@ -293,7 +295,7 @@ final class UINode: Equatable {
             && text == other.text && font == other.font && letterSpacing == other.letterSpacing && size == other.size
             && weight == other.weight && color == other.color && textAlign == other.textAlign
             && tabular == other.tabular && monospace == other.monospace && maxLines == other.maxLines
-            && name == other.name && icon == other.icon && label == other.label
+            && name == other.name && icon == other.icon && icons == other.icons && label == other.label
             && diameter == other.diameter && active == other.active && tint == other.tint
             && value == other.value && baseHeight == other.baseHeight && hoverHeight == other.hoverHeight
             && knobSize == other.knobSize && showKnobOnHover == other.showKnobOnHover
@@ -323,7 +325,7 @@ final class UINode: Equatable {
             && x == other.x && y == other.y && top == other.top && left == other.left && right == other.right && bottom == other.bottom
             && strokeWidth == other.strokeWidth && d == other.d && viewBox == other.viewBox
             && x1 == other.x1 && y1 == other.y1 && x2 == other.x2 && y2 == other.y2
-            && diameter == other.diameter && baseHeight == other.baseHeight
+            && diameter == other.diameter && baseHeight == other.baseHeight && icons == other.icons
     }
 
     static func == (lhs: UINode, rhs: UINode) -> Bool {
@@ -396,6 +398,7 @@ final class UINode: Equatable {
         case "maxLines": maxLines = nil
         case "name": name = nil
         case "icon": icon = nil
+        case "icons": icons = nil
         case "label": label = nil
         case "diameter": diameter = nil
         case "active": active = nil
@@ -1236,6 +1239,7 @@ struct FastRuntimeDecoder {
                 case 0x69:
                     if sliceEquals(key, "id") { node.id = try parseString() }
                     else if sliceEquals(key, "icon") { node.icon = try parseString() }
+                    else if sliceEquals(key, "icons") { node.icons = try parseStringArray() }
                     else { try skipValue() }
                 case 0x6A:
                     if sliceEquals(key, "justify") { node.justify = try parseString() }

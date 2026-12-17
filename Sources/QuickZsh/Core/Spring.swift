@@ -164,9 +164,22 @@ struct SpringColor {
     }
 
     mutating func set(_ s: SRGBColor, config: SpringConfig) {
-        r.set(s.r, config: config)
-        g.set(s.g, config: config)
-        b.set(s.b, config: config)
+        if s.a <= 0.001 {
+            r.set(r.value, config: config)
+            g.set(g.value, config: config)
+            b.set(b.value, config: config)
+            a.set(0, config: config)
+            return
+        }
+        if a.value <= 0.001 {
+            r.snap(s.r)
+            g.snap(s.g)
+            b.snap(s.b)
+        } else {
+            r.set(s.r, config: config)
+            g.set(s.g, config: config)
+            b.set(s.b, config: config)
+        }
         a.set(s.a, config: config)
     }
 
@@ -284,13 +297,18 @@ private final class DisplayScheduler: NSObject {
             let dt = max(1.0 / 240.0, min(rawDt, 1.0 / 30.0))
 
             var dead: [ObjectIdentifier] = []
+            var ticked = false
             let snapshot = Array(clocks)
             for (id, box) in snapshot {
                 if let clock = box.value {
                     clock.deliverTick(dt: dt)
+                    ticked = true
                 } else {
                     dead.append(id)
                 }
+            }
+            if ticked {
+                CATransaction.flush()
             }
             for id in dead {
                 clocks.removeValue(forKey: id)
