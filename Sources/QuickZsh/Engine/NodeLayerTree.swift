@@ -34,6 +34,8 @@ final class NodeLayerTree {
         var appliedClip: Bool?
         var appliedShadowOpacity: Float = 0
         var appliedTransformIdentity = true
+        var isPainted = false
+        var isHoverable = false
 
         var opacitySpring: SpringValue?
         var frameSprings: [SpringValue]?
@@ -56,6 +58,39 @@ final class NodeLayerTree {
             self.key = key
             self.layer = layer
             self.node = node
+            refreshFlags()
+        }
+
+        func refreshFlags() {
+            isPainted = Self.computePainted(node)
+            isHoverable = node.onHoverStart != nil
+                || node.onHoverEnd != nil
+                || node.onClick != nil
+                || node.hover != nil
+                || node.press != nil
+                || node.type == .button
+                || node.type == .slider
+        }
+
+        private static func computePainted(_ node: UINode) -> Bool {
+            if let bg = node.background, !bg.isEmpty,
+               bg.caseInsensitiveCompare("clear") != .orderedSame,
+               bg.caseInsensitiveCompare("transparent") != .orderedSame {
+                return true
+            }
+            if node.gradient != nil { return true }
+            if (node.borderWidth ?? 0) > 0 && node.borderColor != nil { return true }
+            if node.onClick != nil || node.onRightClick != nil || node.onScroll != nil
+                || node.onHoverStart != nil || node.onHoverEnd != nil
+                || node.onChange != nil || node.onCommit != nil {
+                return true
+            }
+            switch node.type {
+            case .box, .row, .column, .stack, .spacer:
+                return false
+            default:
+                return true
+            }
         }
     }
 
@@ -127,6 +162,7 @@ final class NodeLayerTree {
     }
 
     private func applyDirectLeafUpdate(entry: Entry, previousNode: UINode, node: UINode, animated: Bool) {
+        entry.refreshFlags()
         let targetOpacity = CGFloat(effectiveOpacity(for: entry))
         let targetScale = CGFloat(effectiveScale(for: entry))
         let targetRotation = CGFloat(effectiveRotation(for: entry))
@@ -271,6 +307,9 @@ final class NodeLayerTree {
             } else if entry.appliedRadius != targetRadius {
                 entry.layer.cornerRadius = targetRadius
                 entry.appliedRadius = targetRadius
+                if entry.appliedShadowOpacity > 0.005 {
+                    updateGenericShadowPath(for: entry)
+                }
             }
         }
         let targetBW = CGFloat(node.borderWidth ?? 0)
@@ -455,6 +494,9 @@ final class NodeLayerTree {
                     notchPathDirty = true
                 } else {
                     entry.layer.cornerRadius = v
+                    if entry.appliedShadowOpacity > 0.005 {
+                        updateGenericShadowPath(for: entry)
+                    }
                 }
             }
             entry.radiusSpring = rad
@@ -507,7 +549,8 @@ final class NodeLayerTree {
                 if let notch = entry.layer as? NotchPillContainerLayer {
                     notch.setShadowOpacity(op)
                 } else {
-                    entry.layer.shadowOpacity = op
+                    entry.layer.shadowOpacity = op > 0.005 ? op : 0
+                    updateGenericShadowPath(for: entry)
                 }
             }
             entry.shadowOpacitySpring = sh
@@ -613,7 +656,10 @@ final class NodeLayerTree {
     }
 
     func handleHover(at point: CGPoint?) {
-        let nextChain = point.map(hoverChain) ?? []
+        applyHoverChain(point.map(hoverChain) ?? [])
+    }
+
+    private func applyHoverChain(_ nextChain: [Entry]) {
         let oldChain = hoveredChain
         let changed = oldChain.count != nextChain.count
             || zip(oldChain, nextChain).contains(where: { $0 !== $1 })
@@ -643,9 +689,35 @@ final class NodeLayerTree {
         updateCursor(for: nextChain.last)
     }
 
-    func hasVisibleHit(at point: CGPoint, margin: CGFloat = 0) -> Bool {
-        guard let rootEntry else { return false }
-        return visibleHit(rootEntry, parentOrigin: .zero, at: point, margin: margin)
+    func evaluatePointer(at point: CGPoint, margin: CGFloat = 0, computeBounds: Bool = false) -> (hit: Bool, contentBounds: CGRect) {
+        guard let rootEntry else {
+            if !isDragging && !hoveredChain.isEmpty { applyHoverChain([]) }
+            return (false, .null)
+        }
+        var hitFound = false
+        var hoverFound = false
+        var nextChain: [Entry] = []
+        nextChain.reserveCapacity(8)
+        var boundsAcc = CGRect.null
+        walkPointer(
+            rootEntry,
+            parentOrigin: .zero,
+            point: point,
+            margin: margin,
+            wantHit: true,
+            wantHover: true,
+            wantBounds: computeBounds,
+            hitFound: &hitFound,
+            hoverFound: &hoverFound,
+            hoverOut: &nextChain,
+            boundsAcc: &boundsAcc
+        )
+        if hitFound {
+            applyHoverChain(nextChain)
+        } else if !isDragging && !hoveredChain.isEmpty {
+            applyHoverChain([])
+        }
+        return (hitFound, boundsAcc)
     }
 
     func visibleContentBounds() -> CGRect {
@@ -1004,11 +1076,13 @@ final class NodeLayerTree {
             isNew = false
             previousNode = current.node
             entry.node = node
+            entry.refreshFlags()
         } else if let reclaimed = exitingEntries.removeValue(forKey: exitKey), layerMatches(reclaimed.layer, node: node) {
             entry = reclaimed
             isNew = false
             previousNode = reclaimed.node
             entry.node = node
+            entry.refreshFlags()
         } else {
             if let existing {
                 unmountSubtree(existing, parent: parent, animated: false)
@@ -1306,6 +1380,9 @@ final class NodeLayerTree {
             } else {
                 entry.layer.bounds = CGRect(origin: .zero, size: rect.size)
                 entry.layer.position = CGPoint(x: rect.midX, y: rect.midY)
+                if entry.appliedShadowOpacity > 0.005 {
+                    updateGenericShadowPath(for: entry)
+                }
             }
         }
     }
@@ -1531,10 +1608,29 @@ final class NodeLayerTree {
             if let notch = entry.layer as? NotchPillContainerLayer {
                 notch.setShadowOpacity(targetOpacity)
             } else {
-                entry.layer.shadowOpacity = targetOpacity
+                entry.layer.shadowOpacity = targetOpacity > 0.005 ? targetOpacity : 0
+                updateGenericShadowPath(for: entry)
             }
         }
         return false
+    }
+
+    private func updateGenericShadowPath(for entry: Entry) {
+        guard !(entry.layer is NotchPillContainerLayer) else { return }
+        if entry.appliedShadowOpacity <= 0.005 {
+            if entry.layer.shadowPath != nil {
+                entry.layer.shadowPath = nil
+            }
+            return
+        }
+        let b = entry.layer.bounds
+        guard b.width > 0 && b.height > 0 else {
+            entry.layer.shadowPath = nil
+            return
+        }
+        let rawR = entry.appliedRadius >= 0 ? entry.appliedRadius : CGFloat(entry.node.radius ?? 0)
+        let r = max(0, min(rawR, min(b.width, b.height) * 0.5))
+        entry.layer.shadowPath = CGPath(roundedRect: b, cornerWidth: r, cornerHeight: r, transform: nil)
     }
 
     private func configureShape(_ shape: CAShapeLayer, entry: Entry, node: UINode) {
@@ -1686,7 +1782,7 @@ final class NodeLayerTree {
         if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return nil }
         let isNotch = entry.layer is NotchPillContainerLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
-        let hitRect = isNotch ? live.union(entry.frame) : entry.frame
+        let hitRect = live.union(entry.frame)
         if entry.node.clip == true && !hitRect.contains(point) { return nil }
         let childOrigin = isNotch ? parentOrigin : live.origin
         for child in entry.children.reversed() {
@@ -1712,73 +1808,120 @@ final class NodeLayerTree {
         return local.offsetBy(dx: parentOrigin.x, dy: parentOrigin.y)
     }
 
-    private func isVisuallyPainted(_ node: UINode) -> Bool {
-        if let bg = node.background?.lowercased(), !bg.isEmpty, bg != "clear", bg != "transparent" {
-            return true
+    private func liveFrameInRoot(of entry: Entry) -> CGRect {
+        var origin = CGPoint.zero
+        var cur = entry.parent
+        while let p = cur {
+            if !(p.layer is NotchPillContainerLayer) {
+                let pLocal = p.appliedLocalFrame.isNull ? p.localFrame : p.appliedLocalFrame
+                origin.x += pLocal.minX
+                origin.y += pLocal.minY
+            }
+            cur = p.parent
         }
-        if node.gradient != nil { return true }
-        if (node.borderWidth ?? 0) > 0 && node.borderColor != nil { return true }
-        if node.onClick != nil || node.onRightClick != nil || node.onScroll != nil
-            || node.onHoverStart != nil || node.onHoverEnd != nil
-            || node.onChange != nil || node.onCommit != nil {
-            return true
-        }
-        switch node.type {
-        case .box, .row, .column, .stack, .spacer:
-            return false
-        default:
-            return true
-        }
+        return liveFrame(of: entry, parentOrigin: origin)
     }
 
-    private func visibleHit(_ entry: Entry, parentOrigin: CGPoint, at point: CGPoint, margin: CGFloat) -> Bool {
-        if entry.appliedHidden || entry.appliedOpacity == 0 || (entry.node.opacity ?? 1) <= 0.01 { return false }
+    private func walkPointer(
+        _ entry: Entry,
+        parentOrigin: CGPoint,
+        point: CGPoint,
+        margin: CGFloat,
+        wantHit: Bool,
+        wantHover: Bool,
+        wantBounds: Bool,
+        hitFound: inout Bool,
+        hoverFound: inout Bool,
+        hoverOut: inout [Entry],
+        boundsAcc: inout CGRect
+    ) {
+        if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return }
+        let isNotch = entry.layer is NotchPillContainerLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
-        let union = live.union(entry.frame)
-        if entry.node.clip == true && !union.insetBy(dx: -margin, dy: -margin).contains(point) {
-            return false
+        let rect = live.union(entry.frame)
+        let clipped = entry.node.clip == true
+
+        if wantBounds && entry.isPainted {
+            boundsAcc = boundsAcc.isNull ? rect : boundsAcc.union(rect)
         }
-        if isVisuallyPainted(entry.node) && union.insetBy(dx: -margin, dy: -margin).contains(point) {
-            return true
+
+        let inPadded = margin > 0 ? rect.insetBy(dx: -margin, dy: -margin).contains(point) : rect.contains(point)
+        if wantHit && !hitFound && entry.isPainted && inPadded {
+            hitFound = true
         }
-        let childOrigin = (entry.layer is NotchPillContainerLayer) ? parentOrigin : live.origin
-        for child in entry.children.reversed() {
-            if visibleHit(child, parentOrigin: childOrigin, at: point, margin: margin) {
-                return true
+
+        let hoverRect = isNotch ? rect.insetBy(dx: -2, dy: -2) : rect
+        let inHover = hoverRect.contains(point)
+        let selfHovered = wantHover && !hoverFound && inHover && entry.isHoverable
+        if selfHovered {
+            hoverOut.append(entry)
+        }
+
+        let childrenWantBounds = wantBounds && !(clipped && entry.isPainted)
+        let childrenWantHit = wantHit && !hitFound && (!clipped || inPadded)
+        let childrenWantHover = wantHover && !hoverFound && (inHover || !clipped)
+
+        if childrenWantBounds || childrenWantHit || childrenWantHover {
+            let childOrigin = isNotch ? parentOrigin : live.origin
+            var subBounds = CGRect.null
+            for child in entry.children.reversed() {
+                walkPointer(
+                    child,
+                    parentOrigin: childOrigin,
+                    point: point,
+                    margin: margin,
+                    wantHit: childrenWantHit && !hitFound,
+                    wantHover: childrenWantHover && !hoverFound,
+                    wantBounds: childrenWantBounds,
+                    hitFound: &hitFound,
+                    hoverFound: &hoverFound,
+                    hoverOut: &hoverOut,
+                    boundsAcc: &subBounds
+                )
+                if !childrenWantBounds && hitFound && (!childrenWantHover || hoverFound) {
+                    break
+                }
+            }
+            if childrenWantBounds && !subBounds.isNull {
+                let resolved = clipped ? subBounds.intersection(rect) : subBounds
+                if !resolved.isNull && !resolved.isEmpty {
+                    boundsAcc = boundsAcc.isNull ? resolved : boundsAcc.union(resolved)
+                }
             }
         }
-        return false
+
+        if selfHovered {
+            hoverFound = true
+        }
     }
 
     private func collectVisibleBounds(_ entry: Entry, parentOrigin: CGPoint) -> CGRect {
         if entry.appliedHidden || entry.appliedOpacity == 0 || (entry.node.opacity ?? 1) <= 0.01 { return .null }
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
-        var acc = isVisuallyPainted(entry.node) ? live.union(entry.frame) : .null
+        let rect = live.union(entry.frame)
+        if entry.node.clip == true && entry.isPainted {
+            return rect
+        }
+        var acc = entry.isPainted ? rect : .null
         let childOrigin = (entry.layer is NotchPillContainerLayer) ? parentOrigin : live.origin
         for child in entry.children {
             let cb = collectVisibleBounds(child, parentOrigin: childOrigin)
             if !cb.isNull {
-                acc = acc.isNull ? cb : acc.union(cb)
+                let clippedChild = entry.node.clip == true ? cb.intersection(rect) : cb
+                if !clippedChild.isNull && !clippedChild.isEmpty {
+                    acc = acc.isNull ? clippedChild : acc.union(clippedChild)
+                }
             }
         }
         return acc
-    }
-
-    private func isHoverable(_ entry: Entry) -> Bool {
-        entry.node.onHoverStart != nil
-            || entry.node.onHoverEnd != nil
-            || entry.node.onClick != nil
-            || entry.node.hover != nil
-            || entry.node.press != nil
-            || entry.node.type == .button
-            || entry.node.type == .slider
     }
 
     private func collectHoverChain(_ entry: Entry, parentOrigin: CGPoint, at point: CGPoint, out: inout [Entry]) -> Bool {
         if entry.appliedHidden || entry.appliedOpacity <= 0.01 || (entry.node.opacity ?? 1) <= 0.01 { return false }
         let isNotch = entry.layer is NotchPillContainerLayer
         let live = liveFrame(of: entry, parentOrigin: parentOrigin)
-        let hitRect = isNotch ? live.union(entry.frame).insetBy(dx: -2, dy: -2) : entry.frame
+        let rect = live.union(entry.frame)
+        let hitRect = isNotch ? rect.insetBy(dx: -2, dy: -2) : rect
         let childOrigin = isNotch ? parentOrigin : live.origin
         if !hitRect.contains(point) {
             if entry.node.clip == true { return false }
@@ -1789,8 +1932,7 @@ final class NodeLayerTree {
             }
             return false
         }
-        let selfHoverable = isHoverable(entry)
-        if selfHoverable {
+        if entry.isHoverable {
             out.append(entry)
         }
         for child in entry.children.reversed() {
@@ -1798,7 +1940,7 @@ final class NodeLayerTree {
                 return true
             }
         }
-        return selfHoverable
+        return entry.isHoverable
     }
 
     private func hoverChain(at point: CGPoint) -> [Entry] {
@@ -1813,8 +1955,9 @@ final class NodeLayerTree {
     }
 
     private func updateSlider(_ slider: SliderLayer, entry: Entry, point: CGPoint, commit: Bool) {
-        let width = max(1, entry.frame.width)
-        let frac = max(0, min(1, (point.x - entry.frame.minX) / width))
+        let rect = liveFrameInRoot(of: entry)
+        let width = max(1, rect.width)
+        let frac = max(0, min(1, (point.x - rect.minX) / width))
         slider.snapFraction(frac)
         if let handler = commit ? entry.node.onCommit : entry.node.onChange {
             onEvent?(handler, Double(frac))

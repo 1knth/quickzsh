@@ -115,28 +115,30 @@ interface NotchContextValue {
   timerPresets: number[];
   spotifyEnvPath?: string;
   registerTab: (tab: RegisteredTab) => void;
+  unregisterTab: (id: string) => void;
 }
 
 const NotchContext = createContext<NotchContextValue | null>(null);
 
-function tabListEqual(a: RegisteredTab[], b: RegisteredTab[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i]!;
-    const y = b[i]!;
-    if (
-      x.id !== y.id ||
-      x.icon !== y.icon ||
-      x.isOff !== y.isOff ||
-      x.idleWingWidth !== y.idleWingWidth ||
-      x.peekWingWidth !== y.peekWingWidth ||
-      x.peekHeight !== y.peekHeight ||
-      x.panelHeight !== y.panelHeight
-    ) {
-      return false;
-    }
-  }
-  return true;
+function useRegisterTab(ctx: NotchContextValue | null, tab: RegisteredTab) {
+  const registerTab = ctx?.registerTab;
+  const unregisterTab = ctx?.unregisterTab;
+  useEffect(() => {
+    registerTab?.(tab);
+  }, [
+    registerTab,
+    tab.id,
+    tab.icon,
+    tab.isOff,
+    tab.idleWingWidth,
+    tab.peekWingWidth,
+    tab.peekHeight,
+    tab.panelHeight,
+  ]);
+  useEffect(() => {
+    if (!unregisterTab) return;
+    return () => unregisterTab(tab.id);
+  }, [unregisterTab, tab.id]);
 }
 
 export function NotchTab({
@@ -154,9 +156,7 @@ export function NotchTab({
   panel,
 }: NotchTabProps): VNode | null {
   const ctx = useContext(NotchContext);
-  if (!ctx) return null;
-
-  ctx.registerTab({
+  useRegisterTab(ctx, {
     id,
     icon,
     isOff,
@@ -165,6 +165,7 @@ export function NotchTab({
     peekHeight,
     panelHeight,
   });
+  if (!ctx) return null;
 
   if (ctx.isOffIdle && ctx.activeTabId === id) return null;
   if (ctx.effectiveTabId !== id) return null;
@@ -224,8 +225,7 @@ export function NotchTab({
 
 export function OffTab(): VNode | null {
   const ctx = useContext(NotchContext);
-  if (!ctx) return null;
-  ctx.registerTab({
+  useRegisterTab(ctx, {
     id: "off",
     icon: "eye.slash.fill",
     isOff: true,
@@ -436,8 +436,7 @@ export function MusicTab(): VNode | null {
     if (track?.isPlaying) setNowMs(Date.now());
   }, 1000);
 
-  if (!ctx) return null;
-  ctx.registerTab({
+  useRegisterTab(ctx, {
     id: "music",
     icon: "music.note",
     isOff: false,
@@ -446,6 +445,7 @@ export function MusicTab(): VNode | null {
     peekHeight: 52,
     panelHeight: track ? 114 : 88,
   });
+  if (!ctx) return null;
 
   const { geo, expansion, motionSpring, isOffIdle } = ctx;
   const isTabActive = ctx.effectiveTabId === "music" && !isOffIdle;
@@ -934,8 +934,7 @@ export function WeatherTab(): VNode | null {
     void refresh();
   }, 600_000);
 
-  if (!ctx) return null;
-  ctx.registerTab({
+  useRegisterTab(ctx, {
     id: "weather",
     icon: "cloud.sun.fill",
     isOff: false,
@@ -944,6 +943,7 @@ export function WeatherTab(): VNode | null {
     peekHeight: 48,
     panelHeight: 114,
   });
+  if (!ctx) return null;
 
   const { geo, expansion, motionSpring, isOffIdle } = ctx;
   const isTabActive = ctx.effectiveTabId === "weather" && !isOffIdle;
@@ -1087,8 +1087,7 @@ export function TimerTab(): VNode | null {
   const statusLabel = done ? "Time's up" : running ? "Running" : isPaused ? "Paused" : "Ready";
   const showIdleTime = running || isPaused;
 
-  if (!ctx) return null;
-  ctx.registerTab({
+  useRegisterTab(ctx, {
     id: "timer",
     icon: "timer",
     isOff: false,
@@ -1097,6 +1096,7 @@ export function TimerTab(): VNode | null {
     peekHeight: 48,
     panelHeight: 88,
   });
+  if (!ctx) return null;
 
   const { geo, expansion, motionSpring, isOffIdle } = ctx;
   const isTabActive = ctx.effectiveTabId === "timer" && !isOffIdle;
@@ -1285,25 +1285,40 @@ export function NotchIsland({
   const motionRef = useRef<{ w: number; h: number; spring: SpringPreset }>({ w: 0, h: 0, spring: "open" });
   const hoverInRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const collectedRef = useRef<RegisteredTab[]>([]);
 
-  collectedRef.current = [];
-  const registerTab = (tab: RegisteredTab) => {
-    if (!collectedRef.current.some((existing) => existing.id === tab.id)) {
-      collectedRef.current.push(tab);
-    }
-  };
+  const registerTab = useCallback((tab: RegisteredTab) => {
+    setTabs((prev) => {
+      const idx = prev.findIndex((t) => t.id === tab.id);
+      if (idx >= 0) {
+        const cur = prev[idx]!;
+        if (
+          cur.icon === tab.icon &&
+          cur.isOff === tab.isOff &&
+          cur.idleWingWidth === tab.idleWingWidth &&
+          cur.peekWingWidth === tab.peekWingWidth &&
+          cur.peekHeight === tab.peekHeight &&
+          cur.panelHeight === tab.panelHeight
+        ) {
+          return prev;
+        }
+        const next = prev.slice();
+        next[idx] = tab;
+        return next;
+      }
+      return [...prev, tab];
+    });
+  }, []);
+
+  const unregisterTab = useCallback((tabId: string) => {
+    setTabs((prev) => (prev.some((t) => t.id === tabId) ? prev.filter((t) => t.id !== tabId) : prev));
+  }, []);
 
   useEffect(() => {
-    const next = collectedRef.current.slice();
-    if (!tabListEqual(tabs, next)) {
-      setTabs(next);
-    }
-    if (next.length > 0 && !next.some((t) => t.id === activeTabId)) {
-      const fallback = defaultMode && next.some((t) => t.id === defaultMode) ? defaultMode : next[0]!.id;
+    if (tabs.length > 0 && !tabs.some((t) => t.id === activeTabId)) {
+      const fallback = defaultMode && tabs.some((t) => t.id === defaultMode) ? defaultMode : tabs[0]!.id;
       setActiveTabId(fallback);
     }
-  });
+  }, [tabs, activeTabId, defaultMode]);
 
   useEffect(() => {
     return () => {
@@ -1460,6 +1475,7 @@ export function NotchIsland({
     timerPresets,
     spotifyEnvPath,
     registerTab,
+    unregisterTab,
   };
 
   return (

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, watch } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, resolve } from "node:path";
-import { hasCssRules, isSurfaceCssKey, resolveCssForNode, splitClassList, type CssElementInfo } from "./css";
+import { getCssVersion, hasCssRules, isSurfaceCssKey, resolveCssForNode, splitClassList, type CssElementInfo } from "./css";
 import { Fragment, jsx, type Child, type ComponentFn, type VNode } from "./jsx-runtime";
 import type {
   AppearanceSnapshot,
@@ -51,6 +51,7 @@ let registeredWidgets: LoadedWidget[] = [];
 
 export function setWidgets(widgets: LoadedWidget[]) {
   registeredWidgets = widgets;
+  forceEpoch++;
 }
 
 export function Widgets(): VNode {
@@ -83,24 +84,48 @@ interface EffectHook {
 }
 
 interface Instance {
+  path: string;
   hooks: any[];
   effects: EffectHook[];
+  parent: Instance | null;
+  children: Instance[];
+  selfDirty: boolean;
+  childDirty: boolean;
+  hasCache: boolean;
+  lastProps: Record<string, any> | undefined;
+  lastKey: string | number | undefined;
+  lastInheritedText: Record<string, any> | null;
+  lastWidgetScope: string | undefined;
+  lastCssVersion: number;
+  lastForceEpoch: number;
+  lastVNode: VNode | null;
+  consumedContexts: Array<{ ctx: Context<any>; value: any }>;
+  cachedNodes: RenderNode[];
+  cachedHandlers: Array<[string, EventHandler]>;
+  cachedProviders: string[];
 }
 
 const instances = new Map<string, Instance>();
+const providerValues = new Map<string, any>();
 let handlers = new Map<string, EventHandler>();
 let pendingHandlers: Map<string, EventHandler> | null = null;
+let commitHandlers: Array<[string, EventHandler]> = [];
+let commitProviders: string[] = [];
 const controls = new Map<string, { current: ControlHandler }>();
 const systemListeners = new Map<string, Set<(value: any) => void>>();
 const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
 const componentIds = new WeakMap<ComponentFn, number>();
 const visited = new Set<string>();
+const visitedProviders = new Set<string>();
 const ancestorStack: CssElementInfo[] = [];
 
 let nextComponentId = 0;
+let forceEpoch = 0;
+let commitCssVersion = 0;
 let root: { vnode: VNode; send: Send } | null = null;
 let currentInstance: Instance | null = null;
+let currentParentInstance: Instance | null = null;
 let currentWidgetScope: string | undefined = undefined;
 let hookIndex = 0;
 let effectIndex = 0;
@@ -188,7 +213,48 @@ function scheduleRender() {
 }
 
 export function forceCommit() {
+  forceEpoch++;
   commit();
+}
+
+function markInstanceDirty(inst: Instance) {
+  inst.selfDirty = true;
+  let parent = inst.parent;
+  while (parent && !parent.childDirty) {
+    parent.childDirty = true;
+    parent = parent.parent;
+  }
+}
+
+function shallowEqualRecord(a: Record<string, any> | null | undefined, b: Record<string, any> | null | undefined): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  let aCount = 0;
+  for (const k in a) {
+    aCount++;
+    if (!Object.is(a[k], b[k])) return false;
+  }
+  let bCount = 0;
+  for (const _ in b) bCount++;
+  return aCount === bCount;
+}
+
+function contextsChanged(inst: Instance): boolean {
+  const list = inst.consumedContexts;
+  for (let i = 0; i < list.length; i++) {
+    const entry = list[i]!;
+    const stack = entry.ctx._stack;
+    const current = stack.length > 0 ? stack[stack.length - 1]! : entry.ctx.defaultValue;
+    if (!Object.is(entry.value, current)) return true;
+  }
+  return false;
+}
+
+function markSubtreeVisited(inst: Instance) {
+  visited.add(inst.path);
+  for (let i = 0; i < inst.children.length; i++) {
+    markSubtreeVisited(inst.children[i]!);
+  }
 }
 
 function useHook<T>(create: () => T): T {
@@ -208,12 +274,14 @@ function depsChanged(previous: unknown[] | undefined, next: unknown[] | undefine
 
 export function useState<T>(initial: T | (() => T)) {
   const state = useHook(() => {
+    const owner = currentInstance!;
     const cell = {
       value: typeof initial === "function" ? (initial as () => T)() : initial,
       set(next: T | ((previous: T) => T)) {
         const value = typeof next === "function" ? (next as (previous: T) => T)(cell.value) : next;
         if (Object.is(value, cell.value)) return;
         cell.value = value;
+        markInstanceDirty(owner);
         scheduleRender();
       },
     };
@@ -354,7 +422,11 @@ export function createContext<T>(defaultValue: T): Context<T> {
 
 export function useContext<T>(ctx: Context<T>): T {
   const stack = ctx._stack;
-  return stack.length > 0 ? stack[stack.length - 1]! : ctx.defaultValue;
+  const value = stack.length > 0 ? stack[stack.length - 1]! : ctx.defaultValue;
+  if (currentInstance) {
+    currentInstance.consumedContexts.push({ ctx, value });
+  }
+  return value;
 }
 
 export interface FileSnapshot {
@@ -549,6 +621,7 @@ function renderChildrenList(
   path: string,
   inherited: Record<string, any> | null,
   cssActive: boolean,
+  contextDirty: boolean,
   widgetScope: string | undefined,
   out: RenderNode[],
 ) {
@@ -573,7 +646,7 @@ function renderChildrenList(
     if (Array.isArray(item)) {
       hasElements = true;
       flushText();
-      renderChildrenList(item, `${path}/${index}`, inherited, cssActive, widgetScope, out);
+      renderChildrenList(item, `${path}/${index}`, inherited, cssActive, contextDirty, widgetScope, out);
       continue;
     }
     hasElements = true;
@@ -585,6 +658,7 @@ function renderChildrenList(
       undefined,
       inherited,
       cssActive,
+      contextDirty,
       widgetScope,
       out,
     );
@@ -598,12 +672,13 @@ function renderChildInto(
   inheritedKey: string | number | undefined,
   inheritedText: Record<string, any> | null,
   cssActive: boolean,
+  contextDirty: boolean,
   widgetScope: string | undefined,
   out: RenderNode[],
 ) {
   if (child === null || child === undefined || typeof child === "boolean") return;
   if (Array.isArray(child)) {
-    renderChildrenList(child, path, inheritedText, cssActive, widgetScope, out);
+    renderChildrenList(child, path, inheritedText, cssActive, contextDirty, widgetScope, out);
     return;
   }
   if (typeof child !== "object") {
@@ -617,45 +692,143 @@ function renderChildInto(
 
   if (typeof type === "function") {
     if ((type as any).__stateless) {
-      renderChildInto(type(props), path, key, inheritedText, cssActive, widgetScope, out);
+      renderChildInto(type(props), path, key, inheritedText, cssActive, contextDirty, widgetScope, out);
       return;
     }
     const instancePath = `${path}:${componentId(type)}:${child.key ?? ""}`;
     let instance = instances.get(instancePath);
     if (!instance) {
-      instance = { hooks: [], effects: [] };
+      instance = {
+        path: instancePath,
+        hooks: [],
+        effects: [],
+        parent: currentParentInstance,
+        children: [],
+        selfDirty: true,
+        childDirty: false,
+        hasCache: false,
+        lastProps: undefined,
+        lastKey: undefined,
+        lastInheritedText: null,
+        lastWidgetScope: undefined,
+        lastCssVersion: -1,
+        lastForceEpoch: -1,
+        lastVNode: null,
+        consumedContexts: [],
+        cachedNodes: [],
+        cachedHandlers: [],
+        cachedProviders: [],
+      };
       instances.set(instancePath, instance);
     }
-    visited.add(instancePath);
-    const previousInstance = currentInstance;
-    const previousHookIndex = hookIndex;
-    const previousEffectIndex = effectIndex;
-    currentInstance = instance;
-    hookIndex = 0;
-    effectIndex = 0;
-    let output: VNode | null;
-    try {
-      output = type(props);
-    } finally {
-      currentInstance = previousInstance;
-      hookIndex = previousHookIndex;
-      effectIndex = previousEffectIndex;
+    instance.parent = currentParentInstance;
+    currentParentInstance?.children.push(instance);
+
+    const canReuse =
+      instance.hasCache &&
+      !instance.selfDirty &&
+      instance.lastForceEpoch === forceEpoch &&
+      instance.lastCssVersion === commitCssVersion &&
+      instance.lastKey === key &&
+      instance.lastWidgetScope === widgetScope &&
+      !(cssActive && ancestorStack.length > 0) &&
+      shallowEqualRecord(instance.lastProps, props) &&
+      shallowEqualRecord(instance.lastInheritedText, inheritedText) &&
+      !contextsChanged(instance);
+
+    if (canReuse && !instance.childDirty && !contextDirty) {
+      markSubtreeVisited(instance);
+      const cached = instance.cachedNodes;
+      for (let i = 0; i < cached.length; i++) out.push(cached[i]!);
+      const activeHandlers = pendingHandlers ?? handlers;
+      const savedHandlers = instance.cachedHandlers;
+      for (let i = 0; i < savedHandlers.length; i++) {
+        const pair = savedHandlers[i]!;
+        activeHandlers.set(pair[0], pair[1]);
+        commitHandlers.push(pair);
+      }
+      const savedProviders = instance.cachedProviders;
+      for (let i = 0; i < savedProviders.length; i++) {
+        const p = savedProviders[i]!;
+        visitedProviders.add(p);
+        commitProviders.push(p);
+      }
+      return;
     }
-    renderChildInto(output, instancePath, key, inheritedText, cssActive, widgetScope, out);
+
+    visited.add(instancePath);
+    const prevParent = currentParentInstance;
+    currentParentInstance = instance;
+    instance.children.length = 0;
+
+    let output: VNode | null;
+    const outStart = out.length;
+    const handlerStart = commitHandlers.length;
+    const providerStart = commitProviders.length;
+    try {
+      if (canReuse) {
+        output = instance.lastVNode;
+      } else {
+        const previousInstance = currentInstance;
+        const previousHookIndex = hookIndex;
+        const previousEffectIndex = effectIndex;
+        currentInstance = instance;
+        hookIndex = 0;
+        effectIndex = 0;
+        instance.consumedContexts.length = 0;
+        try {
+          output = type(props);
+        } finally {
+          currentInstance = previousInstance;
+          hookIndex = previousHookIndex;
+          effectIndex = previousEffectIndex;
+        }
+      }
+      renderChildInto(output, instancePath, key, inheritedText, cssActive, contextDirty, widgetScope, out);
+    } finally {
+      currentParentInstance = prevParent;
+    }
+
+    instance.selfDirty = false;
+    instance.childDirty = false;
+    instance.hasCache = true;
+    instance.lastProps = props;
+    instance.lastKey = key;
+    instance.lastInheritedText = inheritedText;
+    instance.lastWidgetScope = widgetScope;
+    instance.lastCssVersion = commitCssVersion;
+    instance.lastForceEpoch = forceEpoch;
+    instance.lastVNode = output;
+    instance.cachedNodes = out.slice(outStart);
+    instance.cachedHandlers = commitHandlers.slice(handlerStart);
+    instance.cachedProviders = commitProviders.slice(providerStart);
     return;
   }
 
   if (type === Fragment) {
-    renderChildInto(props.children, path, undefined, inheritedText, cssActive, widgetScope, out);
+    renderChildInto(props.children, path, undefined, inheritedText, cssActive, contextDirty, widgetScope, out);
     return;
   }
 
   const tag = String(type);
   if (tag === "context-provider") {
     const ctx = props._ctx as Context<any>;
+    visitedProviders.add(path);
+    commitProviders.push(path);
+    const valChanged = !providerValues.has(path) || !Object.is(providerValues.get(path), props.value);
+    providerValues.set(path, props.value);
     ctx._stack.push(props.value);
     try {
-      renderChildInto(props.children, path, inheritedKey, inheritedText, cssActive, widgetScope, out);
+      renderChildInto(
+        props.children,
+        path,
+        inheritedKey,
+        inheritedText,
+        cssActive,
+        contextDirty || valChanged,
+        widgetScope,
+        out,
+      );
     } finally {
       ctx._stack.pop();
     }
@@ -667,7 +840,16 @@ function renderChildInto(
     currentWidgetScope = scopeName;
     try {
       const children: RenderNode[] = [];
-      renderChildInto(props.children, `${path}:widget:${scopeName}`, undefined, inheritedText, cssActive, scopeName, children);
+      renderChildInto(
+        props.children,
+        `${path}:widget:${scopeName}`,
+        undefined,
+        inheritedText,
+        cssActive,
+        contextDirty,
+        scopeName,
+        children,
+      );
       out.push({ __structural: true, type: "widget-scope", key, props: { name: scopeName }, children });
     } catch (error) {
       const send = root?.send ?? sendToHost;
@@ -728,6 +910,7 @@ function renderChildInto(
     if (EVENT_PROPS.has(name)) {
       const handlerId = `${hostPath}:${name}`;
       activeHandlers.set(handlerId, value as EventHandler);
+      commitHandlers.push([handlerId, value as EventHandler]);
       target[name] = handlerId;
     } else if (isContainer && INHERITED_TEXT_SET.has(name)) {
       if (!inheritedCloned) {
@@ -761,7 +944,7 @@ function renderChildInto(
   }
   const children: RenderNode[] = [];
   try {
-    renderChildInto(rawChildren, hostPath, undefined, nextInheritedText, cssActive, widgetScope, children);
+    renderChildInto(rawChildren, hostPath, undefined, nextInheritedText, cssActive, contextDirty, widgetScope, children);
   } finally {
     if (cssActive) ancestorStack.pop();
   }
@@ -970,7 +1153,7 @@ function buildPatchMessage(
     }
     const ops: NodePatch[] = [];
     const path: number[] = [];
-    if (!diffNodes(old.root, s.root, path, ops, 16)) {
+    if (!diffNodes(old.root, s.root, path, ops, 64)) {
       replace.push(s);
     } else if (ops.length > 0) {
       patches.push({ id: s.id, ops });
@@ -997,19 +1180,31 @@ function buildPatchMessage(
 function commit() {
   if (!root) return;
   visited.clear();
+  visitedProviders.clear();
   ancestorStack.length = 0;
+  commitHandlers = [];
+  commitProviders = [];
   const nextHandlers = new Map<string, EventHandler>();
   pendingHandlers = nextHandlers;
   const rendered: RenderNode[] = [];
   const surfaces: SurfaceDescriptor[] = [];
+  const cssActive = hasCssRules();
+  commitCssVersion = getCssVersion();
   try {
-    renderChildInto(root.vnode, "root", undefined, null, hasCssRules(), undefined, rendered);
+    renderChildInto(root.vnode, "root", undefined, null, cssActive, false, undefined, rendered);
     collectSurfaces(rendered, undefined, new Set(), surfaces);
   } finally {
     pendingHandlers = null;
+    currentParentInstance = null;
     ancestorStack.length = 0;
+    commitHandlers = [];
+    commitProviders = [];
   }
   handlers = nextHandlers;
+
+  for (const key of providerValues.keys()) {
+    if (!visitedProviders.has(key)) providerValues.delete(key);
+  }
 
   const effects: EffectHook[] = [];
   for (const [path, instance] of instances) {
@@ -1089,6 +1284,7 @@ export function unmount() {
     }
   }
   instances.clear();
+  providerValues.clear();
   handlers.clear();
   controls.clear();
   systemListeners.clear();
@@ -1103,6 +1299,9 @@ export async function handleMessage(message: HostMessage) {
   if (message.type === "system" && message.topic && message.data) {
     const payload = (message.data as Record<string, any>)[message.topic];
     if (payload !== undefined) {
+      if (systemCache.has(message.topic) && deepEqual(systemCache.get(message.topic), payload)) {
+        return;
+      }
       systemCache.set(message.topic, payload);
       const listeners = systemListeners.get(message.topic);
       if (listeners) {

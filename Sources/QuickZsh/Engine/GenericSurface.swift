@@ -661,6 +661,9 @@ private final class GenericSurfaceView: NSView {
         let mouse = NSEvent.mouseLocation
         let frame = panel.frame
         let localPoint = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
+        let needsMenuGuard = suppressMenuBar && menuBarGuard != nil && (localPoint.y < 130 || (menuBarGuard?.isArmed ?? false))
+        var contentBounds = CGRect.null
+        var evaluatedBounds = false
 
         if clickThroughMode == .empty {
             let outsidePanel = localPoint.x < -8 || localPoint.x > frame.width + 8 || localPoint.y < -8 || localPoint.y > frame.height + 8
@@ -671,36 +674,31 @@ private final class GenericSurfaceView: NSView {
                 if tree.hasHover {
                     tree.handleHover(at: nil)
                 }
-                if !(suppressMenuBar && (menuBarGuard?.isArmed ?? false)) {
+                if !needsMenuGuard {
                     syncHoverSafetyTimer()
                     return
                 }
             } else {
-                let inside = tree.hasVisibleHit(at: localPoint, margin: 4)
-                let capture = inside || tree.isDragging
+                let result = tree.evaluatePointer(at: localPoint, margin: 4, computeBounds: needsMenuGuard)
+                contentBounds = result.contentBounds
+                evaluatedBounds = needsMenuGuard
+                let capture = result.hit || tree.isDragging
                 if panel.ignoresMouseEvents == capture {
                     panel.ignoresMouseEvents = !capture
-                }
-                if inside {
-                    tree.handleHover(at: localPoint)
-                } else if !tree.isDragging && tree.hasHover {
-                    tree.handleHover(at: nil)
                 }
             }
         }
 
-        if suppressMenuBar, let guardObj = menuBarGuard {
-            if localPoint.y < 130 || guardObj.isArmed {
-                let cgPt = CGPoint(x: mouse.x, y: primaryScreenHeight - mouse.y)
-                let content = tree.visibleContentBounds()
-                if !content.isNull {
-                    let offsetX = frame.minX - screenOriginX
-                    let left = cgDisplayBounds.origin.x + offsetX + content.minX
-                    let right = cgDisplayBounds.origin.x + offsetX + content.maxX
-                    guardObj.update(pointerTopLeft: cgPt, displayBounds: cgDisplayBounds, islandLeft: left, islandRight: right)
-                } else if guardObj.isArmed {
-                    guardObj.restore()
-                }
+        if needsMenuGuard, let guardObj = menuBarGuard {
+            let cgPt = CGPoint(x: mouse.x, y: primaryScreenHeight - mouse.y)
+            let content = evaluatedBounds ? contentBounds : tree.visibleContentBounds()
+            if !content.isNull {
+                let offsetX = frame.minX - screenOriginX
+                let left = cgDisplayBounds.origin.x + offsetX + content.minX
+                let right = cgDisplayBounds.origin.x + offsetX + content.maxX
+                guardObj.update(pointerTopLeft: cgPt, displayBounds: cgDisplayBounds, islandLeft: left, islandRight: right)
+            } else if guardObj.isArmed {
+                guardObj.restore()
             }
         }
 

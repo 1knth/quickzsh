@@ -784,12 +784,18 @@ function matchesChain(parts: SimpleSelector[], target: CssElementInfo, ancestors
 }
 
 let activeSheet: CompiledStylesheet = EMPTY_SHEET;
+let cssVersion = 0;
 
 export function hasCssRules(): boolean {
   return activeSheet.rules.length > 0;
 }
 
+export function getCssVersion(): number {
+  return cssVersion;
+}
+
 export function setStylesheet(css: string) {
+  cssVersion++;
   activeSheet = css.trim() ? compileStylesheet(parseStylesheet(css)) : EMPTY_SHEET;
 }
 
