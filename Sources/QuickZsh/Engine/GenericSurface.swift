@@ -48,27 +48,53 @@ final class GenericSurfaceController {
         } else if specChanged {
             syncScreens()
         } else {
+            updateRoot(root)
+        }
+    }
+
+    func updatePatched(ops: [NodePatch], nextRoot: UINode) {
+        self.root = nextRoot
+        guard !slots.isEmpty else { return }
+        var allHandledDirect = true
+        for slot in slots {
+            if !slot.view.applyPatchDirect(ops: ops, newRoot: nextRoot) {
+                allHandledDirect = false
+                break
+            }
+        }
+        if !allHandledDirect {
+            updateRoot(nextRoot)
+        }
+    }
+
+    func updateRoot(_ nextRoot: UINode?) {
+        self.root = nextRoot
+        guard !slots.isEmpty else { return }
+        let autoSized = spec.fullscreen != true && (spec.width == nil || spec.height == nil)
+        if autoSized {
             let screens = targetScreens()
             for (slot, screen) in zip(slots, screens) {
-                if spec.fullscreen != true && (spec.width == nil || spec.height == nil) {
-                    let nextSize = surfaceSize(for: screen)
-                    if slot.panel.frame.size != nextSize {
-                        let nextFrame: CGRect
-                        if shouldRememberPosition(for: slot.displayID) || editMode {
-                            let old = slot.panel.frame
-                            nextFrame = clampedFrame(
-                                topLeft: CGPoint(x: old.minX, y: old.maxY),
-                                size: nextSize,
-                                in: screen.frame
-                            )
-                        } else {
-                            nextFrame = frame(for: screen, size: nextSize)
-                        }
-                        setPanelFrame(slot.panel, nextFrame)
-                        slot.view.frame = CGRect(origin: .zero, size: nextSize)
+                let nextSize = surfaceSize(for: screen)
+                if slot.panel.frame.size != nextSize {
+                    let nextFrame: CGRect
+                    if shouldRememberPosition(for: slot.displayID) || editMode {
+                        let old = slot.panel.frame
+                        nextFrame = clampedFrame(
+                            topLeft: CGPoint(x: old.minX, y: old.maxY),
+                            size: nextSize,
+                            in: screen.frame
+                        )
+                    } else {
+                        nextFrame = frame(for: screen, size: nextSize)
                     }
+                    setPanelFrame(slot.panel, nextFrame)
+                    slot.view.frame = CGRect(origin: .zero, size: nextSize)
                 }
-                slot.view.update(node: root, spec: spec)
+                slot.view.update(node: nextRoot, spec: spec)
+            }
+        } else {
+            for slot in slots {
+                slot.view.update(node: nextRoot, spec: spec)
             }
         }
     }
@@ -385,6 +411,14 @@ private final class GenericSurfaceView: NSView {
     private var surfaceOffsetXSpring: SpringValue?
     private var surfaceOffsetYSpring: SpringValue?
     private var exitCompletion: (() -> Void)?
+    private var lastAppliedBackground: String?
+    private var lastAppliedBorderColor: String?
+    private var lastAppliedBorderWidth: Double = -1
+    private var lastAppliedRadius: CGFloat = -1
+    private var lastAppliedBlur: String?
+    private var lastAppliedAppearance: String?
+    private var lastAppliedBounds: CGRect = .zero
+    private var surfaceStyleApplied = false
 
     init(frame frameRect: NSRect, scale: CGFloat) {
         self.tree = NodeLayerTree(scale: scale)
@@ -541,24 +575,63 @@ private final class GenericSurfaceView: NSView {
         tracking = area
     }
 
+    func applyPatchDirect(ops: [NodePatch], newRoot: UINode) -> Bool {
+        tree.applyPatchDirect(ops: ops, newRoot: newRoot, in: CGRect(origin: .zero, size: bounds.size), animated: true)
+    }
+
     func update(node: UINode?, spec: GenericSurfaceSpec) {
         let radius = CGFloat(spec.radius ?? (spec.fullscreen == true ? 0 : 12))
-        configureBlur(spec.blur, appearance: spec.appearance, radius: radius)
+        let boundsChanged = lastAppliedBounds != bounds
+        let blurChanged = !surfaceStyleApplied
+            || lastAppliedBlur != spec.blur
+            || lastAppliedAppearance != spec.appearance
+            || lastAppliedRadius != radius
+            || boundsChanged
+        if blurChanged {
+            configureBlur(spec.blur, appearance: spec.appearance, radius: radius)
+            lastAppliedBlur = spec.blur
+            lastAppliedAppearance = spec.appearance
+        }
 
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        surfaceLayer.backgroundColor = spec.background.map { IslandPalette.parseColor($0).cgColor } ?? NSColor.clear.cgColor
-        surfaceLayer.borderColor = spec.borderColor.map { IslandPalette.parseColor($0).cgColor }
-        surfaceLayer.borderWidth = CGFloat(spec.borderWidth ?? 0)
-        surfaceLayer.cornerRadius = radius
-        surfaceLayer.masksToBounds = radius > 0
-        contentView.frame = bounds
-        CATransaction.commit()
+        let styleChanged = !surfaceStyleApplied
+            || lastAppliedBackground != spec.background
+            || lastAppliedBorderColor != spec.borderColor
+            || lastAppliedBorderWidth != (spec.borderWidth ?? 0)
+            || lastAppliedRadius != radius
+            || boundsChanged
+
+        if styleChanged {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            if !surfaceStyleApplied || lastAppliedBackground != spec.background {
+                surfaceLayer.backgroundColor = spec.background.map { IslandPalette.parseCGColor($0) } ?? IslandPalette.clearCG
+                lastAppliedBackground = spec.background
+            }
+            if !surfaceStyleApplied || lastAppliedBorderColor != spec.borderColor {
+                surfaceLayer.borderColor = spec.borderColor.map { IslandPalette.parseCGColor($0) }
+                lastAppliedBorderColor = spec.borderColor
+            }
+            let bw = spec.borderWidth ?? 0
+            if !surfaceStyleApplied || lastAppliedBorderWidth != bw {
+                surfaceLayer.borderWidth = CGFloat(bw)
+                lastAppliedBorderWidth = bw
+            }
+            if !surfaceStyleApplied || lastAppliedRadius != radius {
+                surfaceLayer.cornerRadius = radius
+                surfaceLayer.masksToBounds = radius > 0
+                lastAppliedRadius = radius
+            }
+            if boundsChanged {
+                contentView.frame = bounds
+                lastAppliedBounds = bounds
+            }
+            CATransaction.commit()
+            surfaceStyleApplied = true
+        }
         tree.update(node: node, in: CGRect(origin: .zero, size: bounds.size), animated: true)
-        if isEditing {
+        if isEditing && (boundsChanged || blurChanged) {
             updateEditOutlinePath(radius: radius)
         }
-        startClock()
     }
 
     func setEditing(_ enabled: Bool, radius: CGFloat) {

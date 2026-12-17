@@ -134,23 +134,11 @@ final class WeatherService {
            let codes = hourly["weather_code"] as? [Int],
            let times = hourly["time"] as? [String],
            let days = hourly["is_day"] as? [Int] {
-            let parser = DateFormatter()
-            parser.dateFormat = "yyyy-MM-dd'T'HH:mm"
-            parser.locale = Locale(identifier: "en_US_POSIX")
-            let printer = DateFormatter()
-            printer.dateFormat = "h a"
-            printer.locale = Locale(identifier: "en_US_POSIX")
-
             let maxIdx = min(6, temps.count, codes.count, times.count, days.count)
+            hourlyList.reserveCapacity(max(0, maxIdx - 1))
             for i in 1..<maxIdx {
-                let label: String
-                if let date = parser.date(from: times[i]) {
-                    label = printer.string(from: date)
-                } else {
-                    label = ""
-                }
                 hourlyList.append(HourlyWeather(
-                    hourLabel: label,
+                    hourLabel: Self.formatHourLabel(times[i]),
                     symbolName: Self.symbol(code: codes[i], isDay: days[i] != 0),
                     tempText: Self.formatTemp(temps[i])
                 ))
@@ -170,6 +158,19 @@ final class WeatherService {
         let changed = next != state
         state = next
         return changed
+    }
+
+    private static func formatHourLabel(_ iso: String) -> String {
+        guard let tIdx = iso.firstIndex(of: "T") else { return "" }
+        let start = iso.index(after: tIdx)
+        guard let end = iso.index(start, offsetBy: 2, limitedBy: iso.endIndex),
+              let hour24 = Int(iso[start..<end]),
+              (0...23).contains(hour24) else {
+            return ""
+        }
+        let suffix = hour24 >= 12 ? "PM" : "AM"
+        let hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12
+        return "\(hour12) \(suffix)"
     }
 
     private static func formatTemp(_ val: Double) -> String {

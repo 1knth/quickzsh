@@ -28,6 +28,7 @@ final class TimerService {
 
     private let statePath: String
     private var tickTimer: Timer?
+    private var lastReportedText = ""
 
     init(presets: [Int]? = nil) {
         self.statePath = "\(NSTemporaryDirectory())quickzsh-timer-\(getuid()).state"
@@ -125,13 +126,18 @@ final class TimerService {
             phase = .done
             leftMs = 0
             endEpochMs = 0
+            lastReportedText = ""
             save()
             syncTickTimer()
             NSSound(contentsOfFile: "/System/Library/Sounds/Glass.aiff", byReference: true)?.play()
             onChange?()
             onFinished?()
         } else {
-            onChange?()
+            let nextText = formattedRemaining
+            if nextText != lastReportedText {
+                lastReportedText = nextText
+                onChange?()
+            }
         }
     }
 

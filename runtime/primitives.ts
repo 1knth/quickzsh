@@ -181,18 +181,48 @@ function normalizeTransition(spec: any) {
 }
 
 function normalizeStyleProps<T extends Record<string, any>>(props: T): Record<string, any> {
-  const { class: cls, p, px, py, w, h, bg, r, ...rest } = props;
-  const out: Record<string, any> = { ...rest };
-  if (cls !== undefined) {
-    out.className = out.className ? `${cls} ${out.className}` : cls;
+  if (
+    props.class === undefined &&
+    props.p === undefined &&
+    props.px === undefined &&
+    props.py === undefined &&
+    props.w === undefined &&
+    props.h === undefined &&
+    props.bg === undefined &&
+    props.r === undefined &&
+    props.hover === undefined &&
+    props.press === undefined &&
+    props.enter === undefined &&
+    props.exit === undefined
+  ) {
+    return props;
   }
-  if (p !== undefined && out.padding === undefined) out.padding = p;
-  if (px !== undefined && out.paddingX === undefined) out.paddingX = px;
-  if (py !== undefined && out.paddingY === undefined) out.paddingY = py;
-  if (w !== undefined && out.width === undefined) out.width = w;
-  if (h !== undefined && out.height === undefined) out.height = h;
-  if (bg !== undefined && out.background === undefined) out.background = bg;
-  if (r !== undefined && out.radius === undefined) out.radius = r;
+  const out: Record<string, any> = {};
+  for (const key in props) {
+    if (
+      key === "class" ||
+      key === "p" ||
+      key === "px" ||
+      key === "py" ||
+      key === "w" ||
+      key === "h" ||
+      key === "bg" ||
+      key === "r"
+    ) {
+      continue;
+    }
+    out[key] = props[key];
+  }
+  if (props.class !== undefined) {
+    out.className = out.className ? `${props.class} ${out.className}` : props.class;
+  }
+  if (props.p !== undefined && out.padding === undefined) out.padding = props.p;
+  if (props.px !== undefined && out.paddingX === undefined) out.paddingX = props.px;
+  if (props.py !== undefined && out.paddingY === undefined) out.paddingY = props.py;
+  if (props.w !== undefined && out.width === undefined) out.width = props.w;
+  if (props.h !== undefined && out.height === undefined) out.height = props.h;
+  if (props.bg !== undefined && out.background === undefined) out.background = props.bg;
+  if (props.r !== undefined && out.radius === undefined) out.radius = props.r;
   if (out.hover) out.hover = normalizeVisualPatch(out.hover);
   if (out.press) out.press = normalizeVisualPatch(out.press);
   if (out.enter) out.enter = normalizeTransition(out.enter);
@@ -201,14 +231,21 @@ function normalizeStyleProps<T extends Record<string, any>>(props: T): Record<st
 }
 
 function normalizeSurfaceProps(props: SurfaceProps): Record<string, any> {
-  const { at, glass, ...rest } = normalizeStyleProps(props);
-  const out: Record<string, any> = { ...rest };
+  const base = normalizeStyleProps(props);
+  if (base.at === undefined && base.glass === undefined) return base;
+  const out: Record<string, any> = {};
+  for (const key in base) {
+    if (key === "at" || key === "glass") continue;
+    out[key] = base[key];
+  }
+  const at = base.at;
   if (typeof at === "string" && out.anchor === undefined) {
     out.anchor = at;
   } else if (Array.isArray(at)) {
     if (out.x === undefined) out.x = at[0];
     if (out.y === undefined) out.y = at[1];
   }
+  const glass = base.glass;
   if (glass !== undefined && out.blur === undefined) {
     if (glass === false) {
       out.blur = "";
@@ -223,30 +260,48 @@ function normalizeSurfaceProps(props: SurfaceProps): Record<string, any> {
   return out;
 }
 
+function stateless<P>(fn: (props: P) => VNode): (props: P) => VNode {
+  (fn as any).__stateless = true;
+  return fn;
+}
+
 function primitive<Props extends object>(type: NodeType) {
-  return (props: Props): VNode => jsx(type, normalizeStyleProps(props));
+  return stateless((props: Props): VNode => jsx(type, normalizeStyleProps(props)));
 }
 
 function flattenText(content: TextContent): string {
-  if (Array.isArray(content)) return content.map(flattenText).join("");
+  if (typeof content === "string") return content;
+  if (typeof content === "number") return String(content);
   if (content === null || content === undefined || typeof content === "boolean") return "";
-  return String(content);
+  let out = "";
+  for (let i = 0; i < content.length; i++) {
+    out += flattenText(content[i]);
+  }
+  return out;
 }
 
 function textPrimitive(type: NodeType) {
-  return ({ children, text, ...props }: TextProps): VNode =>
-    jsx(type, { ...normalizeStyleProps(props), text: text ?? flattenText(children) });
+  return stateless((props: TextProps): VNode => {
+    const normalized = normalizeStyleProps(props);
+    const out: Record<string, any> = {};
+    for (const key in normalized) {
+      if (key === "children") continue;
+      out[key] = normalized[key];
+    }
+    if (out.text === undefined) out.text = flattenText(props.children);
+    return jsx(type, out);
+  });
 }
 
-export function Shell({ children }: { children?: Child }): VNode {
+export const Shell = stateless(function Shell({ children }: { children?: Child }): VNode {
   return jsx(Fragment, { children });
-}
+});
 
-export function Surface(props: SurfaceProps): VNode {
+export const Surface = stateless(function Surface(props: SurfaceProps): VNode {
   return jsx("surface", normalizeSurfaceProps(props));
-}
+});
 
-export function Overlay({
+export const Overlay = stateless(function Overlay({
   clickThrough = true,
   level = "overlay",
   background = "clear",
@@ -264,11 +319,11 @@ export function Overlay({
       radius,
     }),
   );
-}
+});
 
-export function Button({ children, label, ...props }: ButtonProps): VNode {
+export const Button = stateless(function Button({ children, label, ...props }: ButtonProps): VNode {
   return jsx("button", { ...normalizeStyleProps(props), label: label ?? (flattenText(children) || undefined) });
-}
+});
 
 export const Box = primitive<BoxProps>("box");
 export const Row = primitive<BoxProps>("row");
