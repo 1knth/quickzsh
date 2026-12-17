@@ -11,6 +11,8 @@ final class MenuBarGuard {
     private var armed = false
     private var cooldown = 0
 
+    var isArmed: Bool { armed }
+
     init() {
         guard let sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY),
               let connSym = dlsym(sky, "SLSMainConnectionID"),

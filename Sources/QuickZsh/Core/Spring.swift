@@ -1,9 +1,10 @@
+import AppKit
 import CoreGraphics
 import CoreVideo
 import Foundation
 import QuartzCore
 
-struct SpringConfig {
+struct SpringConfig: Equatable {
     var stiffness: CGFloat
     var damping: CGFloat
     var epsilon: CGFloat = 0.001
@@ -13,16 +14,53 @@ struct SpringConfig {
     static let snappy = SpringConfig(stiffness: 560, damping: 35)
     static let crisp = SpringConfig(stiffness: 650, damping: 42)
     static let soft = SpringConfig(stiffness: 300, damping: 30)
+    static let bouncy = SpringConfig(stiffness: 380, damping: 19)
+    static let gentle = SpringConfig(stiffness: 200, damping: 26)
+    static let wobbly = SpringConfig(stiffness: 260, damping: 13)
 
     static func named(_ name: String?) -> SpringConfig? {
-        switch name {
+        switch name?.lowercased() {
         case "open": return .open
         case "close": return .close
         case "snappy": return .snappy
         case "crisp": return .crisp
         case "soft": return .soft
+        case "bouncy": return .bouncy
+        case "gentle": return .gentle
+        case "wobbly": return .wobbly
         case "none", nil: return nil
         default: return .snappy
+        }
+    }
+
+    static func fromDuration(_ duration: CGFloat, bounce: CGFloat = 0) -> SpringConfig {
+        let d = max(0.08, min(4.0, duration))
+        let b = max(-0.8, min(0.85, bounce))
+        let omega = (2.0 * .pi) / d
+        let stiffness = omega * omega
+        let zeta = max(0.12, 1.0 - b)
+        let damping = 2.0 * zeta * omega
+        return SpringConfig(stiffness: stiffness, damping: damping)
+    }
+
+    static func resolve(_ spec: SpringSpec?) -> SpringConfig? {
+        guard let spec else { return nil }
+        switch spec {
+        case .preset(let name):
+            return named(name)
+        case .custom(let stiffness, let damping, let duration, let bounce):
+            if let k = stiffness {
+                let clampedK = max(20, min(3000, CGFloat(k)))
+                let c = CGFloat(damping ?? Double(2.0 * sqrt(clampedK) * 0.75))
+                return SpringConfig(stiffness: clampedK, damping: max(2, min(400, c)))
+            }
+            if let dur = duration {
+                return fromDuration(CGFloat(dur), bounce: CGFloat(bounce ?? 0))
+            }
+            if let b = bounce {
+                return fromDuration(0.45, bounce: CGFloat(b))
+            }
+            return .snappy
         }
     }
 }
@@ -96,6 +134,59 @@ struct SpringValue {
             velocity = 0
         }
         return true
+    }
+}
+
+struct SpringColor {
+    var r: SpringValue
+    var g: SpringValue
+    var b: SpringValue
+    var a: SpringValue
+
+    init(_ color: NSColor, config: SpringConfig = .snappy) {
+        let s = color.usingColorSpace(.sRGB) ?? color
+        r = SpringValue(s.redComponent, config: config)
+        g = SpringValue(s.greenComponent, config: config)
+        b = SpringValue(s.blueComponent, config: config)
+        a = SpringValue(s.alphaComponent, config: config)
+    }
+
+    mutating func snap(_ color: NSColor) {
+        let s = color.usingColorSpace(.sRGB) ?? color
+        r.snap(s.redComponent)
+        g.snap(s.greenComponent)
+        b.snap(s.blueComponent)
+        a.snap(s.alphaComponent)
+    }
+
+    mutating func set(_ color: NSColor, config: SpringConfig) {
+        let s = color.usingColorSpace(.sRGB) ?? color
+        r.set(s.redComponent, config: config)
+        g.set(s.greenComponent, config: config)
+        b.set(s.blueComponent, config: config)
+        a.set(s.alphaComponent, config: config)
+    }
+
+    var isSettled: Bool {
+        r.isSettled && g.isSettled && b.isSettled && a.isSettled
+    }
+
+    var cgColor: CGColor {
+        NSColor(
+            srgbRed: max(0, min(1, r.value)),
+            green: max(0, min(1, g.value)),
+            blue: max(0, min(1, b.value)),
+            alpha: max(0, min(1, a.value))
+        ).cgColor
+    }
+
+    @discardableResult
+    mutating func step(dt: CGFloat) -> Bool {
+        let c1 = r.step(dt: dt)
+        let c2 = g.step(dt: dt)
+        let c3 = b.step(dt: dt)
+        let c4 = a.step(dt: dt)
+        return c1 || c2 || c3 || c4
     }
 }
 

@@ -181,6 +181,9 @@ final class NotchIslandView: NSView {
     var timerPresetMinutes: Int = 25
     var timerPresetOptions: [Int] = [5, 15, 25]
     var noticeText: String?
+    var theme: NotchTheme? {
+        didSet { applyTheme() }
+    }
 
     var onToggleExpand: ((CGPoint) -> Void)?
     var onSelectTab: ((String) -> Void)?
@@ -380,6 +383,18 @@ final class NotchIslandView: NSView {
             contentLayer.addSublayer(pill)
         }
         contentLayer.addSublayer(modeSwitcher)
+        applyTheme()
+    }
+
+    private func applyTheme() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        pillLayer.fillColor = IslandPalette.parseColor(theme?.background, fallback: IslandPalette.notchBlack).cgColor
+        rimLayer.strokeColor = IslandPalette.parseColor(theme?.rimColor, fallback: IslandPalette.rim).cgColor
+        if let accent = theme?.accentColor {
+            eqLayer.accentColor = IslandPalette.parseColor(accent)
+        }
+        CATransaction.commit()
     }
 
     func updateArtwork(_ cgImage: CGImage?, animatePop: Bool) {
@@ -461,7 +476,7 @@ final class NotchIslandView: NSView {
         )
 
         eqLayer.isPlaying = track.isPlaying
-        eqLayer.accentColor = track.accent
+        eqLayer.accentColor = theme?.accentColor.map { IslandPalette.parseColor($0) } ?? track.accent
 
         if !isScrubbingTimeline {
             timelineSlider.fraction = track.progressFraction()

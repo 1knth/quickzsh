@@ -7,6 +7,7 @@ final class CrispTextLayer: CATextLayer {
     private var currentColor: NSColor = IslandPalette.primary
     private var currentAlignment: NSTextAlignment = .left
     private var currentMaxLines: Int = 1
+    private var currentLetterSpacing: CGFloat = 0
 
     override init() {
         super.init()
@@ -29,6 +30,7 @@ final class CrispTextLayer: CATextLayer {
         color: NSColor,
         alignment: NSTextAlignment = .left,
         maxLines: Int = 1,
+        letterSpacing: CGFloat = 0,
         scale: CGFloat
     ) {
         contentsScale = scale
@@ -37,6 +39,7 @@ final class CrispTextLayer: CATextLayer {
             || color != currentColor
             || alignment != currentAlignment
             || maxLines != currentMaxLines
+            || letterSpacing != currentLetterSpacing
         guard changed else { return }
 
         currentText = text
@@ -44,6 +47,7 @@ final class CrispTextLayer: CATextLayer {
         currentColor = color
         currentAlignment = alignment
         currentMaxLines = maxLines
+        currentLetterSpacing = letterSpacing
         isWrapped = maxLines > 1
         switch alignment {
         case .center: alignmentMode = .center
@@ -56,11 +60,14 @@ final class CrispTextLayer: CATextLayer {
         para.lineBreakMode = maxLines > 1 ? .byWordWrapping : .byTruncatingTail
         para.lineHeightMultiple = 1.05
 
-        let attrs: [NSAttributedString.Key: Any] = [
+        var attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: color,
             .paragraphStyle: para
         ]
+        if letterSpacing != 0 {
+            attrs[.kern] = letterSpacing
+        }
         string = NSAttributedString(string: text, attributes: attrs)
     }
 }
@@ -103,17 +110,17 @@ final class MarqueeTextLayer: CALayer {
         fatalError()
     }
 
-    func configure(text: String, font: NSFont, color: NSColor, scale: CGFloat) {
+    func configure(text: String, font: NSFont, color: NSColor, letterSpacing: CGFloat = 0, scale: CGFloat) {
         let changed = text != self.text || font != self.font
         self.text = text
         self.font = font
         self.color = color
 
-        let sz = IslandFont.measure(text, font: font)
+        let sz = IslandFont.measure(text, font: font, letterSpacing: letterSpacing)
         textWidth = sz.width + 4
         textHeight = sz.height
-        first.configure(text: text, font: font, color: color, scale: scale)
-        second.configure(text: text, font: font, color: color, scale: scale)
+        first.configure(text: text, font: font, color: color, letterSpacing: letterSpacing, scale: scale)
+        second.configure(text: text, font: font, color: color, letterSpacing: letterSpacing, scale: scale)
         if changed {
             scrollPhase = 0
         }
@@ -353,6 +360,7 @@ final class PresetPillLayer: CALayer {
     private var currentFontSize: CGFloat = 0
     private var currentIcon: String?
     private var currentTint: NSColor?
+    private var currentBackground: NSColor?
 
     func configure(
         title: String,
@@ -360,7 +368,8 @@ final class PresetPillLayer: CALayer {
         scale: CGFloat,
         fontSize: CGFloat = 11.5,
         icon: String? = nil,
-        tint: NSColor? = nil
+        tint: NSColor? = nil,
+        background: NSColor? = nil
     ) {
         let changed = currentActive == nil
             || title != currentTitle
@@ -369,6 +378,7 @@ final class PresetPillLayer: CALayer {
             || fontSize != currentFontSize
             || icon != currentIcon
             || tint != currentTint
+            || background != currentBackground
         guard changed else { return }
 
         currentTitle = title
@@ -377,6 +387,7 @@ final class PresetPillLayer: CALayer {
         currentFontSize = fontSize
         currentIcon = icon
         currentTint = tint
+        currentBackground = background
         self.isActive = active
         let font = IslandFont.make(size: fontSize, weight: .semibold)
         labelSize = IslandFont.measure(title, font: font)
@@ -431,8 +442,13 @@ final class PresetPillLayer: CALayer {
         let hov = max(0, min(1, hoverSpring.value))
         let prs = max(0, min(1, pressSpring.value))
 
-        let bgAlpha = act * 0.94 + (1 - act) * (0.12 + 0.10 * hov + 0.10 * prs)
-        bgLayer.backgroundColor = NSColor(srgbRed: 0.949, green: 0.937, blue: 0.918, alpha: bgAlpha).cgColor
+        if let customBg = currentBackground, !isActive {
+            let boost = min(1, customBg.alphaComponent + 0.12 * hov + 0.14 * prs)
+            bgLayer.backgroundColor = customBg.withAlphaComponent(boost).cgColor
+        } else {
+            let bgAlpha = act * 0.94 + (1 - act) * (0.12 + 0.10 * hov + 0.10 * prs)
+            bgLayer.backgroundColor = NSColor(srgbRed: 0.949, green: 0.937, blue: 0.918, alpha: bgAlpha).cgColor
+        }
         let s = 1.0 - 0.06 * prs
         transform = CATransform3DMakeScale(s, s, 1)
         return a || b || c

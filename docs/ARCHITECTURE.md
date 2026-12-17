@@ -35,12 +35,13 @@
 
 | File | Responsibility |
 | --- | --- |
-| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | `quickzsh` CLI (`run`, `init`, `status`, `list`, `reload`, `ctl`, `stop`), fd hygiene (`close(3..<64)`), signal handlers, `AppDelegate`. |
+| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | `quickzsh` CLI (`start`, `stop`, `restart`, `run`, `init`, `status`, `list`, `reload`, `ctl`, `logs`, `service`), single-instance lock, fd hygiene (`close(3..<64)`), signal handlers, `AppDelegate`. |
+| [`Sources/QuickZsh/Core/ServiceManager.swift`](../Sources/QuickZsh/Core/ServiceManager.swift) | Standalone daemon lifecycle (`start`, `stop`, `restart`, `logs`) and macOS LaunchAgent (`com.quickzsh.agent`) management. |
 | [`Sources/QuickZsh/Engine/NodeTree.swift`](../Sources/QuickZsh/Engine/NodeTree.swift) | Shared `Codable` wire schema (`UINode`, `SurfaceDescriptor`, `NotchIslandSpec`, `GenericSurfaceSpec`, `RuntimeMessage`, `HostMessage`). |
 | [`Sources/QuickZsh/Engine/FlexLayout.swift`](../Sources/QuickZsh/Engine/FlexLayout.swift) | Pure Swift 2-pass intrinsic-measure and flex/stack layout solver in flipped top-left coordinates. |
 | [`Sources/QuickZsh/Engine/NodeLayerTree.swift`](../Sources/QuickZsh/Engine/NodeLayerTree.swift) | Retained Core Animation node reconciler (keyed layer reuse, RK4 spring interpolation, hover/click/slider hit-testing, async image cache). |
 | [`Sources/QuickZsh/Engine/GenericSurface.swift`](../Sources/QuickZsh/Engine/GenericSurface.swift) | Borderless non-activating `NSPanel` window manager for `<Surface>` (multi-screen, edge/corner/notch anchoring, display re-anchoring). |
-| [`Sources/QuickZsh/Engine/RuntimeBridge.swift`](../Sources/QuickZsh/Engine/RuntimeBridge.swift) | Spawns and supervises the Bun TSX worker process and streams NDJSON messages. |
+| [`Sources/QuickZsh/Engine/RuntimeBridge.swift`](../Sources/QuickZsh/Engine/RuntimeBridge.swift) | Spawns and supervises the Bun TSX worker process (`--tsconfig-override`, exponential backoff auto-restart) and streams NDJSON messages. |
 | [`Sources/QuickZsh/Engine/ShellHost.swift`](../Sources/QuickZsh/Engine/ShellHost.swift) | Reconciles mounted surfaces across hot reloads and routes `quickzsh ctl` commands to native or TSX handlers. |
 | [`Sources/QuickZsh/Components/NotchIsland/NotchIslandSurface.swift`](../Sources/QuickZsh/Components/NotchIsland/NotchIslandSurface.swift) | `<NotchIsland>` component controller: notch panel anchoring, pointer tracking, hover state machine, service lifecycle, and per-surface `ctl`. |
 | [`Sources/QuickZsh/Components/NotchIsland/NotchIslandView.swift`](../Sources/QuickZsh/Components/NotchIsland/NotchIslandView.swift) | GPU-composited notch pill with shared-element RK4 springs for built-in modes plus an embedded `NodeLayerTree` host for custom `<NotchTab>`s. |
@@ -48,7 +49,7 @@
 | [`Sources/QuickZsh/Core/Geometry.swift`](../Sources/QuickZsh/Core/Geometry.swift) | `NotchMetrics`, `IslandPalette` (tokens + hex/rgba parser), `IslandFont`, and `PillShape` cubic-Bezier path builder. |
 | [`Sources/QuickZsh/Core/Layers.swift`](../Sources/QuickZsh/Core/Layers.swift) | Reusable Core Animation primitives (`CrispTextLayer`, `MarqueeTextLayer`, `SymbolButtonLayer`, `PresetPillLayer`, `EqualizerLayer`, `SliderLayer`, `ModeSwitcherLayer`). |
 | [`Sources/QuickZsh/Core/MenuBarGuard.swift`](../Sources/QuickZsh/Core/MenuBarGuard.swift) | SkyLight `SLSSetMenuBarInsetAndAlpha` wrapper with Control Center visibility check. |
-| [`Sources/QuickZsh/Core/ControlServer.swift`](../Sources/QuickZsh/Core/ControlServer.swift) | Unix domain socket server and CLI client (`$TMPDIR/quickzsh-$UID.sock`). |
+| [`Sources/QuickZsh/Core/ControlServer.swift`](../Sources/QuickZsh/Core/ControlServer.swift) | Single-instance `flock` lock and non-blocking Unix domain socket server/client (`$TMPDIR/quickzsh-$UID.sock`, JSON-encoded args). |
 | [`Sources/QuickZsh/Services/`](../Sources/QuickZsh/Services/) | Configurable `SpotifyService`, `WeatherService`, and `TimerService` backing `<NotchIsland>`'s built-in tabs. |
 
 ## Wire Protocol

@@ -8,12 +8,16 @@ final class GenericSurfaceController {
     private struct WindowSlot {
         let panel: NSPanel
         let view: GenericSurfaceView
+        var displayID: CGDirectDisplayID
     }
 
     private var spec: GenericSurfaceSpec
     private var root: UINode?
     private var slots: [WindowSlot] = []
     private var screenObserver: NSObjectProtocol?
+    private var moveObservers: [NSObjectProtocol] = []
+    private var programmaticMove = false
+    private var editMode = false
 
     init(id: String, spec: GenericSurfaceSpec, root: UINode?) {
         self.id = id
@@ -34,48 +38,146 @@ final class GenericSurfaceController {
     }
 
     func update(spec: GenericSurfaceSpec, root: UINode?) {
-        let screenModeChanged = self.spec.screen != spec.screen
+        let needsRebuild = self.spec.screen != spec.screen || self.spec.fullscreen != spec.fullscreen
         let specChanged = self.spec != spec
         self.spec = spec
         self.root = root
         guard !slots.isEmpty else { return }
-        if screenModeChanged {
+        if needsRebuild {
             rebuildSlots()
         } else if specChanged {
             syncScreens()
         } else {
-            let radius = CGFloat(spec.radius ?? 12)
-            for slot in slots {
-                slot.view.update(node: root, background: spec.background, radius: radius)
+            let screens = targetScreens()
+            for (slot, screen) in zip(slots, screens) {
+                if spec.fullscreen != true && (spec.width == nil || spec.height == nil) {
+                    let nextSize = surfaceSize(for: screen)
+                    if slot.panel.frame.size != nextSize {
+                        let nextFrame: CGRect
+                        if shouldRememberPosition(for: slot.displayID) || editMode {
+                            let old = slot.panel.frame
+                            nextFrame = clampedFrame(
+                                topLeft: CGPoint(x: old.minX, y: old.maxY),
+                                size: nextSize,
+                                in: screen.frame
+                            )
+                        } else {
+                            nextFrame = frame(for: screen, size: nextSize)
+                        }
+                        setPanelFrame(slot.panel, nextFrame)
+                        slot.view.frame = CGRect(origin: .zero, size: nextSize)
+                    }
+                }
+                slot.view.update(node: root, spec: spec)
             }
         }
     }
 
     func statusSummary() -> String {
         let visibleCount = slots.filter { $0.panel.isVisible }.count
-        return "surface=\(id) anchor=\(spec.anchor ?? "top-right") size=\(Int(surfaceSize().width))x\(Int(surfaceSize().height)) windows=\(visibleCount)/\(slots.count)"
+        let size = slots.first?.panel.frame.size ?? targetScreens().first.map { surfaceSize(for: $0) } ?? CGSize(width: 320, height: 120)
+        let pos = spec.fullscreen == true ? "fullscreen" : (spec.x != nil || spec.y != nil) ? "custom" : (spec.anchor ?? "top-right")
+        return "surface=\(id) anchor=\(pos) size=\(Int(size.width))x\(Int(size.height)) windows=\(visibleCount)/\(slots.count)"
     }
 
-    func shutdown() {
+    func resetPosition() {
+        SurfacePositionStore.removePrefix(id: id)
+        syncScreens()
+    }
+
+    func setEditMode(_ enabled: Bool) {
+        guard editMode != enabled else { return }
+        editMode = enabled
+        for slot in slots {
+            applyInteractionState(to: slot)
+        }
+    }
+
+    func shutdown(animated: Bool = false) {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
+        if animated, let exitPatch = spec.exit?.resolved, !slots.isEmpty {
+            let capturedSlots = slots
+            slots.removeAll()
+            for obs in moveObservers { NotificationCenter.default.removeObserver(obs) }
+            moveObservers.removeAll()
+            let config = SpringConfig.resolve(spec.spring) ?? .close
+            for slot in capturedSlots {
+                slot.panel.ignoresMouseEvents = true
+                slot.view.playExit(patch: exitPatch, config: config) { [panel = slot.panel] in
+                    panel.orderOut(nil)
+                    panel.close()
+                }
+            }
+            return
+        }
         teardownSlots()
     }
 
     private func teardownSlots() {
+        for obs in moveObservers {
+            NotificationCenter.default.removeObserver(obs)
+        }
+        moveObservers.removeAll()
         for slot in slots {
-            slot.view.stopClock()
+            slot.view.teardown()
             slot.panel.orderOut(nil)
             slot.panel.close()
         }
         slots.removeAll()
     }
 
+    private var surfaceRadius: CGFloat {
+        CGFloat(spec.radius ?? (spec.fullscreen == true ? 0 : 12))
+    }
+
+    private func applyInteractionState(to slot: WindowSlot) {
+        let canDragInEdit = editMode && spec.fullscreen != true
+        slot.panel.ignoresMouseEvents = canDragInEdit ? false : (spec.clickThrough ?? (spec.fullscreen ?? false))
+        slot.panel.isMovableByWindowBackground = false
+        slot.view.isDraggable = spec.draggable == true && spec.fullscreen != true
+        slot.view.setEditing(canDragInEdit, radius: surfaceRadius)
+    }
+
+    private func setPanelFrame(_ panel: NSPanel, _ frame: CGRect) {
+        programmaticMove = true
+        panel.setFrame(frame, display: true)
+        programmaticMove = false
+    }
+
+    private func positionKey(for displayID: CGDirectDisplayID) -> String {
+        spec.screen == "all" ? "\(id)@\(displayID)" : id
+    }
+
+    private var anchorSignature: String {
+        let xSig: String
+        switch spec.x {
+        case .points(let v): xSig = "p:\(v)"
+        case .percent(let r): xSig = "pct:\(r)"
+        case nil: xSig = ""
+        }
+        let ySig: String
+        switch spec.y {
+        case .points(let v): ySig = "p:\(v)"
+        case .percent(let r): ySig = "pct:\(r)"
+        case nil: ySig = ""
+        }
+        return "\(spec.anchor ?? "")|\(xSig)|\(ySig)|\(spec.marginX ?? 16)|\(spec.marginY ?? 16)"
+    }
+
+    private func shouldRememberPosition(for displayID: CGDirectDisplayID) -> Bool {
+        guard spec.rememberPosition != false && spec.fullscreen != true else { return false }
+        let key = positionKey(for: displayID)
+        return spec.draggable == true || editMode || SurfacePositionStore.load(key: key, signature: anchorSignature) != nil
+    }
+
     private func rebuildSlots() {
         teardownSlots()
         let screens = targetScreens()
-        let size = surfaceSize()
-        for screen in screens {
+
+        for (index, screen) in screens.enumerated() {
+            let displayID = NotchMetrics.displayID(for: screen)
+            let size = surfaceSize(for: screen)
             let panel = SurfacePanel(
                 contentRect: CGRect(origin: .zero, size: size),
                 styleMask: [.borderless, .nonactivatingPanel],
@@ -84,24 +186,48 @@ final class GenericSurfaceController {
             )
             panel.isOpaque = false
             panel.backgroundColor = .clear
-            panel.hasShadow = false
+            panel.hasShadow = spec.shadow ?? false
             panel.hidesOnDeactivate = false
             panel.level = windowLevel()
-            panel.ignoresMouseEvents = spec.clickThrough ?? false
             panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
             panel.isReleasedWhenClosed = false
 
             let view = GenericSurfaceView(frame: CGRect(origin: .zero, size: size), scale: max(screen.backingScaleFactor, 1))
-            view.setDisplay(NotchMetrics.displayID(for: screen))
+            view.setDisplay(displayID)
             view.tree.onEvent = { [weak self] handler, value in
                 guard let self else { return }
                 self.onEvent?(self.id, handler, value)
             }
             panel.contentView = view
-            panel.setFrame(frame(for: screen, size: size), display: true)
+            setPanelFrame(panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
             panel.orderFrontRegardless()
-            view.update(node: root, background: spec.background, radius: CGFloat(spec.radius ?? 12))
-            slots.append(WindowSlot(panel: panel, view: view))
+            view.update(node: root, spec: spec)
+            if let enterPatch = spec.enter?.resolved {
+                view.playEnter(patch: enterPatch, config: SpringConfig.resolve(spec.spring) ?? .open)
+            }
+
+            let slot = WindowSlot(panel: panel, view: view, displayID: displayID)
+            applyInteractionState(to: slot)
+            slots.append(slot)
+
+            if spec.fullscreen != true {
+                let observer = NotificationCenter.default.addObserver(
+                    forName: NSWindow.didMoveNotification,
+                    object: panel,
+                    queue: .main
+                ) { [weak self, weak panel] _ in
+                    guard let self, let panel, !self.programmaticMove, index < self.slots.count else { return }
+                    let activeDisplayID = self.slots[index].displayID
+                    guard self.shouldRememberPosition(for: activeDisplayID) else { return }
+                    let f = panel.frame
+                    SurfacePositionStore.save(
+                        key: self.positionKey(for: activeDisplayID),
+                        topLeft: CGPoint(x: f.minX, y: f.maxY),
+                        signature: self.anchorSignature
+                    )
+                }
+                moveObservers.append(observer)
+            }
         }
     }
 
@@ -111,20 +237,39 @@ final class GenericSurfaceController {
             rebuildSlots()
             return
         }
-        let size = surfaceSize()
-        for (slot, screen) in zip(slots, screens) {
+        for i in slots.indices {
+            let screen = screens[i]
+            let displayID = NotchMetrics.displayID(for: screen)
+            slots[i].displayID = displayID
+            let slot = slots[i]
+            let size = surfaceSize(for: screen)
             slot.panel.level = windowLevel()
-            slot.panel.ignoresMouseEvents = spec.clickThrough ?? false
-            slot.panel.setFrame(frame(for: screen, size: size), display: true)
+            slot.panel.hasShadow = spec.shadow ?? false
+            setPanelFrame(slot.panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
             slot.view.frame = CGRect(origin: .zero, size: size)
             slot.view.tree.scale = max(screen.backingScaleFactor, 1)
-            slot.view.setDisplay(NotchMetrics.displayID(for: screen))
-            slot.view.update(node: root, background: spec.background, radius: CGFloat(spec.radius ?? 12))
+            slot.view.setDisplay(displayID)
+            slot.view.update(node: root, spec: spec)
+            applyInteractionState(to: slot)
         }
     }
 
-    private func surfaceSize() -> CGSize {
-        CGSize(width: max(1, CGFloat(spec.width ?? 320)), height: max(1, CGFloat(spec.height ?? 120)))
+    private func surfaceSize(for screen: NSScreen) -> CGSize {
+        if spec.fullscreen == true {
+            return screen.frame.size
+        }
+        if let w = spec.width, let h = spec.height {
+            return CGSize(width: max(1, CGFloat(w)), height: max(1, CGFloat(h)))
+        }
+        let measured: CGSize
+        if let root {
+            measured = FlexLayout.measureSize(node: root, scale: max(screen.backingScaleFactor, 1))
+        } else {
+            measured = CGSize(width: 320, height: 120)
+        }
+        let w = spec.width.map { CGFloat($0) } ?? (measured.width > 0 ? ceil(measured.width) : 320)
+        let h = spec.height.map { CGFloat($0) } ?? (measured.height > 0 ? ceil(measured.height) : 120)
+        return CGSize(width: max(1, w), height: max(1, h))
     }
 
     private func targetScreens() -> [NSScreen] {
@@ -141,27 +286,59 @@ final class GenericSurfaceController {
         }
     }
 
+    private func clampedFrame(topLeft: CGPoint, size: CGSize, in bounds: CGRect) -> CGRect {
+        let clampedX = max(bounds.minX, min(bounds.maxX - size.width, topLeft.x))
+        let clampedTop = max(bounds.minY + size.height, min(bounds.maxY, topLeft.y))
+        return CGRect(x: round(clampedX), y: round(clampedTop - size.height), width: size.width, height: size.height)
+    }
+
+    private func resolvedInitialFrame(for screen: NSScreen, displayID: CGDirectDisplayID, size: CGSize) -> CGRect {
+        let key = positionKey(for: displayID)
+        if spec.rememberPosition != false && spec.fullscreen != true,
+           let saved = SurfacePositionStore.load(key: key, signature: anchorSignature) {
+            return clampedFrame(topLeft: saved, size: size, in: screen.frame)
+        }
+        return frame(for: screen, size: size)
+    }
+
     private func frame(for screen: NSScreen, size: CGSize) -> CGRect {
-        let frame = screen.visibleFrame
+        if spec.fullscreen == true {
+            return screen.frame
+        }
+
+        let visible = screen.visibleFrame
+        let full = screen.frame
         let mx = CGFloat(spec.marginX ?? 16)
         let my = CGFloat(spec.marginY ?? 16)
-        let x: CGFloat
-        let y: CGFloat
-        switch spec.anchor ?? "top-right" {
-        case "top": x = frame.midX - size.width / 2; y = frame.maxY - my - size.height
-        case "bottom": x = frame.midX - size.width / 2; y = frame.minY + my
-        case "left": x = frame.minX + mx; y = frame.midY - size.height / 2
-        case "right": x = frame.maxX - mx - size.width; y = frame.midY - size.height / 2
-        case "top-left": x = frame.minX + mx; y = frame.maxY - my - size.height
-        case "bottom-left": x = frame.minX + mx; y = frame.minY + my
-        case "bottom-right": x = frame.maxX - mx - size.width; y = frame.minY + my
-        case "center": x = frame.midX - size.width / 2; y = frame.midY - size.height / 2
+        let anchor = spec.anchor ?? (spec.x != nil || spec.y != nil ? "top-left" : "top-right")
+
+        var x: CGFloat
+        var y: CGFloat
+        switch anchor {
+        case "top": x = visible.midX - size.width / 2; y = visible.maxY - my - size.height
+        case "bottom": x = visible.midX - size.width / 2; y = visible.minY + my
+        case "left": x = visible.minX + mx; y = visible.midY - size.height / 2
+        case "right": x = visible.maxX - mx - size.width; y = visible.midY - size.height / 2
+        case "top-left": x = visible.minX + mx; y = visible.maxY - my - size.height
+        case "bottom-left": x = visible.minX + mx; y = visible.minY + my
+        case "bottom-right": x = visible.maxX - mx - size.width; y = visible.minY + my
+        case "center": x = visible.midX - size.width / 2; y = visible.midY - size.height / 2
         case "notch":
             let metrics = NotchMetrics.current()
             x = metrics.notchCenterX - size.width / 2
-            y = screen.frame.maxY - size.height
+            y = full.maxY - size.height
         default:
-            x = frame.maxX - mx - size.width; y = frame.maxY - my - size.height
+            x = visible.maxX - mx - size.width; y = visible.maxY - my - size.height
+        }
+
+        if let explicitX = spec.x {
+            let resolved = full.minX + explicitX.resolve(span: full.width)
+            x = anchor == "center" ? resolved - size.width / 2 : resolved
+        }
+        if let explicitY = spec.y {
+            let topOffset = explicitY.resolve(span: full.height)
+            let resolvedTop = full.maxY - topOffset
+            y = anchor == "center" ? resolvedTop - size.height / 2 : resolvedTop - size.height
         }
         return CGRect(x: round(x), y: round(y), width: size.width, height: size.height)
     }
@@ -184,12 +361,30 @@ private final class SurfacePanel: NSPanel {
     }
 }
 
+private final class FlippedContentView: NSView {
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+}
+
 private final class GenericSurfaceView: NSView {
     override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
     let tree: NodeLayerTree
+    var isDraggable = false
     private let clock = DisplayClock()
     private let surfaceLayer = CALayer()
+    private let contentView = FlippedContentView()
+    private let contentLayer = CALayer()
+    private let editOutlineLayer = CAShapeLayer()
+    private var blurView: NSVisualEffectView?
     private var tracking: NSTrackingArea?
+    private var isEditing = false
+    private var showingGrabCursor = false
+    private var surfaceOpacitySpring: SpringValue?
+    private var surfaceScaleSpring: SpringValue?
+    private var surfaceOffsetXSpring: SpringValue?
+    private var surfaceOffsetYSpring: SpringValue?
+    private var exitCompletion: (() -> Void)?
 
     init(frame frameRect: NSRect, scale: CGFloat) {
         self.tree = NodeLayerTree(scale: scale)
@@ -198,12 +393,133 @@ private final class GenericSurfaceView: NSView {
         layer = surfaceLayer
         surfaceLayer.isGeometryFlipped = true
         surfaceLayer.cornerCurve = .continuous
-        surfaceLayer.addSublayer(tree.rootLayer)
+
+        contentView.frame = CGRect(origin: .zero, size: frameRect.size)
+        contentView.autoresizingMask = [.width, .height]
+        contentView.wantsLayer = true
+        contentLayer.isGeometryFlipped = true
+        contentView.layer = contentLayer
+        contentLayer.addSublayer(tree.rootLayer)
+
+        editOutlineLayer.fillColor = nil
+        editOutlineLayer.strokeColor = NSColor(srgbRed: 0.22, green: 0.74, blue: 0.97, alpha: 0.9).cgColor
+        editOutlineLayer.lineWidth = 1.5
+        editOutlineLayer.lineDashPattern = [4, 3]
+        editOutlineLayer.isHidden = true
+        contentLayer.addSublayer(editOutlineLayer)
+
+        addSubview(contentView)
+
         tree.onNeedAnimation = { [weak self] in self?.startClock() }
         clock.onTick = { [weak self] dt in
             guard let self else { return }
-            if !self.tree.step(dt: dt) { self.clock.stop() }
+            let surfaceActive = self.stepSurfaceTransition(dt: dt)
+            if self.exitCompletion != nil {
+                if !surfaceActive {
+                    self.clock.stop()
+                    let done = self.exitCompletion
+                    self.exitCompletion = nil
+                    self.teardown()
+                    done?()
+                }
+                return
+            }
+            let treeActive = self.tree.step(dt: dt)
+            if !treeActive && !surfaceActive {
+                self.clock.stop()
+            }
         }
+    }
+
+    func playEnter(patch: VisualPatch, config: SpringConfig) {
+        let startOp = CGFloat(patch.opacity ?? 1)
+        let startSc = CGFloat(patch.scale ?? 1)
+        let startOX = CGFloat(patch.offsetX ?? 0)
+        let startOY = CGFloat(patch.offsetY ?? 0)
+        surfaceOpacitySpring = SpringValue(startOp, config: config)
+        surfaceScaleSpring = SpringValue(startSc, config: config)
+        surfaceOffsetXSpring = SpringValue(startOX, config: config)
+        surfaceOffsetYSpring = SpringValue(startOY, config: config)
+        surfaceOpacitySpring?.set(1, config: config)
+        surfaceScaleSpring?.set(1, config: config)
+        surfaceOffsetXSpring?.set(0, config: config)
+        surfaceOffsetYSpring?.set(0, config: config)
+        applySurfaceTransform(opacity: startOp, scale: startSc, offsetX: startOX, offsetY: startOY)
+        startClock()
+    }
+
+    func playExit(patch: VisualPatch, config: SpringConfig, completion: @escaping () -> Void) {
+        tree.onEvent = nil
+        tree.handleHover(at: nil)
+        if showingGrabCursor {
+            NSCursor.pop()
+            showingGrabCursor = false
+        }
+        exitCompletion = completion
+        let curOp = CGFloat(surfaceLayer.opacity)
+        surfaceOpacitySpring = SpringValue(curOp, config: config)
+        surfaceScaleSpring = SpringValue(surfaceScaleSpring?.value ?? 1, config: config)
+        surfaceOffsetXSpring = SpringValue(surfaceOffsetXSpring?.value ?? 0, config: config)
+        surfaceOffsetYSpring = SpringValue(surfaceOffsetYSpring?.value ?? 0, config: config)
+        surfaceOpacitySpring?.set(CGFloat(patch.opacity ?? 0), config: config)
+        surfaceScaleSpring?.set(CGFloat(patch.scale ?? 1), config: config)
+        surfaceOffsetXSpring?.set(CGFloat(patch.offsetX ?? 0), config: config)
+        surfaceOffsetYSpring?.set(CGFloat(patch.offsetY ?? 0), config: config)
+        startClock()
+    }
+
+    private func stepSurfaceTransition(dt: CGFloat) -> Bool {
+        guard surfaceOpacitySpring != nil || surfaceScaleSpring != nil || surfaceOffsetXSpring != nil || surfaceOffsetYSpring != nil else {
+            return false
+        }
+        var active = false
+        if var s = surfaceOpacitySpring {
+            if s.step(dt: dt) { active = true }
+            surfaceOpacitySpring = s
+        }
+        if var s = surfaceScaleSpring {
+            if s.step(dt: dt) { active = true }
+            surfaceScaleSpring = s
+        }
+        if var s = surfaceOffsetXSpring {
+            if s.step(dt: dt) { active = true }
+            surfaceOffsetXSpring = s
+        }
+        if var s = surfaceOffsetYSpring {
+            if s.step(dt: dt) { active = true }
+            surfaceOffsetYSpring = s
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        applySurfaceTransform(
+            opacity: surfaceOpacitySpring?.value ?? 1,
+            scale: surfaceScaleSpring?.value ?? 1,
+            offsetX: surfaceOffsetXSpring?.value ?? 0,
+            offsetY: surfaceOffsetYSpring?.value ?? 0
+        )
+        CATransaction.commit()
+        if !active && exitCompletion == nil {
+            surfaceOpacitySpring = nil
+            surfaceScaleSpring = nil
+            surfaceOffsetXSpring = nil
+            surfaceOffsetYSpring = nil
+        }
+        return active
+    }
+
+    private func applySurfaceTransform(opacity: CGFloat, scale: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
+        surfaceLayer.opacity = Float(max(0, min(1, opacity)))
+        if scale == 1 && offsetX == 0 && offsetY == 0 {
+            surfaceLayer.sublayerTransform = CATransform3DIdentity
+            return
+        }
+        let cx = bounds.midX
+        let cy = bounds.midY
+        var t = CATransform3DIdentity
+        t = CATransform3DTranslate(t, cx + offsetX, cy + offsetY, 0)
+        t = CATransform3DScale(t, scale, scale, 1)
+        t = CATransform3DTranslate(t, -cx, -cy, 0)
+        surfaceLayer.sublayerTransform = t
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -225,23 +541,242 @@ private final class GenericSurfaceView: NSView {
         tracking = area
     }
 
-    func update(node: UINode?, background: String?, radius: CGFloat) {
+    func update(node: UINode?, spec: GenericSurfaceSpec) {
+        let radius = CGFloat(spec.radius ?? (spec.fullscreen == true ? 0 : 12))
+        configureBlur(spec.blur, appearance: spec.appearance, radius: radius)
+
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        surfaceLayer.backgroundColor = background.map { IslandPalette.parseColor($0).cgColor } ?? NSColor.clear.cgColor
+        surfaceLayer.backgroundColor = spec.background.map { IslandPalette.parseColor($0).cgColor } ?? NSColor.clear.cgColor
+        surfaceLayer.borderColor = spec.borderColor.map { IslandPalette.parseColor($0).cgColor }
+        surfaceLayer.borderWidth = CGFloat(spec.borderWidth ?? 0)
         surfaceLayer.cornerRadius = radius
         surfaceLayer.masksToBounds = radius > 0
+        contentView.frame = bounds
         CATransaction.commit()
         tree.update(node: node, in: CGRect(origin: .zero, size: bounds.size), animated: true)
+        if isEditing {
+            updateEditOutlinePath(radius: radius)
+        }
         startClock()
+    }
+
+    func setEditing(_ enabled: Bool, radius: CGFloat) {
+        isEditing = enabled
+        if enabled {
+            tree.handleHover(at: nil)
+        } else if showingGrabCursor {
+            NSCursor.pop()
+            showingGrabCursor = false
+        }
+        updateEditOutlinePath(radius: radius)
+    }
+
+    private func updateEditOutlinePath(radius: CGFloat) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        editOutlineLayer.isHidden = !isEditing
+        if isEditing {
+            editOutlineLayer.frame = bounds
+            let inset = bounds.insetBy(dx: 1, dy: 1)
+            let r = min(radius, min(inset.width, inset.height) / 2)
+            editOutlineLayer.path = CGPath(roundedRect: inset, cornerWidth: max(0, r), cornerHeight: max(0, r), transform: nil)
+        } else {
+            editOutlineLayer.path = nil
+        }
+        CATransaction.commit()
+    }
+
+    func teardown() {
+        tree.onEvent = nil
+        tree.onNeedAnimation = nil
+        tree.handleHover(at: nil)
+        if showingGrabCursor {
+            NSCursor.pop()
+            showingGrabCursor = false
+        }
+        stopClock()
+    }
+
+    private func configureBlur(_ mode: String?, appearance: String?, radius: CGFloat) {
+        guard let material = Self.blurMaterial(mode) else {
+            blurView?.removeFromSuperview()
+            blurView = nil
+            return
+        }
+        let view: NSVisualEffectView
+        if let existing = blurView {
+            view = existing
+        } else {
+            let v = NSVisualEffectView(frame: bounds)
+            v.autoresizingMask = [.width, .height]
+            v.blendingMode = .behindWindow
+            v.state = .active
+            v.wantsLayer = true
+            addSubview(v, positioned: .below, relativeTo: contentView)
+            blurView = v
+            view = v
+        }
+        view.frame = bounds
+        view.material = material
+        view.appearance = NSAppearance(named: appearance == "light" ? .aqua : .darkAqua)
+        view.layer?.cornerCurve = .continuous
+        view.layer?.cornerRadius = radius
+        view.layer?.masksToBounds = radius > 0
+    }
+
+    private static func blurMaterial(_ mode: String?) -> NSVisualEffectView.Material? {
+        switch mode?.lowercased() {
+        case "hud": return .hudWindow
+        case "popover": return .popover
+        case "sidebar": return .sidebar
+        case "menu": return .menu
+        case "under-window": return .underWindowBackground
+        case "sheet": return .sheet
+        case "header": return .headerView
+        default: return nil
+        }
     }
 
     func startClock() { clock.start() }
     func stopClock() { clock.stop() }
-    override func mouseMoved(with event: NSEvent) { tree.handleHover(at: convert(event.locationInWindow, from: nil)) }
-    override func mouseEntered(with event: NSEvent) { tree.handleHover(at: convert(event.locationInWindow, from: nil)) }
-    override func mouseExited(with event: NSEvent) { tree.handleHover(at: nil) }
-    override func mouseDown(with event: NSEvent) { if !tree.handleMouseDown(at: convert(event.locationInWindow, from: nil)) { super.mouseDown(with: event) } }
-    override func mouseDragged(with event: NSEvent) { tree.handleMouseDragged(at: convert(event.locationInWindow, from: nil)) }
-    override func mouseUp(with event: NSEvent) { _ = tree.handleMouseUp(at: convert(event.locationInWindow, from: nil)) }
+
+    override func mouseMoved(with event: NSEvent) {
+        if isEditing { return }
+        tree.handleHover(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if isEditing {
+            if !showingGrabCursor {
+                NSCursor.openHand.push()
+                showingGrabCursor = true
+            }
+            return
+        }
+        tree.handleHover(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if showingGrabCursor {
+            NSCursor.pop()
+            showingGrabCursor = false
+        }
+        if isEditing { return }
+        tree.handleHover(at: nil)
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        if isEditing {
+            window?.performDrag(with: event)
+            return
+        }
+        if !tree.handleMouseDown(at: convert(event.locationInWindow, from: nil)) {
+            if isDraggable {
+                window?.performDrag(with: event)
+            } else {
+                super.mouseDown(with: event)
+            }
+        }
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if isEditing { return }
+        if !tree.handleRightMouseDown(at: convert(event.locationInWindow, from: nil)) {
+            super.rightMouseDown(with: event)
+        }
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if isEditing { return }
+        if !tree.handleScroll(at: convert(event.locationInWindow, from: nil), deltaY: event.scrollingDeltaY) {
+            super.scrollWheel(with: event)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        if isEditing { return }
+        tree.handleMouseDragged(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if isEditing { return }
+        _ = tree.handleMouseUp(at: convert(event.locationInWindow, from: nil))
+    }
+}
+
+enum SurfacePositionStore {
+    private struct StoredEntry: Codable {
+        var x: Double
+        var y: Double
+        var signature: String?
+    }
+
+    private static var path: String {
+        let home = FileManager.default.homeDirectoryForCurrentUser.path
+        return "\(home)/Library/Application Support/quickzsh/positions.json"
+    }
+
+    private static var cache: [String: StoredEntry]?
+    private static var pendingFlush: DispatchWorkItem?
+
+    private static func readAll() -> [String: StoredEntry] {
+        if let cache { return cache }
+        guard let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let decoded = try? JSONDecoder().decode([String: StoredEntry].self, from: data) else {
+            cache = [:]
+            return [:]
+        }
+        cache = decoded
+        return decoded
+    }
+
+    private static func scheduleFlush() {
+        pendingFlush?.cancel()
+        let work = DispatchWorkItem {
+            flushNow()
+        }
+        pendingFlush = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
+    }
+
+    static func flushNow() {
+        pendingFlush?.cancel()
+        pendingFlush = nil
+        guard let cache else { return }
+        let url = URL(fileURLWithPath: path)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(cache) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+
+    static func load(key: String, signature: String) -> CGPoint? {
+        guard let entry = readAll()[key] else { return nil }
+        if let storedSig = entry.signature, storedSig != signature {
+            return nil
+        }
+        return CGPoint(x: entry.x, y: entry.y)
+    }
+
+    static func save(key: String, topLeft: CGPoint, signature: String) {
+        var map = readAll()
+        map[key] = StoredEntry(x: Double(topLeft.x), y: Double(topLeft.y), signature: signature)
+        cache = map
+        scheduleFlush()
+    }
+
+    static func removePrefix(id: String) {
+        var map = readAll()
+        let keys = map.keys.filter { $0 == id || $0.hasPrefix("\(id)@") }
+        guard !keys.isEmpty else { return }
+        for k in keys { map.removeValue(forKey: k) }
+        cache = map
+        flushNow()
+    }
+
+    static func removeAll() {
+        cache = [:]
+        flushNow()
+    }
 }

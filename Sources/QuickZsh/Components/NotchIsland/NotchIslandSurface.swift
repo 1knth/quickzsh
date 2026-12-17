@@ -238,6 +238,7 @@ final class NotchIslandSurface: NSObject {
 
     func start() {
         islandView.tabs = tabs
+        islandView.theme = spec.theme
         islandView.weather = weather.state
         islandView.timerPhase = timer.phase
         islandView.timerRemainingText = timer.formattedRemaining
@@ -266,6 +267,7 @@ final class NotchIslandSurface: NSObject {
         syncBuiltinServices()
 
         islandView.tabs = tabs
+        islandView.theme = next.theme
         islandView.timerPresetOptions = timer.presets
         syncViewState(animated: true)
     }
@@ -366,6 +368,16 @@ final class NotchIslandSurface: NSObject {
 
     private func handlePointerEvent() {
         let p = pointerInView()
+        if expansion == .idle && !menuBarGuard.isArmed && !islandView.isDragging && (p.y > 160 || p.y < -10) {
+            if !panel.ignoresMouseEvents {
+                panel.ignoresMouseEvents = true
+            }
+            if hoverInWork != nil {
+                hoverInWork?.cancel()
+                hoverInWork = nil
+            }
+            return
+        }
         let activeMargin: CGFloat = expansion == .idle ? 2 : 8
         let inside = isPointerInIsland(margin: activeMargin)
         let shouldCapture = inside || islandView.isDragging
