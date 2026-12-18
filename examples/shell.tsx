@@ -1,12 +1,21 @@
-import { MusicTab, NotchIsland, OffTab, render, Shell, TimerTab, WeatherTab } from "quickzsh";
+import { render, Shell, useScreen, Widgets } from "quickzsh";
+import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "./components/NotchIsland";
 
-render(
-  <Shell>
-    <NotchIsland>
-      <MusicTab />
-      <WeatherTab />
-      <TimerTab />
-      <OffTab />
-    </NotchIsland>
-  </Shell>,
-);
+function DefaultShell() {
+  const screen = useScreen();
+  return (
+    <Shell>
+      {screen.hasNotch && (
+        <NotchIsland>
+          <MusicTab />
+          <WeatherTab />
+          <TimerTab />
+          <OffTab />
+        </NotchIsland>
+      )}
+      <Widgets />
+    </Shell>
+  );
+}
+
+render(<DefaultShell />);

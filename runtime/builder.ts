@@ -22,7 +22,7 @@ import {
   type AtPosition,
   type VisualPatchInput,
 } from "./primitives";
-import type { AnimateMode, BlurMaterial, CoordValue, FontWeight, SpringSpec, TransitionPreset } from "./protocol";
+import type { AnimateMode, BlurMaterial, ClickThroughMode, CoordValue, FontWeight, SpringSpec, TransitionPreset } from "./protocol";
 
 export type AlignMode = "start" | "center" | "end" | "stretch";
 export type JustifyMode = "start" | "center" | "end" | "between" | "around";
@@ -195,6 +195,10 @@ export class NodeBuilder implements VNode {
     return this.with({ radius: value });
   }
 
+  earRadius(value: number): NodeBuilder {
+    return this.with({ earRadius: value });
+  }
+
   border(color: string, width = 1): NodeBuilder {
     return this.with({ borderColor: color, borderWidth: width });
   }
@@ -255,15 +259,19 @@ export class NodeBuilder implements VNode {
     return this.with({ rememberPosition: enabled });
   }
 
-  clickThrough(enabled = true): NodeBuilder {
+  clickThrough(enabled: ClickThroughMode = true): NodeBuilder {
     return this.with({ clickThrough: enabled });
+  }
+
+  suppressMenuBar(enabled = true): NodeBuilder {
+    return this.with({ suppressMenuBar: enabled });
   }
 
   screen(target: "main" | "builtin" | "all"): NodeBuilder {
     return this.with({ screen: target });
   }
 
-  level(value: "floating" | "status" | "menu" | "overlay"): NodeBuilder {
+  level(value: "floating" | "status" | "above-menu" | "menu" | "overlay"): NodeBuilder {
     return this.with({ level: value });
   }
 

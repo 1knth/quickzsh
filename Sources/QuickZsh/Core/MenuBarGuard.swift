@@ -9,7 +9,11 @@ final class MenuBarGuard {
     private var setAlpha: AlphaFn?
     private var cid: Int32 = 0
     private var armed = false
+    private var desiredArmed = false
+    private var checkInFlight = false
+    private var generation: UInt64 = 0
     private var cooldown = 0
+    private let probeQueue = DispatchQueue(label: "com.quickzsh.menubar-guard", qos: .userInteractive)
 
     var isArmed: Bool { armed }
 
@@ -29,42 +33,66 @@ final class MenuBarGuard {
     }
 
     func restore() {
+        generation &+= 1
+        desiredArmed = false
+        cooldown = 0
         if armed, let setAlpha {
             _ = setAlpha(cid, 0, 1, 1)
         }
         armed = false
     }
 
-    func update(pointerTopLeft: CGPoint, displayBounds: CGRect, islandLeft: CGFloat, islandRight: CGFloat) {
+    func update(pointerTopLeft: CGPoint, displayBounds: CGRect, zoneLeft: CGFloat, zoneRight: CGFloat) {
         guard let setAlpha else { return }
         let y = pointerTopLeft.y - displayBounds.origin.y
-        let inZone = islandRight > islandLeft
-            && pointerTopLeft.x >= islandLeft - 6
-            && pointerTopLeft.x <= islandRight + 6
+        let inZone = zoneRight > zoneLeft
+            && pointerTopLeft.x >= zoneLeft - 6
+            && pointerTopLeft.x <= zoneRight + 6
             && y >= 0 && y < 120
 
         if cooldown > 0 { cooldown -= 1 }
 
-        if inZone && !armed && cooldown == 0 {
-            if !controlCenterMenuVisible(on: displayBounds) {
-                _ = setAlpha(cid, 0, 1, 0)
-                armed = true
-            } else {
-                cooldown = 6
+        if inZone {
+            desiredArmed = true
+            if !armed && cooldown == 0 && !checkInFlight {
+                scheduleProbe(targetArmed: true, displayBounds: displayBounds)
             }
-        } else if !inZone && armed && (y <= 3 || cooldown == 0) {
-            if y <= 3 || !controlCenterMenuVisible(on: displayBounds) {
+        } else if armed {
+            desiredArmed = false
+            if y <= 3 {
+                generation &+= 1
                 _ = setAlpha(cid, 0, 1, 1)
                 armed = false
-            } else {
-                cooldown = 6
+            } else if cooldown == 0 && !checkInFlight {
+                scheduleProbe(targetArmed: false, displayBounds: displayBounds)
             }
-        } else if !inZone && !armed {
+        } else {
+            desiredArmed = false
             cooldown = 0
         }
     }
 
-    private func controlCenterMenuVisible(on displayBounds: CGRect) -> Bool {
+    private func scheduleProbe(targetArmed: Bool, displayBounds: CGRect) {
+        checkInFlight = true
+        let gen = generation
+        probeQueue.async { [weak self] in
+            let menuVisible = Self.controlCenterMenuVisible(on: displayBounds)
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.checkInFlight = false
+                guard self.generation == gen, let setAlpha = self.setAlpha else { return }
+                guard self.desiredArmed == targetArmed, self.armed != targetArmed else { return }
+                if !menuVisible {
+                    _ = setAlpha(self.cid, 0, 1, targetArmed ? 0 : 1)
+                    self.armed = targetArmed
+                } else {
+                    self.cooldown = 6
+                }
+            }
+        }
+    }
+
+    private static func controlCenterMenuVisible(on displayBounds: CGRect) -> Bool {
         guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else {
             return false
         }

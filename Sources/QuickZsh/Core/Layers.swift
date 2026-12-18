@@ -167,13 +167,28 @@ final class MarqueeTextLayer: CALayer {
         updateLayout(scrollOffset: 0)
     }
 
-    func setLayout(position: CGPoint, unscaledSize: CGSize, scale: CGFloat) {
+    func setLayout(position: CGPoint, unscaledSize: CGSize, scale: CGFloat, spring: SpringConfig? = nil) {
         if anchorPoint != .zero { anchorPoint = .zero }
         let newBounds = CGRect(origin: .zero, size: unscaledSize)
         let sizeChanged = bounds.size != newBounds.size
+        let posChanged = self.position != position
+        let animate = spring != nil && bounds.width > 0
+        let presPos = animate && posChanged ? (presentation()?.position ?? self.position) : self.position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
         if sizeChanged { bounds = newBounds }
-        if self.position != position { self.position = position }
+        if posChanged { self.position = position }
         transform = CATransform3DMakeScale(scale, scale, 1)
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: position)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
         if sizeChanged {
             lastScrollOffset = -1
             lastMaskWidth = -1
@@ -328,15 +343,57 @@ final class SymbolButtonLayer: CALayer {
         iconLayer.contents = IslandFont.symbolImage(symbol, pointSize: pointSize, weight: weight, color: tint, scale: scale)
     }
 
-    func setCenter(_ center: CGPoint, diameter: CGFloat) {
-        guard center != lastCenter || diameter != lastDiameter else { return }
+    func setCenter(_ center: CGPoint, diameter: CGFloat, spring: SpringConfig? = nil) {
+        let changed = center != lastCenter || diameter != lastDiameter
+        guard changed || spring == nil else { return }
+        let hadLayout = lastDiameter > 0
+        let posChanged = center != lastCenter
+        let sizeChanged = diameter != lastDiameter
         lastCenter = center
         lastDiameter = diameter
         let d = diameter
-        frame = CGRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d)
-        bgLayer.frame = bounds
-        bgLayer.cornerRadius = d / 2
-        iconLayer.frame = bounds
+        let newBounds = CGRect(x: 0, y: 0, width: d, height: d)
+        let mid = CGPoint(x: d / 2, y: d / 2)
+        let r = d / 2
+        let animate = spring != nil && hadLayout
+
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+        let presBgBounds = animate && sizeChanged ? (bgLayer.presentation()?.bounds ?? bgLayer.bounds) : bgLayer.bounds
+        let presBgPos = animate && sizeChanged ? (bgLayer.presentation()?.position ?? bgLayer.position) : bgLayer.position
+        let presBgRad = animate && sizeChanged ? (bgLayer.presentation()?.cornerRadius ?? bgLayer.cornerRadius) : bgLayer.cornerRadius
+        let presIconBounds = animate && sizeChanged ? (iconLayer.presentation()?.bounds ?? iconLayer.bounds) : iconLayer.bounds
+        let presIconPos = animate && sizeChanged ? (iconLayer.presentation()?.position ?? iconLayer.position) : iconLayer.position
+
+        bounds = newBounds
+        position = center
+        bgLayer.bounds = newBounds
+        bgLayer.position = mid
+        bgLayer.cornerRadius = r
+        iconLayer.bounds = newBounds
+        iconLayer.position = mid
+
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: center)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+                bgLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBgBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+                bgLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presBgPos), to: NSValue(point: mid)), forKey: "position")
+                bgLayer.add(spring.makeAnimation(keyPath: "cornerRadius", from: presBgRad, to: r), forKey: "cornerRadius")
+                iconLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presIconBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+                iconLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presIconPos), to: NSValue(point: mid)), forKey: "position")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+            bgLayer.removeAnimation(forKey: "bounds")
+            bgLayer.removeAnimation(forKey: "position")
+            bgLayer.removeAnimation(forKey: "cornerRadius")
+            iconLayer.removeAnimation(forKey: "bounds")
+            iconLayer.removeAnimation(forKey: "position")
+        }
     }
 
     func step(dt: CGFloat) -> Bool {
@@ -464,15 +521,37 @@ final class PresetPillLayer: CALayer {
         applyPaint()
     }
 
-    func setRect(_ rect: CGRect, cornerRadius: CGFloat? = nil) {
-        guard rect != lastRect || cornerRadius != lastCornerRadius else { return }
+    func setRect(_ rect: CGRect, cornerRadius: CGFloat? = nil, spring: SpringConfig? = nil) {
+        let changed = rect != lastRect || cornerRadius != lastCornerRadius
+        guard changed || spring == nil else { return }
+        let hadLayout = lastRect != .zero
+        let newBounds = CGRect(origin: .zero, size: rect.size)
+        let newPos = CGPoint(x: rect.midX, y: rect.midY)
+        let posChanged = position != newPos
+        let sizeChanged = bounds.size != newBounds.size
+        let animate = spring != nil && hadLayout
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+
         lastRect = rect
         lastCornerRadius = cornerRadius
         if anchorPoint != CGPoint(x: 0.5, y: 0.5) { anchorPoint = CGPoint(x: 0.5, y: 0.5) }
-        bounds = CGRect(origin: .zero, size: rect.size)
-        position = CGPoint(x: rect.midX, y: rect.midY)
+        bounds = newBounds
+        position = newPos
         bgLayer.frame = bounds
         bgLayer.cornerRadius = cornerRadius ?? rect.height / 2
+
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: newPos)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
 
         let labelH = labelSize.height
         if hasIcon {
@@ -719,8 +798,10 @@ final class SliderLayer: CALayer {
 
     override init() {
         super.init()
+        trackLayer.anchorPoint = CGPoint(x: 0, y: 0.5)
         trackLayer.backgroundColor = trackColor.cgColor
         trackLayer.cornerCurve = .continuous
+        fillLayer.anchorPoint = CGPoint(x: 0, y: 0.5)
         fillLayer.backgroundColor = fillColor.cgColor
         fillLayer.cornerCurve = .continuous
         knobLayer.backgroundColor = fillColor.cgColor
@@ -742,16 +823,42 @@ final class SliderLayer: CALayer {
         fatalError()
     }
 
+    func setRect(_ rect: CGRect, spring: SpringConfig? = nil) {
+        let newBounds = CGRect(origin: .zero, size: rect.size)
+        let newPos = CGPoint(x: rect.midX, y: rect.midY)
+        let hadLayout = bounds.width > 0
+        let posChanged = position != newPos
+        let sizeChanged = bounds.size != newBounds.size
+        let animate = spring != nil && hadLayout
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+
+        bounds = newBounds
+        position = newPos
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: newPos)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
+        layoutParts(spring: animate ? spring : nil)
+    }
+
     func step(dt: CGFloat) -> Bool {
         let a = hoverSpring.step(dt: dt)
         let b = dragSpring.step(dt: dt)
         let c = fillSpring.step(dt: dt)
         guard a || b || c else { return false }
-        layoutParts()
+        layoutParts(spring: nil)
         return true
     }
 
-    func layoutParts() {
+    func layoutParts(spring: SpringConfig? = nil) {
         let h = max(0, min(1, hoverSpring.value))
         let d = max(0, min(1, dragSpring.value))
         let active = max(h, d)
@@ -759,20 +866,57 @@ final class SliderLayer: CALayer {
         let midY = bounds.height / 2
         let w = bounds.width
 
-        trackLayer.frame = CGRect(x: 0, y: midY - th / 2, width: w, height: th)
-        trackLayer.cornerRadius = th / 2
-
+        let newTrackBounds = CGRect(x: 0, y: 0, width: w, height: th)
+        let newTrackPos = CGPoint(x: 0, y: midY)
         let frac = max(0, min(1, fillSpring.value))
         let fw = w * frac
-        fillLayer.frame = CGRect(x: 0, y: midY - th / 2, width: max(fw, fw > 0.1 ? th : 0), height: th)
-        fillLayer.cornerRadius = th / 2
-
+        let newFillBounds = CGRect(x: 0, y: 0, width: max(fw, fw > 0.1 ? th : 0), height: th)
         let kAlpha = showKnobOnHover ? active : 0
         let kd = knobSize + (knobDragSize - knobSize) * d
         let kx = max(kd / 2, min(w - kd / 2, fw))
-        knobLayer.frame = CGRect(x: kx - kd / 2, y: midY - kd / 2, width: kd, height: kd)
+        let newKnobBounds = CGRect(x: 0, y: 0, width: kd, height: kd)
+        let newKnobPos = CGPoint(x: kx, y: midY)
+
+        let presTrackBounds = spring != nil ? (trackLayer.presentation()?.bounds ?? trackLayer.bounds) : newTrackBounds
+        let presTrackPos = spring != nil ? (trackLayer.presentation()?.position ?? trackLayer.position) : newTrackPos
+        let presFillBounds = spring != nil ? (fillLayer.presentation()?.bounds ?? fillLayer.bounds) : newFillBounds
+        let presFillPos = spring != nil ? (fillLayer.presentation()?.position ?? fillLayer.position) : newTrackPos
+        let presKnobPos = spring != nil ? (knobLayer.presentation()?.position ?? knobLayer.position) : newKnobPos
+
+        trackLayer.bounds = newTrackBounds
+        trackLayer.position = newTrackPos
+        trackLayer.cornerRadius = th / 2
+        fillLayer.bounds = newFillBounds
+        fillLayer.position = newTrackPos
+        fillLayer.cornerRadius = th / 2
+        knobLayer.bounds = newKnobBounds
+        knobLayer.position = newKnobPos
         knobLayer.cornerRadius = kd / 2
         knobLayer.opacity = Float(kAlpha)
+
+        if let spring {
+            if presTrackBounds != newTrackBounds {
+                trackLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presTrackBounds), to: NSValue(rect: newTrackBounds)), forKey: "bounds")
+            }
+            if presTrackPos != newTrackPos {
+                trackLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presTrackPos), to: NSValue(point: newTrackPos)), forKey: "position")
+            }
+            if presFillBounds != newFillBounds {
+                fillLayer.add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presFillBounds), to: NSValue(rect: newFillBounds)), forKey: "bounds")
+            }
+            if presFillPos != newTrackPos {
+                fillLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presFillPos), to: NSValue(point: newTrackPos)), forKey: "position")
+            }
+            if presKnobPos != newKnobPos {
+                knobLayer.add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presKnobPos), to: NSValue(point: newKnobPos)), forKey: "position")
+            }
+        } else {
+            trackLayer.removeAnimation(forKey: "bounds")
+            trackLayer.removeAnimation(forKey: "position")
+            fillLayer.removeAnimation(forKey: "bounds")
+            fillLayer.removeAnimation(forKey: "position")
+            knobLayer.removeAnimation(forKey: "position")
+        }
     }
 
     func fractionFor(pointInParent p: CGPoint) -> CGFloat {
@@ -785,48 +929,54 @@ final class SliderLayer: CALayer {
     }
 }
 
-struct SwitcherItem: Equatable {
-    var id: String
-    var symbolName: String
-}
-
-final class ModeSwitcherLayer: CALayer {
+final class SegmentedLayer: CALayer {
     private let bgLayer = CALayer()
     private let hoverLayer = CALayer()
     private let indicatorLayer = CALayer()
     private var iconLayers: [CALayer] = []
 
-    private var indicatorX = SpringValue(2, config: .snappy.pixel)
+    private var indicatorX = SpringValue(2, config: .snappy)
     private var hoverAlpha = SpringValue(0, config: .snappy)
-    private var hoverX = SpringValue(2, config: .crisp.pixel)
+    private var hoverX = SpringValue(2, config: .crisp)
     private var pressScale = SpringValue(1, config: .crisp)
 
-    private var items: [SwitcherItem] = []
-    private var selectedID: String = ""
+    private var icons: [String] = []
+    private var selectedIndex: Int = 0
     private var hoveredIndex: Int?
+    private var pressedIndex: Int?
     private var scale: CGFloat = 2
+    private var pointSize: CGFloat = 11.5
+    private var weight: NSFont.Weight = .semibold
+    private var activeTint: SRGBColor = SRGBColor(IslandPalette.ink)
+    private var inactiveTint: SRGBColor = SRGBColor(IslandPalette.dim)
+    private var bgSRGB: SRGBColor = SRGBColor(r: 1, g: 1, b: 1, a: 0.09)
+    private var indicatorSRGB: SRGBColor = SRGBColor(IslandPalette.primary)
+    private var hoverSRGB: SRGBColor = SRGBColor(r: 1, g: 1, b: 1, a: 0.14)
+    private var configured = false
+    private var lastBounds: CGRect = .zero
 
-    let segWidth: CGFloat = 30
-    let totalHeight: CGFloat = 24
-    var totalWidth: CGFloat {
-        max(34, 4 + CGFloat(items.count) * segWidth)
+    private var segWidth: CGFloat {
+        guard !icons.isEmpty else { return 30 }
+        let w = bounds.width > 4 ? (bounds.width - 4) / CGFloat(icons.count) : 30
+        return max(12, w)
+    }
+
+    var needsAnimation: Bool {
+        !indicatorX.isSettled || !hoverAlpha.isSettled || !hoverX.isSettled || !pressScale.isSettled
     }
 
     override init() {
         super.init()
-        bgLayer.backgroundColor = CGColor(gray: 1, alpha: 0.09)
-        bgLayer.cornerRadius = 12
+        bgLayer.backgroundColor = bgSRGB.cgColor
         bgLayer.cornerCurve = .continuous
         addSublayer(bgLayer)
 
-        hoverLayer.backgroundColor = CGColor(gray: 1, alpha: 0.14)
-        hoverLayer.cornerRadius = 10
+        hoverLayer.backgroundColor = hoverSRGB.cgColor
         hoverLayer.cornerCurve = .continuous
         hoverLayer.opacity = 0
         addSublayer(hoverLayer)
 
-        indicatorLayer.backgroundColor = IslandPalette.primaryCG
-        indicatorLayer.cornerRadius = 10
+        indicatorLayer.backgroundColor = indicatorSRGB.cgColor
         indicatorLayer.cornerCurve = .continuous
         addSublayer(indicatorLayer)
     }
@@ -839,49 +989,178 @@ final class ModeSwitcherLayer: CALayer {
         fatalError()
     }
 
-    func configure(items: [SwitcherItem], selectedID: String, scale: CGFloat, animated: Bool) {
-        guard items != self.items || selectedID != self.selectedID || scale != self.scale else { return }
-        let countChanged = items.count != self.items.count
-        self.items = items
-        self.selectedID = selectedID
+    func configure(
+        icons: [String],
+        selectedIndex: Int,
+        scale: CGFloat,
+        pointSize: CGFloat = 11.5,
+        weight: NSFont.Weight = .semibold,
+        background: SRGBColor? = nil,
+        indicator: SRGBColor? = nil,
+        hover: SRGBColor? = nil,
+        activeTint: SRGBColor? = nil,
+        inactiveTint: SRGBColor? = nil
+    ) {
+        let clampedSel = icons.isEmpty ? 0 : max(0, min(icons.count - 1, selectedIndex))
+        let nextBg = background ?? SRGBColor(r: 1, g: 1, b: 1, a: 0.09)
+        let nextInd = indicator ?? SRGBColor(IslandPalette.primary)
+        let nextHov = hover ?? SRGBColor(r: 1, g: 1, b: 1, a: 0.14)
+        let nextActiveTint = activeTint ?? SRGBColor(IslandPalette.ink)
+        let nextInactiveTint = inactiveTint ?? SRGBColor(IslandPalette.dim)
+
+        let countChanged = icons.count != self.icons.count
+        let iconsChanged = icons != self.icons
+        let selChanged = clampedSel != self.selectedIndex
+        let styleChanged = !configured
+            || scale != self.scale
+            || pointSize != self.pointSize
+            || weight != self.weight
+            || nextActiveTint != self.activeTint
+            || nextInactiveTint != self.inactiveTint
+            || nextBg != self.bgSRGB
+            || nextInd != self.indicatorSRGB
+            || nextHov != self.hoverSRGB
+
+        guard countChanged || iconsChanged || selChanged || styleChanged else { return }
+
+        let wasConfigured = configured
+        configured = true
+        self.icons = icons
+        self.selectedIndex = clampedSel
         self.scale = scale
+        self.pointSize = pointSize
+        self.weight = weight
+        self.activeTint = nextActiveTint
+        self.inactiveTint = nextInactiveTint
+        if nextBg != bgSRGB || !wasConfigured {
+            bgSRGB = nextBg
+            bgLayer.backgroundColor = nextBg.cgColor
+        }
+        if nextInd != indicatorSRGB || !wasConfigured {
+            indicatorSRGB = nextInd
+            indicatorLayer.backgroundColor = nextInd.cgColor
+        }
+        if nextHov != hoverSRGB || !wasConfigured {
+            hoverSRGB = nextHov
+            hoverLayer.backgroundColor = nextHov.cgColor
+        }
 
         if countChanged {
             for layer in iconLayers { layer.removeFromSuperlayer() }
             iconLayers = []
-            for _ in items {
+            for _ in icons {
                 let l = CALayer()
                 l.contentsGravity = .center
                 addSublayer(l)
                 iconLayers.append(l)
             }
-            if let hoveredIndex, hoveredIndex >= items.count {
-                self.hoveredIndex = nil
-            }
+            if let hoveredIndex, hoveredIndex >= icons.count { self.hoveredIndex = nil }
+            if let pressedIndex, pressedIndex >= icons.count { self.pressedIndex = nil }
         }
 
-        let selIdx = items.firstIndex(where: { $0.id == selectedID }) ?? 0
-        let tx = 2 + CGFloat(selIdx) * segWidth
-        if animated && !countChanged {
-            indicatorX.set(tx, config: .snappy.pixel)
+        let tx = 2 + CGFloat(clampedSel) * segWidth
+        if wasConfigured && !countChanged {
+            indicatorX.set(tx, config: .snappy)
         } else {
             indicatorX.snap(tx)
         }
+        if hoveredIndex == clampedSel {
+            hoverAlpha.set(0, config: .snappy)
+            pressScale.set(1, config: .crisp)
+        }
         refreshIcons()
-        layoutNow()
+        layoutParts()
     }
 
-    func setHover(id: String?, pressed: Bool) {
-        let index = id.flatMap { target in items.firstIndex(where: { $0.id == target }) }
-        let changed = index != hoveredIndex
-        hoveredIndex = index
-        let selIdx = items.firstIndex(where: { $0.id == selectedID })
-        if let idx = index, idx != selIdx {
+    func setRect(_ rect: CGRect, spring: SpringConfig? = nil) {
+        let newBounds = CGRect(origin: .zero, size: rect.size)
+        let newPos = CGPoint(x: rect.midX, y: rect.midY)
+        let hadLayout = lastBounds.size != .zero
+        let posChanged = position != newPos
+        let sizeChanged = rect.size != lastBounds.size
+        let animate = spring != nil && hadLayout
+        let presPos = animate && posChanged ? (presentation()?.position ?? position) : position
+        let presBounds = animate && sizeChanged ? (presentation()?.bounds ?? bounds) : bounds
+
+        bounds = newBounds
+        position = newPos
+        if let spring, animate {
+            if posChanged {
+                add(spring.makeAnimation(keyPath: "position", from: NSValue(point: presPos), to: NSValue(point: newPos)), forKey: "position")
+            }
+            if sizeChanged {
+                add(spring.makeAnimation(keyPath: "bounds", from: NSValue(rect: presBounds), to: NSValue(rect: newBounds)), forKey: "bounds")
+            }
+        } else if spring == nil {
+            removeAnimation(forKey: "position")
+            removeAnimation(forKey: "bounds")
+        }
+
+        guard sizeChanged else { return }
+        lastBounds = bounds
+        let tx = 2 + CGFloat(selectedIndex) * segWidth
+        if indicatorX.isSettled {
+            indicatorX.snap(tx)
+        } else {
+            indicatorX.set(tx, config: .snappy)
+        }
+        if let hIdx = hoveredIndex {
+            hoverX.snap(2 + CGFloat(hIdx) * segWidth)
+        }
+        layoutParts()
+    }
+
+    func segmentIndex(at localPoint: CGPoint) -> Int? {
+        guard !icons.isEmpty, bounds.contains(localPoint) else { return nil }
+        let idx = Int(floor((localPoint.x - 2) / segWidth))
+        guard idx >= 0, idx < icons.count else { return nil }
+        return idx
+    }
+
+    @discardableResult
+    func updateHover(at localPoint: CGPoint?) -> Bool {
+        let idx = localPoint.flatMap(segmentIndex(at:))
+        return applyPointerState(hoverIndex: idx, pressed: pressedIndex != nil && pressedIndex == idx)
+    }
+
+    @discardableResult
+    func handleMouseDown(at localPoint: CGPoint) -> Bool {
+        let idx = segmentIndex(at: localPoint)
+        pressedIndex = idx
+        return applyPointerState(hoverIndex: idx, pressed: idx != nil)
+    }
+
+    func handleMouseUp(at localPoint: CGPoint) -> (selected: Int?, animated: Bool) {
+        let started = pressedIndex
+        pressedIndex = nil
+        let ended = segmentIndex(at: localPoint)
+        var picked: Int?
+        var anim = false
+        if let started, started == ended {
+            picked = started
+            if started != selectedIndex {
+                selectedIndex = started
+                indicatorX.set(2 + CGFloat(started) * segWidth, config: .snappy)
+                refreshIcons()
+                anim = true
+            }
+        }
+        if applyPointerState(hoverIndex: ended, pressed: false) {
+            anim = true
+        }
+        layoutParts()
+        return (picked, anim || needsAnimation)
+    }
+
+    private func applyPointerState(hoverIndex: Int?, pressed: Bool) -> Bool {
+        let changed = hoverIndex != hoveredIndex
+        hoveredIndex = hoverIndex
+        if let idx = hoverIndex, idx != selectedIndex {
             let tx = 2 + CGFloat(idx) * segWidth
             if hoverAlpha.value < 0.05 {
                 hoverX.snap(tx)
             } else {
-                hoverX.set(tx, config: .crisp.pixel)
+                hoverX.set(tx, config: .crisp)
             }
             hoverAlpha.set(pressed ? 1.5 : 1.0, config: .snappy)
             pressScale.set(pressed ? 0.92 : 1.0, config: .crisp)
@@ -889,16 +1168,19 @@ final class ModeSwitcherLayer: CALayer {
             hoverAlpha.set(0, config: .snappy)
             pressScale.set(1.0, config: .crisp)
         }
-        if changed { refreshIcons() }
+        if changed {
+            refreshIcons()
+        }
+        return needsAnimation
     }
 
-    func refreshIcons() {
-        for (idx, item) in items.enumerated() where idx < iconLayers.count {
-            let isSel = item.id == selectedID
+    private func refreshIcons() {
+        for (idx, symbol) in icons.enumerated() where idx < iconLayers.count {
+            let isSel = idx == selectedIndex
             let isHov = hoveredIndex == idx && !isSel
-            let tint = isSel ? IslandPalette.ink : (isHov ? IslandPalette.primary : IslandPalette.dim)
+            let tint = isSel ? activeTint : (isHov ? indicatorSRGB : inactiveTint)
             iconLayers[idx].contentsScale = scale
-            iconLayers[idx].contents = IslandFont.symbolImage(item.symbolName, pointSize: 11.5, weight: .semibold, color: tint, scale: scale)
+            iconLayers[idx].contents = IslandFont.symbolImage(symbol, pointSize: pointSize, weight: weight, srgb: tint, scale: scale)
         }
     }
 
@@ -908,29 +1190,34 @@ final class ModeSwitcherLayer: CALayer {
         let c = hoverX.step(dt: dt)
         let d = pressScale.step(dt: dt)
         guard a || b || c || d else { return false }
-        layoutNow()
+        layoutParts()
         return true
     }
 
-    func layoutNow() {
-        bgLayer.frame = CGRect(x: 0, y: 0, width: totalWidth, height: totalHeight)
-        hoverLayer.frame = CGRect(x: hoverX.value, y: 2, width: segWidth, height: totalHeight - 4)
+    func layoutParts() {
+        let w = bounds.width
+        let h = bounds.height
+        guard w > 0 && h > 0 else { return }
+        let sw = segWidth
+        let innerH = max(1, h - 4)
+        let innerR = innerH / 2
+
+        bgLayer.frame = bounds
+        bgLayer.cornerRadius = h / 2
+
+        hoverLayer.bounds = CGRect(origin: .zero, size: CGSize(width: sw, height: innerH))
+        hoverLayer.position = CGPoint(x: hoverX.value + sw / 2, y: 2 + innerH / 2)
+        hoverLayer.cornerRadius = innerR
         hoverLayer.opacity = Float(max(0, min(1, hoverAlpha.value)))
         let s = pressScale.value
-        hoverLayer.transform = CATransform3DMakeScale(s, s, 1)
+        hoverLayer.transform = s == 1 ? CATransform3DIdentity : CATransform3DMakeScale(s, s, 1)
 
-        indicatorLayer.frame = CGRect(x: indicatorX.value, y: 2, width: segWidth, height: totalHeight - 4)
-        indicatorLayer.isHidden = items.isEmpty
+        indicatorLayer.frame = CGRect(x: indicatorX.value, y: 2, width: sw, height: innerH)
+        indicatorLayer.cornerRadius = innerR
+        indicatorLayer.isHidden = icons.isEmpty
+
         for i in 0..<iconLayers.count {
-            iconLayers[i].frame = CGRect(x: 2 + CGFloat(i) * segWidth, y: 0, width: segWidth, height: totalHeight)
+            iconLayers[i].frame = CGRect(x: 2 + CGFloat(i) * sw, y: 0, width: sw, height: h)
         }
-    }
-
-    func segmentAt(pointInParent p: CGPoint) -> String? {
-        guard frame.contains(p), !items.isEmpty else { return nil }
-        let localX = p.x - frame.minX - 2
-        let idx = Int(floor(localX / segWidth))
-        guard idx >= 0, idx < items.count else { return nil }
-        return items[idx].id
     }
 }

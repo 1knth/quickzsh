@@ -8,6 +8,7 @@ export type NodeType =
   | "marquee"
   | "icon"
   | "button"
+  | "segmented"
   | "slider"
   | "equalizer"
   | "image"
@@ -59,6 +60,8 @@ export type TransitionSpec = TransitionPreset | VisualPatch;
 
 export type AnimateMode = "pulse" | "breathe" | "spin" | "float" | "wiggle";
 
+export type CursorStyle = "auto" | "default" | "pointer";
+
 export interface NodeStyle {
   id?: string;
   width?: number;
@@ -91,10 +94,12 @@ export interface NodeStyle {
   borderColor?: string;
   borderWidth?: number;
   radius?: number;
+  earRadius?: number;
   opacity?: number;
   scale?: number;
   rotation?: number;
   clip?: boolean;
+  cursor?: CursorStyle;
   shadow?: boolean;
   shadowColor?: string;
   shadowRadius?: number;
@@ -125,6 +130,7 @@ export interface UINode extends NodeStyle {
   maxLines?: number;
   name?: string;
   icon?: string;
+  icons?: string[];
   label?: string;
   diameter?: number;
   active?: boolean;
@@ -163,39 +169,7 @@ export interface UINode extends NodeStyle {
   children?: UINode[];
 }
 
-export interface WeatherConfig {
-  location?: string;
-  latitude?: number;
-  longitude?: number;
-}
-
-export interface NotchTheme {
-  background?: string;
-  rimColor?: string;
-  accentColor?: string;
-}
-
-export interface NotchTabSpec {
-  id: string;
-  builtin?: string;
-  icon?: string;
-  idleWingWidth?: number;
-  peekWingWidth?: number;
-  peekHeight?: number;
-  panelHeight?: number;
-  idle?: UINode;
-  peek?: UINode;
-  panel?: UINode;
-}
-
-export interface NotchIslandSpec {
-  defaultMode?: string;
-  tabs?: NotchTabSpec[];
-  weather?: WeatherConfig;
-  timerPresets?: number[];
-  spotifyEnvPath?: string;
-  theme?: NotchTheme;
-}
+export type ClickThroughMode = boolean | "auto";
 
 export interface GenericSurfaceSpec {
   anchor?: string;
@@ -208,7 +182,8 @@ export interface GenericSurfaceSpec {
   marginY?: number;
   level?: string;
   fullscreen?: boolean;
-  clickThrough?: boolean;
+  clickThrough?: ClickThroughMode;
+  suppressMenuBar?: boolean;
   draggable?: boolean;
   rememberPosition?: boolean;
   background?: string;
@@ -224,9 +199,8 @@ export interface GenericSurfaceSpec {
 }
 
 export interface SurfaceDescriptor {
-  kind: "notch-island" | "surface";
+  kind: "surface";
   id: string;
-  notchIsland?: NotchIslandSpec;
   surface?: GenericSurfaceSpec;
   root?: UINode;
 }
@@ -251,10 +225,83 @@ export interface SystemStatsSnapshot {
   memoryPercent: number;
 }
 
+export interface DisplaySnapshot {
+  id: number;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  scale: number;
+  isMain: boolean;
+  isBuiltin: boolean;
+  hasNotch: boolean;
+  notchWidth: number;
+  notchHeight: number;
+  notchCenterX: number;
+  menuBarHeight: number;
+}
+
+export interface ScreenSnapshot {
+  width: number;
+  height: number;
+  visibleWidth: number;
+  visibleHeight: number;
+  scale: number;
+  hasNotch: boolean;
+  notchWidth: number;
+  notchHeight: number;
+  notchCenterX: number;
+  menuBarHeight: number;
+  displays: DisplaySnapshot[];
+}
+
+export interface DiskSnapshot {
+  path: string;
+  totalGB: number;
+  usedGB: number;
+  freeGB: number;
+  usedPercent: number;
+}
+
+export interface NetworkSnapshot {
+  connected: boolean;
+  interfaceType: "wifi" | "ethernet" | "cellular" | "other" | "none";
+  interfaceName: string;
+  ip: string;
+  isExpensive: boolean;
+  isConstrained: boolean;
+}
+
+export interface AudioSnapshot {
+  volume: number;
+  muted: boolean;
+  deviceName: string;
+}
+
+export interface AppearanceSnapshot {
+  dark: boolean;
+  accentColor: string;
+}
+
+export type SystemTopic =
+  | "frontApp"
+  | "battery"
+  | "system"
+  | "screen"
+  | "disk"
+  | "network"
+  | "audio"
+  | "appearance";
+
 export interface SystemDataPayload {
   frontApp?: FrontAppSnapshot;
   battery?: BatterySnapshot;
   system?: SystemStatsSnapshot;
+  screen?: ScreenSnapshot;
+  disk?: DiskSnapshot;
+  network?: NetworkSnapshot;
+  audio?: AudioSnapshot;
+  appearance?: AppearanceSnapshot;
 }
 
 export interface NodePatch {
@@ -290,6 +337,6 @@ export interface HostMessage {
   value?: number;
   requestId?: string;
   args?: string[];
-  topic?: "frontApp" | "battery" | "system";
+  topic?: SystemTopic;
   data?: SystemDataPayload;
 }

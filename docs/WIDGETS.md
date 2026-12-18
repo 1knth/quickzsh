@@ -106,5 +106,5 @@ export default overlay(
 
 - **Kit:** `<Pill>`/`pill()`, `<Card>`/`card()`, `<Ring>`/`ring()`, `<Bar>`/`bar()`, `<Badge>`/`badge()`, `<Overlay>`/`overlay()`.
 - **Primitives:** `surface`, `row`, `col`, `stack`, `box`, `spacer`, `text`, `marquee`, `icon`, `btn`, `iconBtn`, `slider`, `equalizer`, `img`, `circle`, `path`, `line`.
-- **Native hooks (0% CPU when unused):** `useClock`, `useFrontApp`, `useBattery`, `useSystemStats`, `useCommand`, `useInterval`, `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `useControl`.
+- **Native & utility hooks (0% CPU when unused):** `useScreen`, `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`, `useFile`, `useClock`, `useCommand`, `useInterval`, `createContext`, `useContext`, `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `useControl`.
 - **CLI:** `quickzsh new <name> [--ts|--overlay]`, `quickzsh widgets`, `quickzsh edit [on|off|reset [id]]`, `quickzsh config`, `quickzsh status`, `quickzsh logs -f`.

@@ -47,34 +47,17 @@ struct NotchMetrics {
     var screenFrame: CGRect
     var displayID: CGDirectDisplayID
     var scale: CGFloat
+    var hasNotch: Bool
     var notchWidth: CGFloat
     var notchHeight: CGFloat
     var notchCenterX: CGFloat
 
-    static func current() -> NotchMetrics {
-        let screens = NSScreen.screens
-        let target = screens.first(where: { screen in
-            guard let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
-            return CGDisplayIsBuiltin(CGDirectDisplayID(num.uint32Value)) != 0
-        }) ?? NSScreen.main ?? screens.first
-
-        guard let screen = target else {
-            return NotchMetrics(
-                screenFrame: CGRect(x: 0, y: 0, width: 1470, height: 956),
-                displayID: CGMainDisplayID(),
-                scale: 2,
-                notchWidth: 179,
-                notchHeight: 32,
-                notchCenterX: 735
-            )
-        }
-
-        let did = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber).map {
-            CGDirectDisplayID($0.uint32Value)
-        } ?? CGMainDisplayID()
-
+    static func metrics(for screen: NSScreen) -> NotchMetrics {
+        let did = displayID(for: screen)
         let frame = screen.frame
         let safeTop = screen.safeAreaInsets.top
+        let hasAux = screen.auxiliaryTopLeftArea != nil && screen.auxiliaryTopRightArea != nil
+        let hasNotch = safeTop > 0 || hasAux
         let notchH = safeTop > 0 ? safeTop : 32
 
         let notchW: CGFloat
@@ -91,10 +74,32 @@ struct NotchMetrics {
             screenFrame: frame,
             displayID: did,
             scale: max(screen.backingScaleFactor, 1),
+            hasNotch: hasNotch,
             notchWidth: notchW,
             notchHeight: notchH,
             notchCenterX: notchCX
         )
+    }
+
+    static func current() -> NotchMetrics {
+        let screens = NSScreen.screens
+        let target = screens.first(where: { screen in
+            guard let num = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return false }
+            return CGDisplayIsBuiltin(CGDirectDisplayID(num.uint32Value)) != 0
+        }) ?? NSScreen.main ?? screens.first
+
+        guard let screen = target else {
+            return NotchMetrics(
+                screenFrame: CGRect(x: 0, y: 0, width: 1470, height: 956),
+                displayID: CGMainDisplayID(),
+                scale: 2,
+                hasNotch: false,
+                notchWidth: 179,
+                notchHeight: 32,
+                notchCenterX: 735
+            )
+        }
+        return metrics(for: screen)
     }
 
     static func displayID(for screen: NSScreen) -> CGDirectDisplayID {
@@ -475,23 +480,19 @@ enum PillShape {
     static func path(centerX: CGFloat, width: CGFloat, height: CGFloat, bottomRadius: CGFloat, earRadius: CGFloat) -> CGPath {
         let w = max(width, 20)
         let h = max(height, 10)
-        let r = min(bottomRadius, w / 2, h / 2)
-        let e = min(earRadius, h * 0.35, 14)
+        let r = max(0, min(bottomRadius, w / 2, h / 2))
+        let e = max(0, min(earRadius, h * 0.35, 14))
         let x0 = centerX - w / 2
         let x1 = centerX + w / 2
 
         let k: CGFloat = 0.58
         let p = CGMutablePath()
         p.move(to: CGPoint(x: x0 - e, y: 0))
-        if e > 0.25 {
-            p.addCurve(
-                to: CGPoint(x: x0, y: e),
-                control1: CGPoint(x: x0 - e * (1 - k), y: 0),
-                control2: CGPoint(x: x0, y: e * (1 - k))
-            )
-        } else {
-            p.addLine(to: CGPoint(x: x0, y: 0))
-        }
+        p.addCurve(
+            to: CGPoint(x: x0, y: e),
+            control1: CGPoint(x: x0 - e * (1 - k), y: 0),
+            control2: CGPoint(x: x0, y: e * (1 - k))
+        )
         p.addLine(to: CGPoint(x: x0, y: h - r))
         p.addCurve(
             to: CGPoint(x: x0 + r, y: h),
@@ -505,15 +506,11 @@ enum PillShape {
             control2: CGPoint(x: x1, y: h - r * (1 - k))
         )
         p.addLine(to: CGPoint(x: x1, y: e))
-        if e > 0.25 {
-            p.addCurve(
-                to: CGPoint(x: x1 + e, y: 0),
-                control1: CGPoint(x: x1, y: e * (1 - k)),
-                control2: CGPoint(x: x1 + e * (1 - k), y: 0)
-            )
-        } else {
-            p.addLine(to: CGPoint(x: x1, y: 0))
-        }
+        p.addCurve(
+            to: CGPoint(x: x1 + e, y: 0),
+            control1: CGPoint(x: x1, y: e * (1 - k)),
+            control2: CGPoint(x: x1 + e * (1 - k), y: 0)
+        )
         p.closeSubpath()
         return p
     }
