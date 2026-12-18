@@ -518,7 +518,29 @@ final class PresetPillLayer: CALayer {
             iconLayer.isHidden = true
             iconLayer.contents = nil
         }
+        layoutContent()
         applyPaint()
+    }
+
+    private func layoutContent() {
+        let rect = bounds
+        guard rect.width > 0, rect.height > 0 else { return }
+        let labelH = labelSize.height
+        if hasIcon {
+            let gap: CGFloat = 5
+            let contentW = iconSize + gap + labelSize.width
+            let startX = max(8, (rect.width - contentW) / 2)
+            iconLayer.frame = CGRect(x: startX, y: (rect.height - iconSize) / 2, width: iconSize, height: iconSize)
+            let labelX = startX + iconSize + gap
+            labelLayer.frame = CGRect(
+                x: labelX,
+                y: (rect.height - labelH) / 2,
+                width: max(0, rect.width - labelX - 6),
+                height: labelH + 2
+            )
+        } else {
+            labelLayer.frame = CGRect(x: 0, y: (rect.height - labelH) / 2, width: rect.width, height: labelH + 2)
+        }
     }
 
     func setRect(_ rect: CGRect, cornerRadius: CGFloat? = nil, spring: SpringConfig? = nil) {
@@ -553,22 +575,7 @@ final class PresetPillLayer: CALayer {
             removeAnimation(forKey: "bounds")
         }
 
-        let labelH = labelSize.height
-        if hasIcon {
-            let gap: CGFloat = 5
-            let contentW = iconSize + gap + labelSize.width
-            let startX = max(8, (rect.width - contentW) / 2)
-            iconLayer.frame = CGRect(x: startX, y: (rect.height - iconSize) / 2, width: iconSize, height: iconSize)
-            let labelX = startX + iconSize + gap
-            labelLayer.frame = CGRect(
-                x: labelX,
-                y: (rect.height - labelH) / 2,
-                width: max(0, rect.width - labelX - 6),
-                height: labelH + 2
-            )
-        } else {
-            labelLayer.frame = CGRect(x: 0, y: (rect.height - labelH) / 2, width: rect.width, height: labelH + 2)
-        }
+        layoutContent()
     }
 
     private func applyPaint() {
