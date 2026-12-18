@@ -99,6 +99,7 @@ const SURFACE_CSS_KEYS = new Set([
   "marginY",
   "level",
   "fullscreen",
+  "showInFullscreen",
   "clickThrough",
   "suppressMenuBar",
   "draggable",
@@ -484,6 +485,9 @@ function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>
       break;
     case "fullscreen":
       out.fullscreen = val !== "false";
+      break;
+    case "show-in-fullscreen":
+      out.showInFullscreen = val !== "false";
       break;
     case "click-through":
       out.clickThrough = val !== "false";

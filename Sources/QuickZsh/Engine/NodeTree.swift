@@ -538,6 +538,7 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var marginY: Double?
     var level: String?
     var fullscreen: Bool?
+    var showInFullscreen: Bool?
     var clickThrough: ClickThroughMode?
     var suppressMenuBar: Bool?
     var draggable: Bool?
@@ -1373,6 +1374,7 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "marginY") { s.marginY = try parseDouble() }
             else if sliceEquals(key, "level") { s.level = try parseString() }
             else if sliceEquals(key, "fullscreen") { s.fullscreen = try parseBool() }
+            else if sliceEquals(key, "showInFullscreen") { s.showInFullscreen = try parseBool() }
             else if sliceEquals(key, "clickThrough") { s.clickThrough = try parseClickThroughMode() }
             else if sliceEquals(key, "suppressMenuBar") { s.suppressMenuBar = try parseBool() }
             else if sliceEquals(key, "draggable") { s.draggable = try parseBool() }

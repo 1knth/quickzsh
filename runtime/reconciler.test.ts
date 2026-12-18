@@ -26,6 +26,7 @@ import {
   Segmented,
   setStylesheet,
   setWidgets,
+  Shell,
   Slider,
   Surface,
   Text,
@@ -1065,5 +1066,27 @@ describe("serialization", () => {
     const root = tree.surfaces[0]!.root!;
     expect(root.cursor).toBe("default");
     expect(root.earRadius).toBe(10);
+  });
+
+  test("Surface serializes showInFullscreen and popover/normal/desktop levels", () => {
+    try {
+      setStylesheet(`
+        #css-bar { level: normal; show-in-fullscreen: false; }
+      `);
+      const tree = renderTree(
+        jsxs(Shell, {
+          children: [
+            jsx(Surface, { id: "bar", level: "floating", showInFullscreen: false, children: jsx(Text, { children: "ok" }) }),
+            jsx(Surface, { id: "pop", level: "popover", children: jsx(Text, { children: "pop" }) }),
+            jsx(Surface, { id: "css-bar", children: jsx(Text, { children: "css" }) }),
+          ],
+        }),
+      );
+      expect(tree.surfaces[0]!.surface).toMatchObject({ level: "floating", showInFullscreen: false });
+      expect(tree.surfaces[1]!.surface).toMatchObject({ level: "popover" });
+      expect(tree.surfaces[2]!.surface).toMatchObject({ level: "normal", showInFullscreen: false });
+    } finally {
+      setStylesheet("");
+    }
   });
 });

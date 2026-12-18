@@ -38,7 +38,9 @@ final class GenericSurfaceController {
     }
 
     func update(spec: GenericSurfaceSpec, root: UINode?) {
-        let needsRebuild = self.spec.screen != spec.screen || self.spec.fullscreen != spec.fullscreen
+        let needsRebuild = self.spec.screen != spec.screen
+            || self.spec.fullscreen != spec.fullscreen
+            || effectiveShowInFullscreen(self.spec) != effectiveShowInFullscreen(spec)
         let specChanged = self.spec != spec
         self.spec = spec
         self.root = root
@@ -222,7 +224,9 @@ final class GenericSurfaceController {
             panel.hasShadow = spec.shadow ?? false
             panel.hidesOnDeactivate = false
             panel.level = windowLevel()
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+            panel.collectionBehavior = effectiveShowInFullscreen(spec)
+                ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+                : [.canJoinAllSpaces, .fullScreenNone, .stationary, .ignoresCycle]
             panel.acceptsMouseMovedEvents = true
             panel.isReleasedWhenClosed = false
 
@@ -377,8 +381,15 @@ final class GenericSurfaceController {
         return CGRect(x: round(x), y: round(y), width: size.width, height: size.height)
     }
 
+    private func effectiveShowInFullscreen(_ spec: GenericSurfaceSpec) -> Bool {
+        spec.showInFullscreen ?? (spec.level == "above-menu" || spec.level == "overlay")
+    }
+
     private func windowLevel() -> NSWindow.Level {
         switch spec.level ?? "floating" {
+        case "desktop": return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.backstopMenu)))
+        case "normal": return .normal
+        case "popover": return .modalPanel
         case "status": return .statusBar
         case "above-menu": return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
         case "menu": return .popUpMenu

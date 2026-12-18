@@ -182,6 +182,7 @@ export interface GenericSurfaceSpec {
   marginY?: number;
   level?: string;
   fullscreen?: boolean;
+  showInFullscreen?: boolean;
   clickThrough?: ClickThroughMode;
   suppressMenuBar?: boolean;
   draggable?: boolean;
