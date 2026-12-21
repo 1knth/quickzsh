@@ -18,6 +18,7 @@ final class GenericSurfaceController {
     private var moveObservers: [NSObjectProtocol] = []
     private var programmaticMove = false
     private var editMode = false
+    private var clickOutsideMonitors: [Any] = []
 
     init(id: String, spec: GenericSurfaceSpec, root: UINode?) {
         self.id = id
@@ -35,6 +36,7 @@ final class GenericSurfaceController {
         ) { [weak self] _ in
             self?.syncScreens()
         }
+        syncClickOutsideMonitors()
     }
 
     func update(spec: GenericSurfaceSpec, root: UINode?) {
@@ -45,6 +47,7 @@ final class GenericSurfaceController {
         self.spec = spec
         self.root = root
         guard !slots.isEmpty else { return }
+        syncClickOutsideMonitors()
         if needsRebuild {
             rebuildSlots()
         } else if specChanged {
@@ -124,6 +127,7 @@ final class GenericSurfaceController {
     func shutdown(animated: Bool = false) {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
+        removeClickOutsideMonitors()
         if animated, let exitPatch = spec.exit?.resolved, !slots.isEmpty {
             let capturedSlots = slots
             slots.removeAll()
@@ -140,6 +144,40 @@ final class GenericSurfaceController {
             return
         }
         teardownSlots()
+    }
+
+    private func syncClickOutsideMonitors() {
+        guard spec.onClickOutside != nil else {
+            removeClickOutsideMonitors()
+            return
+        }
+        guard clickOutsideMonitors.isEmpty else { return }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
+            self?.fireClickOutside()
+        }) {
+            clickOutsideMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            guard let self, !self.slots.contains(where: { $0.panel === event.window }) else { return event }
+            self.fireClickOutside()
+            return nil
+        }) {
+            clickOutsideMonitors.append(local)
+        }
+    }
+
+    private func removeClickOutsideMonitors() {
+        for monitor in clickOutsideMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        clickOutsideMonitors.removeAll()
+    }
+
+    private func fireClickOutside() {
+        if let handler = spec.onClickOutside {
+            onEvent?(id, handler, nil)
+        }
     }
 
     private func teardownSlots() {

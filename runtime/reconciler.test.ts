@@ -65,6 +65,16 @@ const inSurface = (children: Child) => jsx(Surface, { id: "test", children });
 const click = (node: UINode) => handleMessage({ type: "event", handlerId: node.onClick });
 
 describe("hooks", () => {
+  test("a surface's onClickOutside reaches the host as a handler id and runs on dispatch", async () => {
+    let dismissed = 0;
+    const tree = renderTree(jsx(Surface, { id: "pop", onClickOutside: () => dismissed++, children: jsx(Text, { children: "x" }) }));
+    const handlerId = tree.surfaces[0]!.surface!.onClickOutside!;
+    expect(typeof handlerId).toBe("string");
+
+    await handleMessage({ type: "event", handlerId });
+    expect(dismissed).toBe(1);
+  });
+
   test("state, effect cleanup, memo and ref survive re-renders", async () => {
     const log: string[] = [];
     let factoryRuns = 0;

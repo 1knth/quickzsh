@@ -271,6 +271,10 @@ export class NodeBuilder implements VNode {
     return this.with({ showInFullscreen: enabled });
   }
 
+  onClickOutside(handler: () => void): NodeBuilder {
+    return this.with({ onClickOutside: handler });
+  }
+
   screen(target: "main" | "builtin" | "all"): NodeBuilder {
     return this.with({ screen: target });
   }

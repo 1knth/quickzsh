@@ -553,6 +553,7 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var spring: SpringSpec?
     var enter: TransitionSpec?
     var exit: TransitionSpec?
+    var onClickOutside: String?
 }
 
 struct SurfaceDescriptor: Equatable {
@@ -1389,6 +1390,7 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "spring") { s.spring = try parseSpringSpec() }
             else if sliceEquals(key, "enter") { s.enter = try parseTransitionSpec() }
             else if sliceEquals(key, "exit") { s.exit = try parseTransitionSpec() }
+            else if sliceEquals(key, "onClickOutside") { s.onClickOutside = try parseString() }
             else { try skipValue() }
 
             let sep = try peek()

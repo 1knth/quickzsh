@@ -197,6 +197,7 @@ export interface GenericSurfaceSpec {
   spring?: SpringSpec;
   enter?: TransitionSpec;
   exit?: TransitionSpec;
+  onClickOutside?: string;
 }
 
 export interface SurfaceDescriptor {
