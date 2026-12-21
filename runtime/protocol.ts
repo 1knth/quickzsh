@@ -182,6 +182,7 @@ export interface GenericSurfaceSpec {
   marginY?: number;
   level?: string;
   fullscreen?: boolean;
+  showInFullscreen?: boolean;
   clickThrough?: ClickThroughMode;
   suppressMenuBar?: boolean;
   draggable?: boolean;
@@ -196,6 +197,7 @@ export interface GenericSurfaceSpec {
   spring?: SpringSpec;
   enter?: TransitionSpec;
   exit?: TransitionSpec;
+  onClickOutside?: string;
 }
 
 export interface SurfaceDescriptor {

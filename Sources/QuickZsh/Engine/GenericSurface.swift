@@ -15,9 +15,11 @@ final class GenericSurfaceController {
     private var root: UINode?
     private var slots: [WindowSlot] = []
     private var screenObserver: NSObjectProtocol?
+    private var spaceObserver: NSObjectProtocol?
     private var moveObservers: [NSObjectProtocol] = []
     private var programmaticMove = false
     private var editMode = false
+    private var clickOutsideMonitors: [Any] = []
 
     init(id: String, spec: GenericSurfaceSpec, root: UINode?) {
         self.id = id
@@ -35,14 +37,24 @@ final class GenericSurfaceController {
         ) { [weak self] _ in
             self?.syncScreens()
         }
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.syncVisibility()
+        }
+        syncClickOutsideMonitors()
     }
 
     func update(spec: GenericSurfaceSpec, root: UINode?) {
-        let needsRebuild = self.spec.screen != spec.screen || self.spec.fullscreen != spec.fullscreen
+        let needsRebuild = self.spec.screen != spec.screen
+            || self.spec.fullscreen != spec.fullscreen
         let specChanged = self.spec != spec
         self.spec = spec
         self.root = root
         guard !slots.isEmpty else { return }
+        syncClickOutsideMonitors()
         if needsRebuild {
             rebuildSlots()
         } else if specChanged {
@@ -122,6 +134,9 @@ final class GenericSurfaceController {
     func shutdown(animated: Bool = false) {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        spaceObserver = nil
+        removeClickOutsideMonitors()
         if animated, let exitPatch = spec.exit?.resolved, !slots.isEmpty {
             let capturedSlots = slots
             slots.removeAll()
@@ -138,6 +153,40 @@ final class GenericSurfaceController {
             return
         }
         teardownSlots()
+    }
+
+    private func syncClickOutsideMonitors() {
+        guard spec.onClickOutside != nil else {
+            removeClickOutsideMonitors()
+            return
+        }
+        guard clickOutsideMonitors.isEmpty else { return }
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
+            self?.fireClickOutside()
+        }) {
+            clickOutsideMonitors.append(global)
+        }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+            guard let self, !self.slots.contains(where: { $0.panel === event.window }) else { return event }
+            self.fireClickOutside()
+            return nil
+        }) {
+            clickOutsideMonitors.append(local)
+        }
+    }
+
+    private func removeClickOutsideMonitors() {
+        for monitor in clickOutsideMonitors {
+            NSEvent.removeMonitor(monitor)
+        }
+        clickOutsideMonitors.removeAll()
+    }
+
+    private func fireClickOutside() {
+        if let handler = spec.onClickOutside {
+            onEvent?(id, handler, nil)
+        }
     }
 
     private func teardownSlots() {
@@ -234,7 +283,9 @@ final class GenericSurfaceController {
             }
             panel.contentView = view
             setPanelFrame(panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
-            panel.orderFrontRegardless()
+            if isVisible(on: displayID) {
+                panel.orderFrontRegardless()
+            }
             view.update(node: root, spec: spec)
             if let enterPatch = spec.enter?.resolved {
                 view.playEnter(patch: enterPatch, config: SpringConfig.resolve(spec.spring) ?? .open)
@@ -286,6 +337,24 @@ final class GenericSurfaceController {
             slot.view.update(node: root, spec: spec)
             applyInteractionState(to: slot)
         }
+        syncVisibility()
+    }
+
+    private func syncVisibility() {
+        for slot in slots {
+            let shouldShow = isVisible(on: slot.displayID)
+            guard slot.panel.isVisible != shouldShow else { continue }
+            if shouldShow {
+                slot.panel.orderFrontRegardless()
+            } else {
+                slot.panel.orderOut(nil)
+            }
+        }
+    }
+
+    private func isVisible(on displayID: CGDirectDisplayID) -> Bool {
+        let showInFullscreen = spec.showInFullscreen ?? (spec.level == "above-menu" || spec.level == "overlay")
+        return showInFullscreen || !FullscreenSpace.isShowing(on: displayID)
     }
 
     private func surfaceSize(for screen: NSScreen) -> CGSize {
@@ -379,6 +448,9 @@ final class GenericSurfaceController {
 
     private func windowLevel() -> NSWindow.Level {
         switch spec.level ?? "floating" {
+        case "desktop": return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.backstopMenu)))
+        case "normal": return .normal
+        case "popover": return .modalPanel
         case "status": return .statusBar
         case "above-menu": return NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)) + 3)
         case "menu": return .popUpMenu

@@ -538,6 +538,7 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var marginY: Double?
     var level: String?
     var fullscreen: Bool?
+    var showInFullscreen: Bool?
     var clickThrough: ClickThroughMode?
     var suppressMenuBar: Bool?
     var draggable: Bool?
@@ -552,6 +553,7 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var spring: SpringSpec?
     var enter: TransitionSpec?
     var exit: TransitionSpec?
+    var onClickOutside: String?
 }
 
 struct SurfaceDescriptor: Equatable {
@@ -1373,6 +1375,7 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "marginY") { s.marginY = try parseDouble() }
             else if sliceEquals(key, "level") { s.level = try parseString() }
             else if sliceEquals(key, "fullscreen") { s.fullscreen = try parseBool() }
+            else if sliceEquals(key, "showInFullscreen") { s.showInFullscreen = try parseBool() }
             else if sliceEquals(key, "clickThrough") { s.clickThrough = try parseClickThroughMode() }
             else if sliceEquals(key, "suppressMenuBar") { s.suppressMenuBar = try parseBool() }
             else if sliceEquals(key, "draggable") { s.draggable = try parseBool() }
@@ -1387,6 +1390,7 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "spring") { s.spring = try parseSpringSpec() }
             else if sliceEquals(key, "enter") { s.enter = try parseTransitionSpec() }
             else if sliceEquals(key, "exit") { s.exit = try parseTransitionSpec() }
+            else if sliceEquals(key, "onClickOutside") { s.onClickOutside = try parseString() }
             else { try skipValue() }
 
             let sep = try peek()

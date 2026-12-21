@@ -21,7 +21,7 @@ import type {
   UINode,
 } from "./protocol";
 
-const EVENT_PROPS = new Set(["onClick", "onRightClick", "onScroll", "onHoverStart", "onHoverEnd", "onChange", "onCommit"]);
+const EVENT_PROPS = new Set(["onClick", "onRightClick", "onScroll", "onHoverStart", "onHoverEnd", "onChange", "onCommit", "onClickOutside"]);
 const INHERITED_TEXT_PROPS = ["color", "font", "size", "weight", "letterSpacing", "textAlign"] as const;
 const SURFACE_CONTAINER_PROPS = new Set([
   "padding",
@@ -1020,7 +1020,7 @@ function collectSurfaces(
             container[key] = value;
             hasContainer = true;
           }
-        } else if (isSurfaceCssKey(key)) {
+        } else if (isSurfaceCssKey(key) || key === "onClickOutside") {
           if (key === "blur" && value === "") continue;
           surface[key] = value;
         }

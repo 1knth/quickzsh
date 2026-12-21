@@ -267,11 +267,21 @@ export class NodeBuilder implements VNode {
     return this.with({ suppressMenuBar: enabled });
   }
 
+  showInFullscreen(enabled = true): NodeBuilder {
+    return this.with({ showInFullscreen: enabled });
+  }
+
+  onClickOutside(handler: () => void): NodeBuilder {
+    return this.with({ onClickOutside: handler });
+  }
+
   screen(target: "main" | "builtin" | "all"): NodeBuilder {
     return this.with({ screen: target });
   }
 
-  level(value: "floating" | "status" | "above-menu" | "menu" | "overlay"): NodeBuilder {
+  level(
+    value: "desktop" | "normal" | "floating" | "popover" | "status" | "above-menu" | "menu" | "overlay",
+  ): NodeBuilder {
     return this.with({ level: value });
   }
 

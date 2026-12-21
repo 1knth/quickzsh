@@ -145,8 +145,9 @@ export interface SurfaceLayoutProps {
   opacity?: number;
 }
 
-export interface SurfaceProps extends GenericSurfaceSpec, SurfaceLayoutProps, ShorthandStyle {
+export interface SurfaceProps extends Omit<GenericSurfaceSpec, "onClickOutside">, SurfaceLayoutProps, ShorthandStyle {
   id?: string;
+  onClickOutside?: () => void;
   at?: AtPosition;
   glass?: boolean | BlurMaterial;
   children?: Child;

@@ -26,6 +26,7 @@ import {
   Segmented,
   setStylesheet,
   setWidgets,
+  Shell,
   Slider,
   Surface,
   Text,
@@ -64,6 +65,16 @@ const inSurface = (children: Child) => jsx(Surface, { id: "test", children });
 const click = (node: UINode) => handleMessage({ type: "event", handlerId: node.onClick });
 
 describe("hooks", () => {
+  test("a surface's onClickOutside reaches the host as a handler id and runs on dispatch", async () => {
+    let dismissed = 0;
+    const tree = renderTree(jsx(Surface, { id: "pop", onClickOutside: () => dismissed++, children: jsx(Text, { children: "x" }) }));
+    const handlerId = tree.surfaces[0]!.surface!.onClickOutside!;
+    expect(typeof handlerId).toBe("string");
+
+    await handleMessage({ type: "event", handlerId });
+    expect(dismissed).toBe(1);
+  });
+
   test("state, effect cleanup, memo and ref survive re-renders", async () => {
     const log: string[] = [];
     let factoryRuns = 0;
@@ -1065,5 +1076,27 @@ describe("serialization", () => {
     const root = tree.surfaces[0]!.root!;
     expect(root.cursor).toBe("default");
     expect(root.earRadius).toBe(10);
+  });
+
+  test("Surface serializes showInFullscreen and popover/normal/desktop levels", () => {
+    try {
+      setStylesheet(`
+        #css-bar { level: normal; show-in-fullscreen: false; }
+      `);
+      const tree = renderTree(
+        jsxs(Shell, {
+          children: [
+            jsx(Surface, { id: "bar", level: "floating", showInFullscreen: false, children: jsx(Text, { children: "ok" }) }),
+            jsx(Surface, { id: "pop", level: "popover", children: jsx(Text, { children: "pop" }) }),
+            jsx(Surface, { id: "css-bar", children: jsx(Text, { children: "css" }) }),
+          ],
+        }),
+      );
+      expect(tree.surfaces[0]!.surface).toMatchObject({ level: "floating", showInFullscreen: false });
+      expect(tree.surfaces[1]!.surface).toMatchObject({ level: "popover" });
+      expect(tree.surfaces[2]!.surface).toMatchObject({ level: "normal", showInFullscreen: false });
+    } finally {
+      setStylesheet("");
+    }
   });
 });
