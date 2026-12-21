@@ -112,7 +112,7 @@ final class GenericSurfaceController {
     }
 
     func statusSummary() -> String {
-        let visibleCount = slots.filter { $0.panel.isVisible }.count
+        let visibleCount = slots.filter { $0.panel.alphaValue > 0 }.count
         let size = slots.first?.panel.frame.size ?? targetScreens().first.map { surfaceSize(for: $0) } ?? CGSize(width: 320, height: 120)
         let pos = spec.fullscreen == true ? "fullscreen" : (spec.x != nil || spec.y != nil) ? "custom" : (spec.anchor ?? "top-right")
         return "surface=\(id) anchor=\(pos) size=\(Int(size.width))x\(Int(size.height)) windows=\(visibleCount)/\(slots.count)"
@@ -283,9 +283,8 @@ final class GenericSurfaceController {
             }
             panel.contentView = view
             setPanelFrame(panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
-            if isVisible(on: displayID) {
-                panel.orderFrontRegardless()
-            }
+            panel.alphaValue = isVisible(on: displayID) ? 1 : 0
+            panel.orderFrontRegardless()
             view.update(node: root, spec: spec)
             if let enterPatch = spec.enter?.resolved {
                 view.playEnter(patch: enterPatch, config: SpringConfig.resolve(spec.spring) ?? .open)
@@ -342,13 +341,7 @@ final class GenericSurfaceController {
 
     private func syncVisibility() {
         for slot in slots {
-            let shouldShow = isVisible(on: slot.displayID)
-            guard slot.panel.isVisible != shouldShow else { continue }
-            if shouldShow {
-                slot.panel.orderFrontRegardless()
-            } else {
-                slot.panel.orderOut(nil)
-            }
+            slot.panel.alphaValue = isVisible(on: slot.displayID) ? 1 : 0
         }
     }
 
