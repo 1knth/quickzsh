@@ -15,6 +15,7 @@ final class GenericSurfaceController {
     private var root: UINode?
     private var slots: [WindowSlot] = []
     private var screenObserver: NSObjectProtocol?
+    private var spaceObserver: NSObjectProtocol?
     private var moveObservers: [NSObjectProtocol] = []
     private var programmaticMove = false
     private var editMode = false
@@ -36,13 +37,19 @@ final class GenericSurfaceController {
         ) { [weak self] _ in
             self?.syncScreens()
         }
+        spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.syncVisibility()
+        }
         syncClickOutsideMonitors()
     }
 
     func update(spec: GenericSurfaceSpec, root: UINode?) {
         let needsRebuild = self.spec.screen != spec.screen
             || self.spec.fullscreen != spec.fullscreen
-            || effectiveShowInFullscreen(self.spec) != effectiveShowInFullscreen(spec)
         let specChanged = self.spec != spec
         self.spec = spec
         self.root = root
@@ -127,6 +134,8 @@ final class GenericSurfaceController {
     func shutdown(animated: Bool = false) {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
+        if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
+        spaceObserver = nil
         removeClickOutsideMonitors()
         if animated, let exitPatch = spec.exit?.resolved, !slots.isEmpty {
             let capturedSlots = slots
@@ -262,9 +271,7 @@ final class GenericSurfaceController {
             panel.hasShadow = spec.shadow ?? false
             panel.hidesOnDeactivate = false
             panel.level = windowLevel()
-            panel.collectionBehavior = effectiveShowInFullscreen(spec)
-                ? [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-                : [.canJoinAllSpaces, .fullScreenNone, .stationary, .ignoresCycle]
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
             panel.acceptsMouseMovedEvents = true
             panel.isReleasedWhenClosed = false
 
@@ -276,7 +283,9 @@ final class GenericSurfaceController {
             }
             panel.contentView = view
             setPanelFrame(panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
-            panel.orderFrontRegardless()
+            if isVisible(on: displayID) {
+                panel.orderFrontRegardless()
+            }
             view.update(node: root, spec: spec)
             if let enterPatch = spec.enter?.resolved {
                 view.playEnter(patch: enterPatch, config: SpringConfig.resolve(spec.spring) ?? .open)
@@ -328,6 +337,24 @@ final class GenericSurfaceController {
             slot.view.update(node: root, spec: spec)
             applyInteractionState(to: slot)
         }
+        syncVisibility()
+    }
+
+    private func syncVisibility() {
+        for slot in slots {
+            let shouldShow = isVisible(on: slot.displayID)
+            guard slot.panel.isVisible != shouldShow else { continue }
+            if shouldShow {
+                slot.panel.orderFrontRegardless()
+            } else {
+                slot.panel.orderOut(nil)
+            }
+        }
+    }
+
+    private func isVisible(on displayID: CGDirectDisplayID) -> Bool {
+        let showInFullscreen = spec.showInFullscreen ?? (spec.level == "above-menu" || spec.level == "overlay")
+        return showInFullscreen || !FullscreenSpace.isShowing(on: displayID)
     }
 
     private func surfaceSize(for screen: NSScreen) -> CGSize {
@@ -417,10 +444,6 @@ final class GenericSurfaceController {
             y = anchor == "center" ? resolvedTop - size.height / 2 : resolvedTop - size.height
         }
         return CGRect(x: round(x), y: round(y), width: size.width, height: size.height)
-    }
-
-    private func effectiveShowInFullscreen(_ spec: GenericSurfaceSpec) -> Bool {
-        spec.showInFullscreen ?? (spec.level == "above-menu" || spec.level == "overlay")
     }
 
     private func windowLevel() -> NSWindow.Level {
