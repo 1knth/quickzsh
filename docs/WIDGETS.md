@@ -64,7 +64,7 @@ export default () => "hello";
 To move it by hand:
 
 1. Run `quickzsh edit`. Everything you can move gets a dashed outline.
-2. Drag it. The position is saved.
+2. Drag it. It snaps to the middle and edges of the screen, to other windows, and to the outline that marks its original spot. The position is saved.
 3. Click the banner at the bottom, or run `quickzsh edit off`. Everything is locked in place again.
 
 `quickzsh edit reset [id]` forgets dragged positions. Changing `at`, `marginX` or `marginY` in the code also forgets the dragged position.

@@ -4,6 +4,7 @@ import QuartzCore
 final class GenericSurfaceController {
     let id: String
     var onEvent: ((_ surfaceId: String, _ handlerId: String, _ value: Double?) -> Void)?
+    var neighborFrames: (() -> [CGRect])?
 
     private struct WindowSlot {
         let panel: NSPanel
@@ -20,6 +21,11 @@ final class GenericSurfaceController {
     private var programmaticMove = false
     private var editMode = false
     private var clickOutsideMonitors: [Any] = []
+    private var snapGuides: SnapGuides?
+
+    var windowFrames: [CGRect] {
+        slots.map(\.panel.frame)
+    }
 
     init(id: String, spec: GenericSurfaceSpec, root: UINode?) {
         self.id = id
@@ -126,6 +132,7 @@ final class GenericSurfaceController {
     func setEditMode(_ enabled: Bool) {
         guard editMode != enabled else { return }
         editMode = enabled
+        snapGuides = nil
         for slot in slots {
             applyInteractionState(to: slot)
         }
@@ -189,7 +196,34 @@ final class GenericSurfaceController {
         }
     }
 
+    private func dragInEditMode(slotIndex: Int, to dragged: CGRect) {
+        let slot = slots[slotIndex]
+        let screen = targetScreens()[slotIndex]
+        let home = frame(for: screen, size: dragged.size)
+        if snapGuides == nil {
+            snapGuides = SnapGuides(screen: screen, home: home, radius: surfaceRadius)
+        }
+        let snap = Snap(
+            dragged: dragged,
+            home: home,
+            screen: screen.visibleFrame,
+            margin: 16,
+            neighbors: neighborFrames?() ?? []
+        )
+        slot.panel.setFrameOrigin(snap.frame.origin)
+        snapGuides?.show(snap)
+    }
+
+    private func finishEditDrag(slotIndex: Int) {
+        let slot = slots[slotIndex]
+        snapGuides = nil
+        if slot.panel.frame == frame(for: targetScreens()[slotIndex], size: slot.panel.frame.size) {
+            SurfacePositionStore.removePrefix(id: positionKey(for: slot.displayID))
+        }
+    }
+
     private func teardownSlots() {
+        snapGuides = nil
         for obs in moveObservers {
             NotificationCenter.default.removeObserver(obs)
         }
@@ -281,6 +315,8 @@ final class GenericSurfaceController {
                 guard let self else { return }
                 self.onEvent?(self.id, handler, value)
             }
+            view.onEditDrag = { [weak self] frame in self?.dragInEditMode(slotIndex: index, to: frame) }
+            view.onEditDragEnd = { [weak self] in self?.finishEditDrag(slotIndex: index) }
             panel.contentView = view
             setPanelFrame(panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
             panel.alphaValue = isVisible(on: displayID) ? 1 : 0
@@ -471,6 +507,9 @@ private final class GenericSurfaceView: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     let tree: NodeLayerTree
     var isDraggable = false
+    var onEditDrag: ((CGRect) -> Void)?
+    var onEditDragEnd: (() -> Void)?
+    private var editGrabPoint: CGPoint?
     private let clock = DisplayClock()
     private let surfaceLayer = CALayer()
     private let contentView = FlippedContentView()
@@ -845,6 +884,7 @@ private final class GenericSurfaceView: NSView {
 
     func setEditing(_ enabled: Bool, radius: CGFloat) {
         isEditing = enabled
+        if !enabled { editGrabPoint = nil }
         if enabled {
             tree.handleHover(at: nil)
         } else if showingGrabCursor {
@@ -954,7 +994,7 @@ private final class GenericSurfaceView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         if isEditing {
-            window?.performDrag(with: event)
+            editGrabPoint = event.locationInWindow
             return
         }
         if !tree.handleMouseDown(at: convert(event.locationInWindow, from: nil)) {
@@ -981,12 +1021,22 @@ private final class GenericSurfaceView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if isEditing { return }
+        if isEditing {
+            guard let editGrabPoint, let window else { return }
+            let pointer = NSEvent.mouseLocation
+            let origin = CGPoint(x: pointer.x - editGrabPoint.x, y: pointer.y - editGrabPoint.y)
+            onEditDrag?(CGRect(origin: origin, size: window.frame.size))
+            return
+        }
         tree.handleMouseDragged(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseUp(with event: NSEvent) {
-        if isEditing { return }
+        if isEditing {
+            editGrabPoint = nil
+            onEditDragEnd?()
+            return
+        }
         let p = convert(event.locationInWindow, from: nil)
         _ = tree.handleMouseUp(at: p)
         if clickThroughMode == .empty {
