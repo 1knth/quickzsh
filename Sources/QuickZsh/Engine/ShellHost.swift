@@ -132,7 +132,7 @@ final class ShellHost {
                 self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
             }
             surface.neighborFrames = { [weak self] in
-                self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.windowFrames) ?? []
+                self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
             }
             surface.setEditMode(editMode)
             surfaces[desc.id] = surface
