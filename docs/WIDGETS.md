@@ -3,18 +3,18 @@
 A widget is one file in `~/.config/quickzsh/widgets/` that exports a component. Save it and it appears on screen.
 
 ```bash
-quickzsh new christina
+quickzsh new hello
 ```
 
 ```tsx
-// ~/.config/quickzsh/widgets/christina.tsx
+// ~/.config/quickzsh/widgets/hello.tsx
 import { Icon, Pill, Text, useClock } from "quickzsh";
 
 function Greeting() {
-  return <Text weight="semibold">hi christina</Text>;
+  return <Text weight="semibold">hello</Text>;
 }
 
-export default function Christina() {
+export default function Hello() {
   const { time } = useClock();
   return (
     <Pill at="top-right">
@@ -26,13 +26,13 @@ export default function Christina() {
 }
 ```
 
-The filename is the widget's id: `#christina` in CSS and `quickzsh edit reset christina` in the terminal.
+The filename is the widget's id: `#hello` in CSS and `quickzsh edit reset hello` in the terminal.
 
 ## Where files go
 
 | File | What happens |
 | --- | --- |
-| `widgets/christina.tsx` | Appears on screen |
+| `widgets/hello.tsx` | Appears on screen |
 | `widgets/_helper.ts`, `widgets/anything/*.tsx` | Ignored until a widget imports it |
 | `components/Thing.tsx` | Ignored until a widget or `shell.tsx` imports it |
 | `style.css` | Styles everything |
@@ -91,12 +91,12 @@ Use props for one widget and `style.css` for everything:
   --border: #ffffff1c;
 }
 
-#christina {
+#hello {
   padding: 8px 16px;
   color: var(--accent);
 }
 
-#christina text {
+#hello text {
   font-size: 14px;
 }
 ```
@@ -130,7 +130,7 @@ export default () => (
 
 ## Without JSX
 
-Every component has a chainable function, for plain `.ts` files (`quickzsh new christina --ts`):
+Every component has a chainable function, for plain `.ts` files (`quickzsh new hello --ts`):
 
 ```ts
 import { icon, pill, useClock } from "quickzsh";

@@ -7,10 +7,10 @@ A native macOS desktop shell toolkit where building status bars, islands, overla
 ## Quick Example
 
 ```tsx
-// ~/.config/quickzsh/widgets/christina.tsx
+// ~/.config/quickzsh/widgets/hello.tsx
 import { Icon, Pill, useClock } from "quickzsh";
 
-export default function Christina() {
+export default function Hello() {
   const { time } = useClock();
   return (
     <Pill at="top-right">
@@ -21,7 +21,7 @@ export default function Christina() {
 }
 ```
 
-Save the file and it appears. Run `quickzsh edit` to drag it where you want it. `quickzsh new christina` creates this file for you; [docs/WIDGETS.md](docs/WIDGETS.md) covers the rest.
+Save the file and it appears. Run `quickzsh edit` to drag it where you want it. `quickzsh new hello` creates this file for you; [docs/WIDGETS.md](docs/WIDGETS.md) covers the rest.
 
 ## Primitives & Capabilities
 
