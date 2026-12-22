@@ -1,6 +1,6 @@
 export type Child = VNode | string | number | boolean | null | undefined | Child[];
 
-export type ComponentFn<P = any> = (props: P) => VNode | null;
+export type ComponentFn<P = any> = (props: P) => Child;
 
 export interface VNode<P = Record<string, any>> {
   type: string | symbol | ComponentFn<any>;
@@ -27,13 +27,12 @@ export const jsxDEV = jsx;
 
 export namespace JSX {
   export type Element = VNode;
+  export type ElementType = ComponentFn;
   export interface ElementChildrenAttribute {
     children: {};
   }
   export interface IntrinsicAttributes {
     key?: string | number;
   }
-  export interface IntrinsicElements {
-    [elemName: string]: Record<string, any>;
-  }
+  export interface IntrinsicElements {}
 }

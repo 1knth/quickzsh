@@ -29,6 +29,7 @@
 | [`runtime/reconciler.ts`](../runtime/reconciler.ts) | Functional component tree reconciler, hook state keyed by tree path (`useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `createContext`, `useContext`, `useInterval`, `useClock`, `useFile`, `useCommand`, `useControl`, `useScreen`, `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`), event handler registry, patch diffing, and NDJSON stdio bridge. |
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`). |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Reusable styling kit (`Pill`, `Card`, `Badge`, `Bar`, `Ring`, `Glass`, `Divider`). |
+| [`runtime/widgets.tsx`](../runtime/widgets.tsx) | `<Widgets />`: mounts each file in `widgets/`, frames output that has no window in a `Pill`, and shows load and render problems on screen. |
 | [`runtime/runner.ts`](../runtime/runner.ts) | Entry loader, `fs.watch` hot-reload loop, and graceful error/shutdown handling. |
 
 ### Native macOS Host (`Sources/QuickZsh/`)

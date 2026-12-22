@@ -225,6 +225,11 @@ func runInit(_ dirArg: String?) -> Int32 {
     }
 }
 
+func isEmptyFile(_ path: String) -> Bool {
+    let contents = try? String(contentsOfFile: path, encoding: .utf8)
+    return contents?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+}
+
 func runNewWidget(_ subArgs: [String]) -> Int32 {
     let overlay = subArgs.contains("--overlay")
     let fluentTS = subArgs.contains("--ts") || subArgs.first(where: { !$0.hasPrefix("-") })?.hasSuffix(".ts") == true
@@ -248,7 +253,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
     let widgetsDir = "\(resolveConfigDir())/widgets"
     let ext = (fluentTS && !overlay) ? "ts" : "tsx"
     let filePath = "\(widgetsDir)/\(cleanName).\(ext)"
-    if fm.fileExists(atPath: filePath) {
+    if fm.fileExists(atPath: filePath) && !isEmptyFile(filePath) {
         fputs("Widget already exists: \(filePath)\n", stderr)
         return 1
     }
@@ -303,6 +308,9 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
     do {
         try (source + "\n").write(toFile: filePath, atomically: true, encoding: .utf8)
         print("Created \(filePath)")
+        if !overlay {
+            print("It appears at the top right. Run 'quickzsh edit' to drag it somewhere else.")
+        }
         return 0
     } catch {
         fputs("Failed to write \(filePath): \(error.localizedDescription)\n", stderr)
@@ -327,7 +335,12 @@ func runListWidgets() -> Int32 {
         return 0
     }
     for file in files {
-        let status = file.hasPrefix("_") ? "disabled" : "active"
+        var status = "active"
+        if file.hasPrefix("_") {
+            status = "disabled"
+        } else if isEmptyFile("\(widgetsDir)/\(file)") {
+            status = "empty"
+        }
         print("\(status)\t\(widgetsDir)/\(file)")
     }
     return 0

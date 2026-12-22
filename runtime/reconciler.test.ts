@@ -11,6 +11,7 @@ import {
   Card,
   Circle,
   createContext,
+  forceCommit,
   handleMessage,
   Icon,
   icon,
@@ -494,7 +495,7 @@ describe("serialization", () => {
     ]);
     try {
       const tree = renderTree(jsx(Widgets, {}));
-      expect(tree.surfaces.map((s) => s.id)).toEqual(["widget:clock", "widget:cpu"]);
+      expect(tree.surfaces.map((s) => s.id)).toEqual(["clock", "cpu"]);
     } finally {
       setWidgets([]);
     }
@@ -588,7 +589,8 @@ describe("serialization", () => {
       }),
     );
     const surface = tree.surfaces[0]!;
-    expect(surface.surface).toMatchObject({ anchor: "top-right", blur: "hud", shadow: true, draggable: true });
+    expect(surface.surface).toMatchObject({ anchor: "top-right", blur: "hud", shadow: true });
+    expect(surface.surface).not.toHaveProperty("draggable");
     expect(surface.root!.type).toBe("row");
     expect(surface.root!.children!.map((c) => (c.type === "text" ? c.text : c.type))).toEqual(["CPU 23%", "icon", "OK"]);
   });
@@ -607,7 +609,7 @@ describe("serialization", () => {
       }),
     );
     const surface = tree.surfaces[0]!;
-    expect(surface.surface).toMatchObject({ x: 40, y: "20%", blur: "hud", shadow: true, draggable: true, borderWidth: 0.75 });
+    expect(surface.surface).toMatchObject({ x: 40, y: "20%", blur: "hud", shadow: true, borderWidth: 0.75 });
     expect(surface.root!.type).toBe("column");
     expect(surface.root!.children).toHaveLength(5);
     expect(surface.root!.children![4]).toMatchObject({ type: "box", padding: 8, background: "#111", radius: 6, width: 50, height: 20 });
@@ -669,8 +671,8 @@ describe("serialization", () => {
     expect(children[2]).toMatchObject({ type: "text", text: "80%", color: "#e2e8f0" });
   });
 
-  test("One throwing drop-in widget is isolated and does not break healthy widgets", () => {
-    const errors: RuntimeMessage[] = [];
+  test("One throwing drop-in widget shows its error on screen and does not break healthy widgets", () => {
+    const messages: RuntimeMessage[] = [];
     setWidgets([
       {
         name: "broken",
@@ -681,20 +683,77 @@ describe("serialization", () => {
       { name: "ok", Component: () => pill("alive") },
     ]);
     try {
-      render(jsx(Widgets, {}), (msg) => errors.push(msg));
-      expect(errors.some((m) => m.type === "log" && m.level === "error")).toBe(true);
-      const lastCommit = errors.findLast((m) => m.type === "commit");
-      expect(lastCommit).toMatchObject({ type: "commit", surfaces: [{ id: "widget:ok" }] });
+      render(jsx(Widgets, {}), (msg) => messages.push(msg));
+      forceCommit();
+      expect(messages.filter((m) => m.type === "log")).toHaveLength(1);
+      const lastCommit = messages.findLast((m) => m.type === "commit");
+      expect(lastCommit).toMatchObject({ type: "commit", surfaces: [{ id: "broken-problem" }, { id: "ok" }] });
+      expect(JSON.stringify(lastCommit)).toContain("boom");
     } finally {
       setWidgets([]);
     }
+  });
+
+  test("a widget without a window is framed in a pill, styled by its filename, and keeps its state", async () => {
+    setStylesheet("#counter { color: #ff0000; }");
+    let increment = () => {};
+    let mounts = 0;
+    setWidgets([
+      {
+        name: "counter",
+        Component: () => {
+          const [count, setCount] = useState(0);
+          increment = () => setCount((previous) => previous + 1);
+          useEffect(() => {
+            mounts++;
+          }, []);
+          return ["count ", jsx(Icon, { name: "star" }), count];
+        },
+      },
+      { name: "hidden", Component: () => null },
+    ]);
+    try {
+      const tree = renderTree(jsx(Widgets, {}));
+      increment();
+      await Promise.resolve();
+      expect(tree.surfaces).toMatchObject([
+        {
+          id: "counter",
+          surface: { blur: "hud" },
+          root: {
+            type: "row",
+            children: [{ text: "count", color: "#ff0000" }, { type: "icon" }, { text: "1", color: "#ff0000" }],
+          },
+        },
+      ]);
+      expect(mounts).toBe(1);
+    } finally {
+      setWidgets([]);
+      setStylesheet("");
+    }
+  });
+
+  test("a load problem is shown next to the last working version of the widget", () => {
+    setWidgets([{ name: "bar", Component: () => pill("still here"), problem: "Line 3: Unexpected ;" }]);
+    try {
+      const { surfaces } = renderTree(jsx(Widgets, {}));
+      expect(surfaces.map((s) => s.id)).toEqual(["bar", "bar-problem"]);
+      expect(JSON.stringify(surfaces[1])).toContain("Line 3: Unexpected ;");
+    } finally {
+      setWidgets([]);
+    }
+  });
+
+  test("unknown elements and misspelled positions say what to use instead", () => {
+    expect(() => renderTree(jsx("div", {}))).toThrow("<div> isn't a quickzsh component");
+    expect(() => renderTree(jsx(Pill, { at: "top-rigth" }))).toThrow(`"top-rigth" isn't a position`);
   });
 
   test("Round 2 CSS & Kit edge cases: specificity, gradient/opacity, Bar/Badge shorthands, and pill.px()", () => {
     setStylesheet(`
       surface { border-radius: 8px; background: linear-gradient(to right, #111, #222); }
       pill { border-radius: 20px; background: #333; anchor: bottom-left; }
-      surface#widget:clock { opacity: 0.9; }
+      #clock { opacity: 0.9; }
       #clock .badge { background: #ef4444; }
     `);
     try {

@@ -1,8 +1,21 @@
 import { Fragment, jsx, type Child, type VNode } from "./jsx-runtime";
-import type { BlurMaterial, CoordValue, FontWeight, GenericSurfaceSpec, NodeStyle, NodeType } from "./protocol";
+import {
+  ANCHORS,
+  type AlignMode,
+  type Anchor,
+  type BlurMaterial,
+  type Color,
+  type CoordValue,
+  type FontWeight,
+  type GenericSurfaceSpec,
+  type JustifyMode,
+  type NodeStyle,
+  type NodeType,
+  type TextAlign,
+} from "./protocol";
 
 export type TextContent = string | number | boolean | null | undefined | TextContent[];
-export type AtPosition = string | [CoordValue, CoordValue];
+export type AtPosition = Anchor | [CoordValue, CoordValue];
 
 export interface ShorthandStyle {
   className?: string;
@@ -12,17 +25,17 @@ export interface ShorthandStyle {
   py?: number;
   w?: number;
   h?: number;
-  bg?: string;
+  bg?: Color;
   r?: number;
 }
 
 export interface BoxProps extends NodeStyle, ShorthandStyle {
-  color?: string;
+  color?: Color;
   font?: string;
   size?: number;
   weight?: FontWeight;
   letterSpacing?: number;
-  textAlign?: string;
+  textAlign?: TextAlign;
   onClick?: () => void;
   onRightClick?: () => void;
   onScroll?: (deltaY: number) => void;
@@ -37,8 +50,8 @@ export interface TextProps extends Omit<BoxProps, "children"> {
   letterSpacing?: number;
   size?: number;
   weight?: FontWeight;
-  color?: string;
-  textAlign?: string;
+  color?: Color;
+  textAlign?: TextAlign;
   tabular?: boolean;
   monospace?: boolean;
   maxLines?: number;
@@ -49,7 +62,7 @@ export interface IconProps extends Omit<BoxProps, "children"> {
   name: string;
   size?: number;
   weight?: FontWeight;
-  color?: string;
+  color?: Color;
 }
 
 export interface ButtonProps extends Omit<BoxProps, "children"> {
@@ -58,7 +71,7 @@ export interface ButtonProps extends Omit<BoxProps, "children"> {
   size?: number;
   diameter?: number;
   active?: boolean;
-  tint?: string;
+  tint?: Color;
   children?: TextContent;
 }
 
@@ -66,8 +79,8 @@ export interface SegmentedProps extends Omit<BoxProps, "children"> {
   icons: string[];
   value: number;
   onChange?: (index: number) => void;
-  fillColor?: string;
-  tint?: string;
+  fillColor?: Color;
+  tint?: Color;
 }
 
 export interface SliderProps extends Omit<BoxProps, "children"> {
@@ -78,13 +91,13 @@ export interface SliderProps extends Omit<BoxProps, "children"> {
   hoverHeight?: number;
   knobSize?: number;
   showKnobOnHover?: boolean;
-  fillColor?: string;
-  trackColor?: string;
+  fillColor?: Color;
+  trackColor?: Color;
 }
 
 export interface EqualizerProps extends Omit<BoxProps, "children"> {
   playing?: boolean;
-  color?: string;
+  color?: Color;
 }
 
 export interface ImageProps extends Omit<BoxProps, "children"> {
@@ -93,21 +106,21 @@ export interface ImageProps extends Omit<BoxProps, "children"> {
 
 export interface CircleProps extends Omit<BoxProps, "children"> {
   size?: number;
-  fill?: string;
-  stroke?: string;
+  fill?: Color;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   dash?: number[];
   progress?: number;
-  trackColor?: string;
+  trackColor?: Color;
 }
 
 export interface PathProps extends Omit<BoxProps, "children"> {
   d: string;
   viewBox?: [number, number, number, number];
   size?: number;
-  fill?: string;
-  stroke?: string;
+  fill?: Color;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   lineJoin?: "miter" | "round" | "bevel";
@@ -121,7 +134,7 @@ export interface LineProps extends Omit<BoxProps, "children"> {
   y1?: number;
   x2?: number;
   y2?: number;
-  stroke?: string;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   dash?: number[];
@@ -136,9 +149,9 @@ export interface SurfaceLayoutProps {
   paddingBottom?: number;
   paddingLeft?: number;
   gap?: number;
-  align?: string;
-  justify?: string;
-  borderColor?: string;
+  align?: AlignMode;
+  justify?: JustifyMode;
+  borderColor?: Color;
   borderWidth?: number;
   gradient?: string[];
   gradientDirection?: "vertical" | "horizontal" | "diagonal";
@@ -164,9 +177,9 @@ export type VisualPatchInput = {
   y?: number;
   offsetX?: number;
   offsetY?: number;
-  bg?: string;
-  background?: string;
-  borderColor?: string;
+  bg?: Color;
+  background?: Color;
+  borderColor?: Color;
   r?: number;
   radius?: number;
 };
@@ -241,6 +254,10 @@ function normalizeStyleProps<T extends Record<string, any>>(props: T): Record<st
 
 function normalizeSurfaceProps(props: SurfaceProps): Record<string, any> {
   const base = normalizeStyleProps(props);
+  const anchor = base.anchor ?? base.at;
+  if (typeof anchor === "string" && !(ANCHORS as readonly string[]).includes(anchor)) {
+    throw new Error(`"${anchor}" isn't a position. Use ${ANCHORS.join(", ")}, or [x, y].`);
+  }
   if (base.at === undefined && base.glass === undefined) return base;
   const out: Record<string, any> = {};
   for (const key in base) {

@@ -22,10 +22,20 @@ import {
   type AtPosition,
   type VisualPatchInput,
 } from "./primitives";
-import type { AnimateMode, BlurMaterial, ClickThroughMode, CoordValue, FontWeight, SpringSpec, TransitionPreset } from "./protocol";
-
-export type AlignMode = "start" | "center" | "end" | "stretch";
-export type JustifyMode = "start" | "center" | "end" | "between" | "around";
+import type {
+  AlignMode,
+  AnimateMode,
+  BlurMaterial,
+  ClickThroughMode,
+  Color,
+  CoordValue,
+  FontWeight,
+  JustifyMode,
+  ScreenTarget,
+  SpringSpec,
+  SurfaceLevel,
+  TransitionPreset,
+} from "./protocol";
 
 export class NodeBuilder implements VNode {
   readonly type: VNode["type"];
@@ -163,27 +173,27 @@ export class NodeBuilder implements VNode {
     return this.with({ appearance: mode });
   }
 
-  bg(value: string): NodeBuilder {
+  bg(value: Color): NodeBuilder {
     return this.with({ background: value });
   }
 
-  gradient(colors: string[], direction: "vertical" | "horizontal" | "diagonal" = "vertical"): NodeBuilder {
+  gradient(colors: Color[], direction: "vertical" | "horizontal" | "diagonal" = "vertical"): NodeBuilder {
     return this.with({ gradient: colors, gradientDirection: direction });
   }
 
-  color(value: string): NodeBuilder {
+  color(value: Color): NodeBuilder {
     return this.with({ color: value });
   }
 
-  tint(value: string): NodeBuilder {
+  tint(value: Color): NodeBuilder {
     return this.with({ tint: value });
   }
 
-  accent(value: string): NodeBuilder {
+  accent(value: Color): NodeBuilder {
     return this.with({ accent: value });
   }
 
-  fillColor(value: string): NodeBuilder {
+  fillColor(value: Color): NodeBuilder {
     return this.with({ fillColor: value });
   }
 
@@ -199,7 +209,7 @@ export class NodeBuilder implements VNode {
     return this.with({ earRadius: value });
   }
 
-  border(color: string, width = 1): NodeBuilder {
+  border(color: Color, width = 1): NodeBuilder {
     return this.with({ borderColor: color, borderWidth: width });
   }
 
@@ -275,13 +285,11 @@ export class NodeBuilder implements VNode {
     return this.with({ onClickOutside: handler });
   }
 
-  screen(target: "main" | "builtin" | "all"): NodeBuilder {
+  screen(target: ScreenTarget): NodeBuilder {
     return this.with({ screen: target });
   }
 
-  level(
-    value: "desktop" | "normal" | "floating" | "popover" | "status" | "above-menu" | "menu" | "overlay",
-  ): NodeBuilder {
+  level(value: SurfaceLevel): NodeBuilder {
     return this.with({ level: value });
   }
 
@@ -337,15 +345,15 @@ export class NodeBuilder implements VNode {
     return this.with({ diameter: value });
   }
 
-  fill(color: string): NodeBuilder {
+  fill(color: Color): NodeBuilder {
     return this.with({ fill: color });
   }
 
-  stroke(color: string, width?: number): NodeBuilder {
+  stroke(color: Color, width?: number): NodeBuilder {
     return width !== undefined ? this.with({ stroke: color, strokeWidth: width }) : this.with({ stroke: color });
   }
 
-  track(color: string): NodeBuilder {
+  track(color: Color): NodeBuilder {
     return this.with({ trackColor: color });
   }
 
