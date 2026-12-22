@@ -47,6 +47,19 @@ final class CrispTextLayer: CATextLayer {
         }
     }
 
+    static func wrappedHeight(text: String, font: NSFont, letterSpacing: CGFloat, width: CGFloat, maxLines: Int) -> CGFloat {
+        let string = NSAttributedString(
+            string: text,
+            attributes: [.font: font, .paragraphStyle: paraLeftWrap, .kern: letterSpacing]
+        )
+        let full = string.boundingRect(
+            with: CGSize(width: width, height: .greatestFiniteMagnitude),
+            options: .usesLineFragmentOrigin
+        )
+        let lineHeight = (font.ascender - font.descender + font.leading) * paraLeftWrap.lineHeightMultiple
+        return ceil(min(full.height, lineHeight * CGFloat(maxLines)))
+    }
+
     func configure(
         text: String,
         font: NSFont,

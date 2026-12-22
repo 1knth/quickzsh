@@ -89,7 +89,7 @@ final class GenericSurfaceController {
                 let nextSize = surfaceSize(for: screen)
                 if slot.panel.frame.size != nextSize {
                     let nextFrame: CGRect
-                    if shouldRememberPosition(for: slot.displayID) || editMode {
+                    if shouldRememberPosition(for: slot.displayID) {
                         let old = slot.panel.frame
                         nextFrame = clampedFrame(
                             topLeft: CGPoint(x: old.minX, y: old.maxY),
@@ -207,7 +207,7 @@ final class GenericSurfaceController {
     }
 
     private func applyInteractionState(to slot: WindowSlot) {
-        let canDragInEdit = editMode && spec.fullscreen != true
+        let canDragInEdit = editMode && spec.fullscreen != true && spec.rememberPosition != false
         let mode: ClickThroughMode = canDragInEdit
             ? .disabled
             : (spec.clickThrough ?? (spec.fullscreen == true ? .all : .disabled))

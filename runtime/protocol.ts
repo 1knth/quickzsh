@@ -1,20 +1,71 @@
-export type NodeType =
-  | "box"
-  | "row"
-  | "column"
-  | "stack"
-  | "spacer"
-  | "text"
-  | "marquee"
-  | "icon"
-  | "button"
-  | "segmented"
-  | "slider"
-  | "equalizer"
-  | "image"
-  | "circle"
-  | "path"
-  | "line";
+export const NODE_TYPES = [
+  "box",
+  "row",
+  "column",
+  "stack",
+  "spacer",
+  "text",
+  "marquee",
+  "icon",
+  "button",
+  "segmented",
+  "slider",
+  "equalizer",
+  "image",
+  "circle",
+  "path",
+  "line",
+] as const;
+
+export type NodeType = (typeof NODE_TYPES)[number];
+
+export const ANCHORS = [
+  "top-left",
+  "top",
+  "top-right",
+  "left",
+  "center",
+  "right",
+  "bottom-left",
+  "bottom",
+  "bottom-right",
+  "notch",
+] as const;
+
+export type Anchor = (typeof ANCHORS)[number];
+
+export type ScreenTarget = "main" | "builtin" | "all";
+
+export type SurfaceLevel =
+  | "desktop"
+  | "normal"
+  | "floating"
+  | "popover"
+  | "status"
+  | "above-menu"
+  | "menu"
+  | "overlay";
+
+export type AlignMode = "start" | "center" | "end" | "stretch";
+
+export type JustifyMode = "start" | "center" | "end" | "between" | "around";
+
+export type TextAlign = "left" | "center" | "right";
+
+export type Color =
+  | "primary"
+  | "dim"
+  | "faint"
+  | "accent"
+  | "white"
+  | "black"
+  | "clear"
+  | "ink"
+  | "surface"
+  | "track"
+  | "rim"
+  | "notch"
+  | (string & {});
 
 export type FontWeight =
   | "ultralight"
@@ -49,8 +100,8 @@ export interface VisualPatch {
   rotation?: number;
   offsetX?: number;
   offsetY?: number;
-  background?: string;
-  borderColor?: string;
+  background?: Color;
+  borderColor?: Color;
   radius?: number;
 }
 
@@ -79,19 +130,19 @@ export interface NodeStyle {
   paddingBottom?: number;
   paddingLeft?: number;
   gap?: number;
-  align?: string;
-  justify?: string;
-  position?: string;
+  align?: AlignMode;
+  justify?: JustifyMode;
+  position?: "relative" | "absolute";
   x?: number;
   y?: number;
   top?: number;
   left?: number;
   right?: number;
   bottom?: number;
-  background?: string;
+  background?: Color;
   gradient?: string[];
   gradientDirection?: "vertical" | "horizontal" | "diagonal";
-  borderColor?: string;
+  borderColor?: Color;
   borderWidth?: number;
   radius?: number;
   earRadius?: number;
@@ -101,7 +152,7 @@ export interface NodeStyle {
   clip?: boolean;
   cursor?: CursorStyle;
   shadow?: boolean;
-  shadowColor?: string;
+  shadowColor?: Color;
   shadowRadius?: number;
   shadowOpacity?: number;
   shadowOffsetY?: number;
@@ -123,8 +174,8 @@ export interface UINode extends NodeStyle {
   letterSpacing?: number;
   size?: number;
   weight?: FontWeight;
-  color?: string;
-  textAlign?: string;
+  color?: Color;
+  textAlign?: TextAlign;
   tabular?: boolean;
   monospace?: boolean;
   maxLines?: number;
@@ -134,18 +185,18 @@ export interface UINode extends NodeStyle {
   label?: string;
   diameter?: number;
   active?: boolean;
-  tint?: string;
+  tint?: Color;
   value?: number;
   baseHeight?: number;
   hoverHeight?: number;
   knobSize?: number;
   showKnobOnHover?: boolean;
-  fillColor?: string;
-  trackColor?: string;
+  fillColor?: Color;
+  trackColor?: Color;
   playing?: boolean;
   src?: string;
-  fill?: string;
-  stroke?: string;
+  fill?: Color;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   lineJoin?: "miter" | "round" | "bevel";
@@ -172,23 +223,23 @@ export interface UINode extends NodeStyle {
 export type ClickThroughMode = boolean | "auto";
 
 export interface GenericSurfaceSpec {
-  anchor?: string;
-  screen?: string;
+  anchor?: Anchor;
+  screen?: ScreenTarget;
   x?: CoordValue;
   y?: CoordValue;
   width?: number;
   height?: number;
   marginX?: number;
   marginY?: number;
-  level?: string;
+  level?: SurfaceLevel;
   fullscreen?: boolean;
   showInFullscreen?: boolean;
   clickThrough?: ClickThroughMode;
   suppressMenuBar?: boolean;
   draggable?: boolean;
   rememberPosition?: boolean;
-  background?: string;
-  borderColor?: string;
+  background?: Color;
+  borderColor?: Color;
   borderWidth?: number;
   blur?: BlurMaterial;
   appearance?: "dark" | "light";

@@ -10,7 +10,6 @@ export {
   handleMessage,
   render,
   renderTree,
-  setWidgets,
   unmount,
   useAppearance,
   useAudio,
@@ -31,10 +30,9 @@ export {
   useScreen,
   useState,
   useSystemStats,
-  Widgets,
   type Context,
   type ControlHandler,
   type FileSnapshot,
-  type LoadedWidget,
   type Send,
 } from "./reconciler";
+export { setWidgets, Widgets, type LoadedWidget } from "./widgets";

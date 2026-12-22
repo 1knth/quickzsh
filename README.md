@@ -7,40 +7,29 @@ A native macOS desktop shell toolkit where building status bars, islands, overla
 ## Quick Example
 
 ```tsx
-import { Shell, Surface, Row, Text, Icon, Button, Widgets, useState, useClock, render } from "quickzsh";
+// ~/.config/quickzsh/widgets/christina.tsx
+import { Icon, Pill, useClock } from "quickzsh";
 
-function StatusPill() {
-  const [count, setCount] = useState(0);
+export default function Christina() {
   const { time } = useClock();
   return (
-    <Surface id="counter" anchor="bottom" width={220} height={34} marginY={28}>
-      <Row background="#000000ee" radius={17} paddingX={12} gap={8} align="center" justify="between">
-        <Row gap={6} align="center">
-          <Icon name="clock.fill" size={12} />
-          <Text size={12} weight="medium" tabular>{time}</Text>
-        </Row>
-        <Button icon="plus" size={11} diameter={22} onClick={() => setCount((c) => c + 1)} />
-        <Text size={12} weight="semibold" tabular>{count}</Text>
-      </Row>
-    </Surface>
+    <Pill at="top-right">
+      <Icon name="heart.fill" size={12} color="#f472b6" />
+      {time}
+    </Pill>
   );
 }
-
-render(
-  <Shell>
-    <StatusPill />
-    <Widgets />
-  </Shell>
-);
 ```
+
+Save the file and it appears. Run `quickzsh edit` to drag it where you want it. `quickzsh new christina` creates this file for you; [docs/WIDGETS.md](docs/WIDGETS.md) covers the rest.
 
 ## Primitives & Capabilities
 
 ### Core Runtime (`quickzsh`)
 
-- **`<Shell>` & `<Widgets />`**: Root container plus automatic drop-in loader for `~/.config/quickzsh/widgets/*.{ts,tsx}` with per-widget error isolation and live error toast HUD.
+- **`<Shell>` & `<Widgets />`**: Root container plus automatic drop-in loader for `~/.config/quickzsh/widgets/*.{ts,tsx}` with per-widget error isolation. A widget that fails shows what is wrong on screen until you fix it.
 - **3 ways to style**: hot-reloading `~/.config/quickzsh/style.css` (`:root` variables, `#id`/`.class`/descendant selectors, inherited text styles), SwiftUI-style fluent `.` builder (`pill()`, `card()`, `ring()`, `bar()`, `overlay()`), or JSX kit (`<Pill>`, `<Card>`, `<Ring>`, `<Bar>`, `<Badge>`).
-- **On-screen Edit Mode (`quickzsh edit`)**: drag any widget into place with live outline + persisted multi-monitor positions (`quickzsh edit reset` to revert).
+- **On-screen Edit Mode (`quickzsh edit`)**: drag any outlined window into place with persisted multi-monitor positions (`quickzsh edit reset` to revert). Outside edit mode everything stays put.
 - **`<Surface>` & `<Overlay>`**: Auto-sized or fixed borderless `NSPanel` windows with exact `x`/`y` (points or `"50%"`), edge/corner/notch `anchor`, `level` (`"desktop"` | `"normal"` | `"floating"` | `"popover"` | `"status"` | `"above-menu"` | `"menu"` | `"overlay"`), `showInFullscreen` (defaults to `true` only for `"above-menu"` / `"overlay"` so bars and widgets stay off native macOS fullscreen Spaces), `onClickOutside` (runs on any click outside the surface; a click on another quickzsh surface only runs the handler), `clickThrough` (`true` | `false` | `"auto"` transparent-area passthrough), optional `suppressMenuBar`, native macOS `blur` (`NSVisualEffectView`), `shadow`, persisted `draggable` positions, and multi-screen targeting (`main`, `builtin`, `all`).
 - **Layout**: `<Box>`, `<Row>`, `<Column>`, `<Stack>`, `<Spacer>` with flexbox alignment, padding, gap, borders, `gradient`, `shadow`, `cursor` (`"auto"` | `"default"` | `"pointer"`), continuous corner radii, concave top `earRadius`, `x`/`y` positioning, and spring presets (`"open"` | `"close"` | `"snappy"` | `"crisp"` | `"soft"` | `"bouncy"` | `"gentle"` | `"wobbly"`).
 - **Vector Shapes & Controls**: `<Circle>` (progress rings + arcs), `<Path>` (SVG path `d` + `viewBox`), `<Line>`, `<Text>`, `<Marquee>`, `<Icon>` (SF Symbols), `<Button>`, `<Segmented>`, `<Slider>`, `<Equalizer>`, `<Image>`.
@@ -103,5 +92,5 @@ quickzsh ctl <surface-id> <cmd...>        # dispatch to any Surface's useControl
 
 ## Documentation
 
-- [Widgets & Drawing Guide](docs/WIDGETS.md) — drop-in `widgets/`, auto-sized glass surfaces, `<Overlay>`, vector shapes (`<Circle>`, `<Path>`, `<Line>`), and theming.
+- [Widgets](docs/WIDGETS.md) — where files go, how to write a widget, how to place it, styling and animation.
 - [Architecture & Internals](docs/ARCHITECTURE.md) — custom TSX reconciler, NDJSON bridge, native layout & Core Animation layer engine, and WindowServer spring physics.

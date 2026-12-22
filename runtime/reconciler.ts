@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { basename, dirname, resolve } from "node:path";
 import { getCssVersion, hasCssRules, isSurfaceCssKey, resolveCssForNode, splitClassList, type CssElementInfo } from "./css";
 import { Fragment, jsx, type Child, type ComponentFn, type VNode } from "./jsx-runtime";
+import { NODE_TYPES } from "./protocol";
 import type {
   AppearanceSnapshot,
   AudioSnapshot,
@@ -39,28 +40,9 @@ const SURFACE_CONTAINER_PROPS = new Set([
   "opacity",
 ]);
 const STRUCTURAL_TAGS = new Set(["surface", "widget-scope"]);
+const NODE_TAGS = new Set<string>(NODE_TYPES);
 const INHERITED_TEXT_SET = new Set<string>(INHERITED_TEXT_PROPS);
 const CONTAINER_TAGS = new Set(["surface", "row", "column", "box", "stack"]);
-
-export interface LoadedWidget {
-  name: string;
-  Component: ComponentFn<Record<string, never>>;
-}
-
-let registeredWidgets: LoadedWidget[] = [];
-
-export function setWidgets(widgets: LoadedWidget[]) {
-  registeredWidgets = widgets;
-  forceEpoch++;
-}
-
-export function Widgets(): VNode {
-  return jsx(Fragment, {
-    children: registeredWidgets.map(({ name, Component }) =>
-      jsx("widget-scope", { name, children: jsx(Component, {}) }, name),
-    ),
-  });
-}
 
 type Cleanup = void | (() => void);
 type EventHandler = (value?: number) => void;
@@ -98,7 +80,7 @@ interface Instance {
   lastWidgetScope: string | undefined;
   lastCssVersion: number;
   lastForceEpoch: number;
-  lastVNode: VNode | null;
+  lastVNode: Child;
   consumedContexts: Array<{ ctx: Context<any>; value: any }>;
   cachedNodes: RenderNode[];
   cachedHandlers: Array<[string, EventHandler]>;
@@ -119,6 +101,7 @@ const componentIds = new WeakMap<ComponentFn, number>();
 const visited = new Set<string>();
 const visitedProviders = new Set<string>();
 const ancestorStack: CssElementInfo[] = [];
+const reportedWidgetProblems = new Map<string, string>();
 
 let nextComponentId = 0;
 let forceEpoch = 0;
@@ -192,7 +175,7 @@ function formatDate(now: Date): string {
 }
 
 export function getCurrentWidgetId(): string | undefined {
-  return currentWidgetScope ? `widget:${currentWidgetScope}` : undefined;
+  return currentWidgetScope;
 }
 
 export function getCurrentAncestors(): CssElementInfo[] {
@@ -761,7 +744,7 @@ function renderChildInto(
     currentParentInstance = instance;
     instance.children.length = 0;
 
-    let output: VNode | null;
+    let output: Child;
     const outStart = out.length;
     const handlerStart = commitHandlers.length;
     const providerStart = commitProviders.length;
@@ -835,34 +818,47 @@ function renderChildInto(
     return;
   }
   if (tag === "widget-scope") {
-    const scopeName = String(props.name ?? "");
-    const prevScope = currentWidgetScope;
+    const scopeName: string = props.name;
+    const contentPath = `${path}:widget:${scopeName}`;
+    const renderInScope = (content: Child, renderPath: string) => {
+      const nodes: RenderNode[] = [];
+      renderChildInto(content, renderPath, undefined, inheritedText, cssActive, contextDirty, scopeName, nodes);
+      return nodes;
+    };
+    const previousScope = currentWidgetScope;
     currentWidgetScope = scopeName;
+    let children: RenderNode[];
     try {
-      const children: RenderNode[] = [];
-      renderChildInto(
-        props.children,
-        `${path}:widget:${scopeName}`,
-        undefined,
-        inheritedText,
-        cssActive,
-        contextDirty,
-        scopeName,
-        children,
-      );
-      out.push({ __structural: true, type: "widget-scope", key, props: { name: scopeName }, children });
-    } catch (error) {
-      const send = root?.send ?? sendToHost;
-      send({ type: "log", level: "error", message: `Widget '${scopeName}' failed: ${String(error)}` });
+      children = renderInScope(props.children, contentPath);
+      if (children.length > 0 && !children.some(containsSurface)) {
+        const content = jsx("widget-content", { path: contentPath, children: props.children });
+        children = renderInScope(jsx(props.frame, { children: content }), `${contentPath}:frame`);
+      }
+      reportedWidgetProblems.delete(scopeName);
+    } catch (thrown) {
+      const { message, stack } = thrown instanceof Error ? thrown : new Error(String(thrown));
+      if (reportedWidgetProblems.get(scopeName) !== message) {
+        reportedWidgetProblems.set(scopeName, message);
+        root!.send({ type: "log", level: "warn", message: `Widget '${scopeName}' failed: ${stack}` });
+      }
+      children = renderInScope(jsx(props.problem, { name: scopeName, message }), `${contentPath}:problem`);
     } finally {
-      currentWidgetScope = prevScope;
+      currentWidgetScope = previousScope;
     }
+    out.push({ __structural: true, type: "widget-scope", key, props: { name: scopeName }, children });
     return;
+  }
+  if (tag === "widget-content") {
+    renderChildInto(props.children, props.path, undefined, inheritedText, cssActive, contextDirty, widgetScope, out);
+    return;
+  }
+  if (tag !== "surface" && !NODE_TAGS.has(tag)) {
+    throw new Error(`<${tag}> isn't a quickzsh component. Use Row, Column, Box or Text.`);
   }
 
   const hostPath = `${path}:${tag}`;
   const isStructural = STRUCTURAL_TAGS.has(tag);
-  const effectiveId = props.id ?? (tag === "surface" && widgetScope ? `widget:${widgetScope}` : undefined);
+  const effectiveId = props.id ?? (tag === "surface" ? widgetScope : undefined);
 
   let rawClassName: string | undefined;
   let parsedClasses: string[] | undefined;
@@ -957,6 +953,11 @@ function renderChildInto(
   }
 }
 
+function containsSurface(node: RenderNode): boolean {
+  if ("__structural" in node && node.type === "surface") return true;
+  return node.children !== undefined && (node.children as RenderNode[]).some(containsSurface);
+}
+
 function toRoot(nodes: RenderNode[]): UINode | undefined {
   if (nodes.length === 0) return undefined;
   if (nodes.length === 1) {
@@ -982,7 +983,7 @@ function collectSurfaces(
   out: SurfaceDescriptor[],
 ) {
   const allocateId = (explicitId?: string): string => {
-    const base = explicitId || (scope ? `widget:${scope}` : "surface");
+    const base = explicitId || scope || "surface";
     if (!usedIds.has(base)) {
       usedIds.add(base);
       return base;
@@ -1284,6 +1285,7 @@ export function unmount() {
     }
   }
   instances.clear();
+  reportedWidgetProblems.clear();
   providerValues.clear();
   handlers.clear();
   controls.clear();

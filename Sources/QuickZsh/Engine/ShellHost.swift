@@ -265,10 +265,10 @@ final class ShellHost {
         detail.weight = "medium"
         detail.color = "primary"
         detail.maxLines = 2
+        detail.maxWidth = 340
 
         let col = UINode(type: .column)
         col.gap = 2
-        col.maxWidth = 340
         col.children = [title, detail]
 
         let row = UINode(type: .row)
@@ -343,7 +343,7 @@ final class ShellHost {
         icon.color = "#38bdf8"
 
         let label = UINode(type: .text)
-        label.text = "Edit Mode — drag widgets · click here to finish"
+        label.text = "Edit Mode — drag anything outlined · click here to finish"
         label.size = 12
         label.weight = "semibold"
         label.color = "primary"

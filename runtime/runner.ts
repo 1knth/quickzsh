@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import { setStylesheet } from "./css";
-import { Fragment } from "./jsx-runtime";
 import type { HostMessage } from "./protocol";
-import { forceCommit, handleMessage, sendToHost, setWidgets, unmount, type LoadedWidget } from "./reconciler";
+import { forceCommit, handleMessage, sendToHost, unmount } from "./reconciler";
+import { setWidgets, type LoadedWidget } from "./widgets";
 
 const RELOAD_DEBOUNCE_MS = 15;
 
@@ -25,8 +25,14 @@ const cssPath = join(entryDirectory, "style.css");
 
 console.log = console.info = console.debug = console.error;
 
+function describeError(error: any): string {
+  const first = error?.errors?.[0] ?? error;
+  const message = first?.message ?? String(first);
+  return first?.position ? `Line ${first.position.line}: ${message}` : message;
+}
+
 function logError(error: unknown) {
-  sendToHost({ type: "log", level: "error", message: Bun.inspect(error) });
+  sendToHost({ type: "log", level: "error", message: `${describeError(error)}\n${Bun.inspect(error)}` });
 }
 
 let reloadSeq = 0;
@@ -36,32 +42,22 @@ function isActiveWidgetFile(file: string): boolean {
   return !file.startsWith(".") && !file.startsWith("_") && /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file);
 }
 
-async function importWidget(file: string, cacheBust: boolean): Promise<LoadedWidget | null> {
+async function importWidget(file: string, cacheBust: boolean, previous?: LoadedWidget): Promise<LoadedWidget> {
   const fullPath = join(widgetsDir, file);
   const spec = cacheBust ? `${fullPath}?v=${++reloadSeq}` : fullPath;
+  const name = basename(file, extname(file));
   try {
-    const mod = await import(spec);
-    const name = basename(file, extname(file));
-    if (typeof mod.default === "function") {
-      return { name, Component: mod.default };
+    if (readFileSync(fullPath, "utf8").trim() === "") {
+      return { name, problem: `${file} is empty. Run "quickzsh new ${file}" to fill it in.` };
     }
-    if (Array.isArray(mod.default)) {
-      const items = mod.default;
-      return { name, Component: () => ({ type: Fragment, props: { children: items } }) };
+    const exported = (await import(spec)).default;
+    if (exported === undefined) {
+      return { name, problem: `${file} needs an "export default" in front of the component to show.` };
     }
-    if (mod.default && typeof mod.default === "object" && "type" in mod.default) {
-      const element = mod.default;
-      return { name, Component: () => element };
-    }
-    sendToHost({
-      type: "log",
-      level: "warn",
-      message: `Widget '${file}' skipped: missing default export (component or element)`,
-    });
-    return null;
+    return { name, Component: typeof exported === "function" ? exported : () => exported };
   } catch (error) {
-    logError(error);
-    return null;
+    sendToHost({ type: "log", level: "warn", message: `Widget '${file}' failed to load: ${Bun.inspect(error)}` });
+    return { name, Component: previous?.Component, problem: describeError(error) };
   }
 }
 
@@ -90,10 +86,9 @@ async function loadWidgets(changedFiles?: Set<string>): Promise<LoadedWidget[]> 
       const cached = widgetCache.get(file);
       const mustReload = !cached || cached.mtimeMs !== mtimeMs || (changedFiles !== undefined && changedFiles.has(file));
       if (!mustReload) return cached.widget;
-      const loaded = await importWidget(file, changedFiles !== undefined);
-      if (loaded) widgetCache.set(file, { mtimeMs, widget: loaded });
-      else widgetCache.delete(file);
-      return loaded;
+      const widget = await importWidget(file, changedFiles !== undefined, cached?.widget);
+      widgetCache.set(file, { mtimeMs, widget });
+      return widget;
     }),
   );
 

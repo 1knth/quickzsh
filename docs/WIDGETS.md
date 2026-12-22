@@ -1,44 +1,89 @@
-# Building Widgets, Styling with CSS & Fluent Builder
+# Widgets
 
-Write widgets in **whichever style feels cleanest** — pure `.ts` SwiftUI-style fluent chaining, minimal JSX, or zero-prop semantic widgets styled globally from `style.css`.
+A widget is one file in `~/.config/quickzsh/widgets/` that exports a component. Save it and it appears on screen.
 
-Drop any `.ts` or `.tsx` file into `$(quickzsh config)/widgets/` (default `~/.config/quickzsh/widgets/`) and export a default component, element, or array of elements. Saving any `.ts`, `.tsx`, or `.css` file hot-reloads in ~30ms.
-
-Run `quickzsh new clock` (JSX), `quickzsh new clock --ts` (fluent `.ts`), or `quickzsh new hud --overlay` to scaffold a widget immediately.
-
----
-
-## 1. SwiftUI-Style Fluent Builder (Zero JSX, Pure `.ts`)
-
-Type `.` and autocomplete every modifier — no angle brackets, no closing tags, no prop clutter:
-
-```ts
-// ~/.config/quickzsh/widgets/system.ts
-import { pill, icon, ring, useFrontApp, useBattery, useSystemStats } from "quickzsh";
-
-export default () =>
-  pill(
-    icon("sparkles").color("#34d399"),
-    useFrontApp().name || "Desktop",
-    ring(useBattery().percent / 100).size(18),
-    `CPU ${useSystemStats().cpu}%`,
-  ).at("bottom-left");
+```bash
+quickzsh new christina
 ```
-
----
-
-## 2. Clean Semantic Widgets + Hot-Reloading `style.css`
-
-Keep widgets tiny with zero style props, and control your whole desktop theme from `~/.config/quickzsh/style.css`:
 
 ```tsx
-// ~/.config/quickzsh/widgets/clock.tsx
-import { Pill, useClock } from "quickzsh";
-export default () => <Pill id="clock" at="top-right">{useClock().time}</Pill>;
+// ~/.config/quickzsh/widgets/christina.tsx
+import { Icon, Pill, Text, useClock } from "quickzsh";
+
+function Greeting() {
+  return <Text weight="semibold">hi christina</Text>;
+}
+
+export default function Christina() {
+  const { time } = useClock();
+  return (
+    <Pill at="top-right">
+      <Icon name="heart.fill" size={12} color="#f472b6" />
+      <Greeting />
+      {time}
+    </Pill>
+  );
+}
 ```
 
+The filename is the widget's id: `#christina` in CSS and `quickzsh edit reset christina` in the terminal.
+
+## Where files go
+
+| File | What happens |
+| --- | --- |
+| `widgets/christina.tsx` | Appears on screen |
+| `widgets/_helper.ts`, `widgets/anything/*.tsx` | Ignored until a widget imports it |
+| `components/Thing.tsx` | Ignored until a widget or `shell.tsx` imports it |
+| `style.css` | Styles everything |
+| `shell.tsx` | The root. `<Widgets />` in it loads the `widgets/` folder |
+
+## Windows and content
+
+A **window** is what sits on your screen. **Content** goes inside a window.
+
+| Window | Use it for |
+| --- | --- |
+| `<Pill>` | One row of content |
+| `<Card>` | A column of content, with an optional `title` and `icon` |
+| `<Surface>` | A bare window you style yourself, such as a bar |
+| `<Overlay>` | Drawing across the whole screen |
+
+Content is `Row`, `Column`, `Stack`, `Box`, `Spacer`, `Text`, `Marquee`, `Icon`, `Image`, `Button`, `Slider`, `Segmented`, `Equalizer`, `Badge`, `Ring`, `Bar`, `Circle`, `Path`, `Line`, and your own components.
+
+A widget that returns only content gets a `<Pill>` around it, so this works too:
+
+```tsx
+export default () => "hello";
+```
+
+## Placing a widget
+
+`at` is where a window starts: `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, `notch`, or `[x, y]` from the top left of the screen in points or percent (`at={[40, "50%"]}`). `marginX` and `marginY` set the distance from the edge.
+
+To move it by hand:
+
+1. Run `quickzsh edit`. Everything you can move gets a dashed outline.
+2. Drag it. The position is saved.
+3. Click the banner at the bottom, or run `quickzsh edit off`. Everything is locked in place again.
+
+`quickzsh edit reset [id]` forgets dragged positions. Changing `at`, `marginX` or `marginY` in the code also forgets the dragged position.
+
+Two props change this for one window: `draggable` lets you drag it at any time, and `rememberPosition={false}` keeps it where the code puts it, even in edit mode. An `<Overlay>` can't be dragged; move its shapes with `x` and `y`.
+
+Two widgets with the same `at` start on top of each other. Move one in edit mode or give it a different `at`.
+
+## When something is wrong
+
+A card in the bottom right names the file and the problem, and stays until you fix it. After a typo, the last working version of the widget stays on screen as well. `quickzsh logs -f` has the full error.
+
+Opening `~/.config/quickzsh` in an editor with TypeScript support autocompletes positions, colors and props, and underlines typos before you save.
+
+## Styling
+
+Use props for one widget and `style.css` for everything:
+
 ```css
-/* ~/.config/quickzsh/style.css */
 :root {
   --accent: #38bdf8;
   --glass: hud;
@@ -46,65 +91,49 @@ export default () => <Pill id="clock" at="top-right">{useClock().time}</Pill>;
   --border: #ffffff1c;
 }
 
-#clock {
+#christina {
   padding: 8px 16px;
-  border-radius: 20px;
   color: var(--accent);
 }
 
-#clock text {
+#christina text {
   font-size: 14px;
-  font-weight: 600;
 }
 ```
 
-Supported CSS: `:root` custom properties + `var(--name, fallback)`, `#id`, `.class`, tag selectors (`surface`, `pill`, `card`, `badge`, `row`, `column`, `box`, `text`, `icon`, `button`, `circle`, `path`, `line`), descendant selectors (`#clock text`, `.card .badge`), inherited text styles (`color`, `font-size`, `font-weight`, `font-family`, `letter-spacing`), `padding`, `gap`, `background` / `linear-gradient(...)`, `border`, `border-radius`, `backdrop-filter` / `blur`, `box-shadow`, `opacity`, `transform: scale(...) rotate(...)`, and `spring`.
+Supported CSS: `:root` custom properties and `var(--name, fallback)`, `#id`, `.class`, tag selectors (`surface`, `pill`, `card`, `badge`, `row`, `column`, `box`, `text`, `icon`, `button`, `circle`, `path`, `line`), descendant selectors, inherited text styles (`color`, `font-size`, `font-weight`, `font-family`, `letter-spacing`), `padding`, `gap`, `background`, `linear-gradient(...)`, `border`, `border-radius`, `backdrop-filter`, `box-shadow`, `opacity`, `transform: scale(...) rotate(...)`, and `spring`.
 
----
+## Live data
 
-## 3. On-Screen Visual Edit Mode (`quickzsh edit`)
+Call a hook and the widget updates by itself: `useClock`, `useBattery`, `useSystemStats`, `useFrontApp`, `useNetwork`, `useAudio`, `useDisk`, `useScreen`, `useAppearance`, `useFile`, `useCommand`, `useInterval`. `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback` and `useContext` work as in React. `useControl` receives `quickzsh ctl <id> <command>`.
 
-Stop guessing `(x, y)` coordinates:
+## Animation
 
-```bash
-quickzsh edit             # toggle edit mode (dashed outline + drag ANY widget anywhere)
-quickzsh edit off         # lock positions (or click the bottom Edit Mode banner)
-quickzsh edit reset       # reset all saved positions (or: quickzsh edit reset <id>)
-```
+- **`enter` / `exit`:** `"fade"`, `"pop"`, `"zoom"`, `"slide-up"`, `"slide-down"`, `"slide-left"`, `"slide-right"`, or `{ opacity, scale, rotate, x, y }`.
+- **`hover` / `press`:** `{ scale, background, ... }`, or `:hover` and `:active` in CSS.
+- **`spring`:** `"open"`, `"close"`, `"snappy"`, `"crisp"`, `"soft"`, `"bouncy"`, `"gentle"`, `"wobbly"`, `"none"`, `{ duration, bounce }`, or `{ stiffness, damping }`. `delay` staggers it.
+- **`animate`:** `"pulse"`, `"breathe"`, `"spin"`, `"float"`, `"wiggle"`, with an optional `animateDuration`.
 
-Dragged positions persist in `~/Library/Application Support/quickzsh/positions.json` across reloads and restarts, and automatically clamp on-screen if monitors change.
+## Drawing on the screen
 
----
+```tsx
+import { Line, Overlay, Path, Ring } from "quickzsh";
 
-## 4. Draw Anywhere on Screen (`<Overlay>` / `overlay()`)
-
-```ts
-import { overlay, ring, path, line } from "quickzsh";
-
-export default overlay(
-  ring(0.78, "78%").x(80).y(90).size(56),
-  line(80, 160, 220, 160).stroke("#ffffff44", 1.5).dash([4, 4]),
-  path("M 0 24 Q 35 0 70 18 T 140 8").x(80).y(175).stroke("#60a5fa", 2.5).lineCap("round"),
+export default () => (
+  <Overlay>
+    <Ring x={80} y={90} size={56} value={0.78} label="78%" />
+    <Line x1={80} y1={160} x2={220} y2={160} stroke="#ffffff44" strokeWidth={1.5} dash={[4, 4]} />
+    <Path x={80} y={175} d="M 0 24 Q 35 0 70 18 T 140 8" stroke="#60a5fa" strokeWidth={2.5} />
+  </Overlay>
 );
 ```
 
----
+## Without JSX
 
-## 5. 120Hz Native Animations (Zero IPC)
+Every component has a chainable function, for plain `.ts` files (`quickzsh new christina --ts`):
 
-- **Enter & Exit Presence (`enter` / `exit`):** Presets (`"fade"`, `"pop"`, `"zoom"`, `"slide-up"`, `"slide-down"`, `"slide-left"`, `"slide-right"`) or custom `{ opacity, scale, rotate, x, y }` on any node OR `<Surface>`/`pill()`. Unmounted nodes finish their exit spring before removal; re-mounting mid-exit reclaims live momentum.
-- **Zero-IPC Interactive States (`hover` / `press` & CSS `:hover` / `:active`):** Runs directly in Swift on Core Animation at 120Hz with RK4 color, radius, scale, offset, and rotation springs — zero round-trip to Bun:
-  ```css
-  .chip { background: #ffffff14; spring: bouncy; }
-  .chip:hover { transform: scale(1.08) translateY(-2px); background: #ffffff28; }
-  .chip:active { transform: scale(0.94); }
-  ```
-- **Custom Springs (`spring`):** Presets (`"open"`, `"close"`, `"snappy"`, `"crisp"`, `"soft"`, `"bouncy"`, `"gentle"`, `"wobbly"`, `"none"`), SwiftUI-style `{ duration: 0.45, bounce: 0.35 }`, or raw `{ stiffness, damping }`, plus staggered `delay` (seconds / `ms` in CSS).
-- **Native Ambient Loops (`animate`):** `"pulse"`, `"breathe"`, `"spin"`, `"float"`, `"wiggle"` with optional `animateDuration` (0% Bun CPU).
+```ts
+import { icon, pill, useClock } from "quickzsh";
 
-## 6. Quick Reference
-
-- **Kit:** `<Pill>`/`pill()`, `<Card>`/`card()`, `<Ring>`/`ring()`, `<Bar>`/`bar()`, `<Badge>`/`badge()`, `<Overlay>`/`overlay()`.
-- **Primitives:** `surface`, `row`, `col`, `stack`, `box`, `spacer`, `text`, `marquee`, `icon`, `btn`, `iconBtn`, `slider`, `equalizer`, `img`, `circle`, `path`, `line`.
-- **Native & utility hooks (0% CPU when unused):** `useScreen`, `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`, `useFile`, `useClock`, `useCommand`, `useInterval`, `createContext`, `useContext`, `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `useControl`.
-- **CLI:** `quickzsh new <name> [--ts|--overlay]`, `quickzsh widgets`, `quickzsh edit [on|off|reset [id]]`, `quickzsh config`, `quickzsh status`, `quickzsh logs -f`.
+export default () => pill(icon("sparkles").color("accent"), useClock().time).at("top-right");
+```

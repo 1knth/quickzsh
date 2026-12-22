@@ -28,7 +28,18 @@ enum FlexLayout {
                 monospace: node.monospace ?? false,
                 family: node.font
             )
-            base = IslandFont.measure(node.text ?? "", font: font, letterSpacing: CGFloat(node.letterSpacing ?? 0))
+            let text = node.text ?? ""
+            let letterSpacing = CGFloat(node.letterSpacing ?? 0)
+            let singleLine = IslandFont.measure(text, font: font, letterSpacing: letterSpacing)
+            let maxLines = node.maxLines ?? 1
+            if maxLines > 1, let width = (node.width ?? node.maxWidth).map({ CGFloat($0) }), singleLine.width > width {
+                let height = CrispTextLayer.wrappedHeight(
+                    text: text, font: font, letterSpacing: letterSpacing, width: width, maxLines: maxLines
+                )
+                base = CGSize(width: width, height: height)
+            } else {
+                base = singleLine
+            }
         case .button:
             if let label = node.label, !label.isEmpty {
                 let fontSize = CGFloat(node.size ?? 11.5)
