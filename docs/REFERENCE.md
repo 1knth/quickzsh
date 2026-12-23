@@ -46,7 +46,7 @@ The log is `~/Library/Logs/quickzsh.log`.
 | `id` | The widget's filename | Name used by CSS, `ctl` and `edit reset` |
 | `at` | `"top-right"` | A named position or `[x, y]` |
 | `marginX`, `marginY` | `16` | Distance from the screen edge |
-| `width`, `height` | Fits the content | Fixed size |
+| `width`, `height` | Fits the content | Fixed size. `width` also takes a share of the screen, such as `"100%"` |
 | `screen` | `"main"` | `"main"`, `"builtin"` or `"all"` |
 | `level` | `"floating"` | Stacking order, from lowest: `"desktop"`, `"normal"`, `"floating"`, `"popover"`, `"status"`, `"above-menu"`, `"menu"`, `"overlay"` |
 | `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible over full-screen apps |

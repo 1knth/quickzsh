@@ -227,7 +227,7 @@ export interface GenericSurfaceSpec {
   screen?: ScreenTarget;
   x?: CoordValue;
   y?: CoordValue;
-  width?: number;
+  width?: CoordValue;
   height?: number;
   marginX?: number;
   marginY?: number;

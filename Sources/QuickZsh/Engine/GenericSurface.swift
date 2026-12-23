@@ -397,8 +397,9 @@ final class GenericSurfaceController {
         if spec.fullscreen == true {
             return screen.frame.size
         }
-        if let w = spec.width, let h = spec.height {
-            return CGSize(width: max(1, CGFloat(w)), height: max(1, CGFloat(h)))
+        let fixedWidth = spec.width?.resolve(span: screen.frame.width)
+        if let w = fixedWidth, let h = spec.height {
+            return CGSize(width: max(1, w), height: max(1, CGFloat(h)))
         }
         let measured: CGSize
         if let root {
@@ -406,7 +407,7 @@ final class GenericSurfaceController {
         } else {
             measured = CGSize(width: 320, height: 120)
         }
-        let w = spec.width.map { CGFloat($0) } ?? (measured.width > 0 ? ceil(measured.width) : 320)
+        let w = fixedWidth ?? (measured.width > 0 ? ceil(measured.width) : 320)
         let h = spec.height.map { CGFloat($0) } ?? (measured.height > 0 ? ceil(measured.height) : 120)
         return CGSize(width: max(1, w), height: max(1, h))
     }
