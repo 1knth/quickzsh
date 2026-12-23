@@ -70,12 +70,16 @@ cat > "${APP_STAGE}/Contents/Info.plist" <<'PLIST'
   <true/>
   <key>NSHighResolutionCapable</key>
   <true/>
+  <key>NSBluetoothAlwaysUsageDescription</key>
+  <string>Your widgets use Bluetooth to show and connect your devices.</string>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Your widgets control apps such as Spotify and Music.</string>
 </dict>
 </plist>
 PLIST
 
 SIGN_IDENTITY="${QUICKZSH_SIGN_IDENTITY:-}"
-if [[ -z "$SIGN_IDENTITY" ]] && security find-identity -v -p codesigning 2>/dev/null | grep -q '"QuickZsh Local Signing"'; then
+if [[ -z "$SIGN_IDENTITY" ]] && security find-identity -p codesigning 2>/dev/null | grep -q '"QuickZsh Local Signing"'; then
   SIGN_IDENTITY="QuickZsh Local Signing"
 fi
 if [[ -z "$SIGN_IDENTITY" ]]; then
