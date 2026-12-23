@@ -77,6 +77,16 @@ Two widgets with the same `at` start on top of each other. Move one in edit mode
 
 A card in the bottom right names the file and the problem, and stays until you fix it. After a typo, the last working version of the widget stays on screen as well. `quickzsh logs -f` has the full error.
 
+| Problem | Fix |
+| --- | --- |
+| "Hooks can only be called while a component renders" | A hook such as `useClock()` is outside the function. Write `export default () => pill(useClock().time)`, not `export default pill(useClock().time)` |
+| "needs an `export default`" | Put `export default` in front of the component to show |
+| The widget doesn't appear | Check `quickzsh widgets`. Names starting with `_` are ignored |
+| It won't move in edit mode | It has `rememberPosition={false}`, or it is an `<Overlay>` |
+| It disappears over full-screen apps | Add `showInFullscreen` |
+| A command works in the terminal but not in a widget | Use the full path to the program |
+| Changes don't show up | Run `quickzsh reload`, then `quickzsh restart` |
+
 Opening `~/.config/quickzsh` in an editor with TypeScript support autocompletes positions, colors and props, and underlines typos before you save.
 
 ## Styling
@@ -101,11 +111,80 @@ Use props for one widget and `style.css` for everything:
 }
 ```
 
-Supported CSS: `:root` custom properties and `var(--name, fallback)`, `#id`, `.class`, tag selectors (`surface`, `pill`, `card`, `badge`, `row`, `column`, `box`, `text`, `icon`, `button`, `circle`, `path`, `line`), descendant selectors, inherited text styles (`color`, `font-size`, `font-weight`, `font-family`, `letter-spacing`), `padding`, `gap`, `background`, `linear-gradient(...)`, `border`, `border-radius`, `backdrop-filter`, `box-shadow`, `opacity`, `transform: scale(...) rotate(...)`, and `spring`.
+[Reference](REFERENCE.md#css) lists the theme variables, selectors and properties you can use.
 
 ## Live data
 
-Call a hook and the widget updates by itself: `useClock`, `useBattery`, `useSystemStats`, `useFrontApp`, `useNetwork`, `useAudio`, `useDisk`, `useScreen`, `useAppearance`, `useFile`, `useCommand`, `useInterval`. `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback` and `useContext` work as in React. `useControl` receives `quickzsh ctl <id> <command>`.
+Call a hook and the widget updates by itself:
+
+```tsx
+import { Card, Ring, Row, useBattery, useSystemStats } from "quickzsh";
+
+export default function Stats() {
+  const { cpu, memoryPercent } = useSystemStats();
+  const { percent } = useBattery();
+  return (
+    <Card at="bottom-left" title="Mac" icon="laptopcomputer">
+      <Row gap={12}>
+        <Ring value={cpu / 100} label="CPU" />
+        <Ring value={memoryPercent / 100} label="RAM" />
+        <Ring value={percent / 100} label="BAT" />
+      </Row>
+    </Card>
+  );
+}
+```
+
+There are hooks for the clock, battery, CPU and memory, disk, network, audio, front app, screen and appearance. [Reference](REFERENCE.md#hooks) lists what each one returns.
+
+## Showing the output of a command
+
+`useCommand` runs a shell command and gives you its output. The second value is how often to run it again, in milliseconds:
+
+```tsx
+import { Icon, Pill, useCommand } from "quickzsh";
+
+export default function Uptime() {
+  const { stdout } = useCommand("uptime | sed 's/.*up //; s/,.*//'", 60_000);
+  return (
+    <Pill at="top-left">
+      <Icon name="power" size={12} />
+      {stdout.trim()}
+    </Pill>
+  );
+}
+```
+
+When quickzsh starts at login it doesn't read your shell profile. It finds commands in Homebrew's `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin` and the system folders. Use a full path for anything else.
+
+`useFile("~/notes/today.txt")` does the same for a file and updates when the file changes.
+
+## Clicks and commands
+
+`useState` remembers a value, `onClick` changes it, and `useControl` lets the terminal change it too:
+
+```tsx
+import { Button, Pill, useControl, useState } from "quickzsh";
+
+export default function Counter() {
+  const [count, setCount] = useState(0);
+  useControl("counter", ([command]) => {
+    if (command === "reset") setCount(0);
+    else return "usage: quickzsh ctl counter reset";
+  });
+  return (
+    <Pill at="bottom-right">
+      <Button icon="plus" label={`Count ${count}`} onClick={() => setCount(count + 1)} />
+    </Pill>
+  );
+}
+```
+
+```bash
+quickzsh ctl counter reset
+```
+
+Any hotkey app that can run a shell command can control a widget this way. State resets when quickzsh reloads or restarts.
 
 ## Animation
 
@@ -135,5 +214,5 @@ Every component has a chainable function, for plain `.ts` files (`quickzsh new h
 ```ts
 import { icon, pill, useClock } from "quickzsh";
 
-export default () => pill(icon("sparkles").color("accent"), useClock().time).at("top-right");
+export default () => pill(icon("sparkles").color("#34d399"), useClock().time).at("top-right");
 ```
