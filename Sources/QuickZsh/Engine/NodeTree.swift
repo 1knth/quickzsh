@@ -532,7 +532,7 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var screen: String?
     var x: CoordValue?
     var y: CoordValue?
-    var width: Double?
+    var width: CoordValue?
     var height: Double?
     var marginX: Double?
     var marginY: Double?
@@ -1369,7 +1369,7 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "screen") { s.screen = try parseString() }
             else if sliceEquals(key, "x") { s.x = try parseCoordValue() }
             else if sliceEquals(key, "y") { s.y = try parseCoordValue() }
-            else if sliceEquals(key, "width") { s.width = try parseDouble() }
+            else if sliceEquals(key, "width") { s.width = try parseCoordValue() }
             else if sliceEquals(key, "height") { s.height = try parseDouble() }
             else if sliceEquals(key, "marginX") { s.marginX = try parseDouble() }
             else if sliceEquals(key, "marginY") { s.marginY = try parseDouble() }

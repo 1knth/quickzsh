@@ -8,11 +8,19 @@ final class CrispTextLayer: CATextLayer {
     private var currentAlignment: NSTextAlignment = .left
     private var currentMaxLines: Int = 1
     private var currentLetterSpacing: CGFloat = 0
+    private var attributes: [NSAttributedString.Key: Any] = [:]
+    private var shownText = ""
+
+    override var bounds: CGRect {
+        didSet {
+            if bounds.width != oldValue.width, fittedText() != shownText { showText() }
+        }
+    }
 
     override init() {
         super.init()
         isWrapped = false
-        truncationMode = .end
+        truncationMode = .none
         allowsFontSubpixelQuantization = true
     }
 
@@ -93,15 +101,31 @@ final class CrispTextLayer: CATextLayer {
         }
 
         let para = Self.cachedParagraphStyle(alignment: alignment, wrapped: wrapped)
-        var attrs: [NSAttributedString.Key: Any] = [
+        attributes = [
             .font: font,
             .foregroundColor: color,
             .paragraphStyle: para
         ]
         if letterSpacing != 0 {
-            attrs[.kern] = letterSpacing
+            attributes[.kern] = letterSpacing
         }
-        string = NSAttributedString(string: text, attributes: attrs)
+        showText()
+    }
+
+    private func showText() {
+        shownText = fittedText()
+        string = NSAttributedString(string: shownText, attributes: attributes)
+    }
+
+    private func fittedText() -> String {
+        let width = bounds.width
+        guard currentMaxLines == 1, width > 0,
+              IslandFont.measure(currentText, font: currentFont, letterSpacing: currentLetterSpacing).width > width + 0.5
+        else { return currentText }
+        let ellipsis = IslandFont.measure("…", font: currentFont, letterSpacing: currentLetterSpacing).width
+        let typesetter = CTTypesetterCreateWithAttributedString(NSAttributedString(string: currentText, attributes: attributes))
+        let count = CTTypesetterSuggestClusterBreak(typesetter, 0, Double(max(0, width - ellipsis)))
+        return (currentText as NSString).substring(to: count).trimmingCharacters(in: .whitespaces) + "…"
     }
 }
 
@@ -132,8 +156,6 @@ final class MarqueeTextLayer: CALayer {
     override init() {
         super.init()
         masksToBounds = true
-        first.truncationMode = .none
-        second.truncationMode = .none
         addSublayer(first)
         addSublayer(second)
         second.isHidden = true
