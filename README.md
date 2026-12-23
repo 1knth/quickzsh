@@ -1,54 +1,12 @@
 # quickzsh
 
-A native macOS desktop shell toolkit where building status bars, islands, overlays, and widgets feels just like writing React components — rendered directly on AppKit and Core Animation at 60Hz/120Hz ProMotion with zero WebView or npm bloat.
+Build status bars, notch islands and desktop widgets for macOS by writing small React-style `.tsx` files. Save a file and your screen updates.
 
-`quickzsh` pairs a custom zero-dependency TSX component runtime (powered by Bun with instant hot-reload on save) with a native Swift GPU-composited shell host (WindowServer `CASpringAnimation` physics, SF Symbols, hardware display/notch anchoring, click-through `NSPanel` windows, and Unix socket IPC).
+Widgets are drawn with native AppKit and Core Animation. There is no web view, build step or `node_modules` folder.
 
-## Quick Example
+## Install
 
-```tsx
-// ~/.config/quickzsh/widgets/hello.tsx
-import { Icon, Pill, useClock } from "quickzsh";
-
-export default function Hello() {
-  const { time } = useClock();
-  return (
-    <Pill at="top-right">
-      <Icon name="heart.fill" size={12} color="#f472b6" />
-      {time}
-    </Pill>
-  );
-}
-```
-
-Save the file and it appears. Run `quickzsh edit` to drag it where you want it. `quickzsh new hello` creates this file for you; [docs/WIDGETS.md](docs/WIDGETS.md) covers the rest.
-
-## Primitives & Capabilities
-
-### Core Runtime (`quickzsh`)
-
-- **`<Shell>` & `<Widgets />`**: Root container plus automatic drop-in loader for `~/.config/quickzsh/widgets/*.{ts,tsx}` with per-widget error isolation. A widget that fails shows what is wrong on screen until you fix it.
-- **3 ways to style**: hot-reloading `~/.config/quickzsh/style.css` (`:root` variables, `#id`/`.class`/descendant selectors, inherited text styles), SwiftUI-style fluent `.` builder (`pill()`, `card()`, `ring()`, `bar()`, `overlay()`), or JSX kit (`<Pill>`, `<Card>`, `<Ring>`, `<Bar>`, `<Badge>`).
-- **On-screen Edit Mode (`quickzsh edit`)**: drag any outlined window into place with persisted multi-monitor positions (`quickzsh edit reset` to revert). Outside edit mode everything stays put.
-- **`<Surface>` & `<Overlay>`**: Auto-sized or fixed borderless `NSPanel` windows with exact `x`/`y` (points or `"50%"`), edge/corner/notch `anchor`, `level` (`"desktop"` | `"normal"` | `"floating"` | `"popover"` | `"status"` | `"above-menu"` | `"menu"` | `"overlay"`), `showInFullscreen` (defaults to `true` only for `"above-menu"` / `"overlay"` so bars and widgets stay off native macOS fullscreen Spaces), `onClickOutside` (runs on any click outside the surface; a click on another quickzsh surface only runs the handler), `clickThrough` (`true` | `false` | `"auto"` transparent-area passthrough), optional `suppressMenuBar`, native macOS `blur` (`NSVisualEffectView`), `shadow`, persisted `draggable` positions, and multi-screen targeting (`main`, `builtin`, `all`).
-- **Layout**: `<Box>`, `<Row>`, `<Column>`, `<Stack>`, `<Spacer>` with flexbox alignment, padding, gap, borders, `gradient`, `shadow`, `cursor` (`"auto"` | `"default"` | `"pointer"`), continuous corner radii, concave top `earRadius`, `x`/`y` positioning, and spring presets (`"open"` | `"close"` | `"snappy"` | `"crisp"` | `"soft"` | `"bouncy"` | `"gentle"` | `"wobbly"`).
-- **Vector Shapes & Controls**: `<Circle>` (progress rings + arcs), `<Path>` (SVG path `d` + `viewBox`), `<Line>`, `<Text>`, `<Marquee>`, `<Icon>` (SF Symbols), `<Button>`, `<Segmented>`, `<Slider>`, `<Equalizer>`, `<Image>`.
-- **Native OS & Utility Hooks (0% CPU when unused)**: `useScreen` (display & hardware notch metrics), `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`, `useFile`, `useClock`, `useCommand`, `useInterval`, `useControl`, `createContext`/`useContext`, `useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`.
-
-### Starter Templates (`examples/`)
-
-- **[`examples/components/NotchIsland.tsx`](examples/components/NotchIsland.tsx)**: Optional user-space Dynamic Island component built purely on public `quickzsh` primitives (`<Surface anchor="notch">`, `<Box earRadius={...} cursor="default" spring="open">`, `<Segmented>`, and `useScreen()`). On Apple Silicon Macs with a hardware notch, `quickzsh init` copies it into `~/.config/quickzsh/components/NotchIsland.tsx` so you can customize or delete it freely; it is not part of the `quickzsh` core runtime.
-- **[`examples/custom-shell.tsx`](examples/custom-shell.tsx)**: Minimal custom bar and notch surface example built directly from `<Surface>` and OS hooks.
-
-## Requirements
-
-- macOS 14+ (Apple Silicon or Intel)
-- Swift 5.10+ / Xcode Command Line Tools (`swift build`)
-- [Bun](https://bun.sh) (runs `.tsx` configs directly with zero build step)
-
-## Install & Run (Standalone App)
-
-Build and install the self-contained `/Applications/QuickZsh.app` bundle, symlink `~/.local/bin/quickzsh`, and register the `com.quickzsh.agent` LaunchAgent:
+You need macOS 14 or later, the Xcode Command Line Tools (`xcode-select --install`) and [Bun](https://bun.sh).
 
 ```bash
 ./scripts/install.sh
@@ -56,41 +14,76 @@ quickzsh init
 quickzsh reload
 ```
 
-`quickzsh init` creates `~/.config/quickzsh/shell.tsx`, `style.css`, and `tsconfig.json` (plus `~/.config/quickzsh/components/NotchIsland.tsx` on Macs with a hardware notch). Saving any file in `~/.config/quickzsh/` hot-reloads the running shell automatically.
+- `install.sh` builds `/Applications/QuickZsh.app`, links the `quickzsh` command into `~/.local/bin`, and starts quickzsh now and at every login. Pass `--no-service` to skip the login item.
+- `quickzsh init` creates your config in `~/.config/quickzsh/`. It never overwrites a file you already have.
 
-For local development without installing the app bundle:
+If your terminal can't find `quickzsh`, add `~/.local/bin` to your `PATH`.
 
-```bash
-swift build -c release
-.build/release/quickzsh run examples/shell.tsx
-.build/release/quickzsh run examples/custom-shell.tsx
-```
-
-## CLI
-
-`quickzsh` manages its own background daemon and macOS LaunchAgent (`com.quickzsh.agent`), exposing a Unix domain socket at `$TMPDIR/quickzsh-$UID.sock`:
+## Make your first widget
 
 ```bash
-quickzsh start [path/to/shell.tsx]        # start daemon in background (or via LaunchAgent)
-quickzsh stop                             # stop running daemon (and unload LaunchAgent)
-quickzsh restart [path/to/shell.tsx]      # restart daemon cleanly
-quickzsh run [path/to/shell.tsx]          # run daemon in foreground
-quickzsh init [dir]                       # scaffold shell.tsx + tsconfig.json
-quickzsh config                           # print the config directory path
-quickzsh new <name> [--ts|--overlay]      # create a drop-in widget in widgets/
-quickzsh widgets                          # list drop-in widgets in the config directory
-quickzsh edit [on|off|reset [id]]         # toggle on-screen drag edit mode or reset positions
-quickzsh status                           # inspect daemon PID, active config, and all surfaces
-quickzsh list                             # list mounted surface IDs and kinds
-quickzsh reload                           # manually hot-reload the active shell config
-quickzsh logs [-f]                        # view daemon logs (~/Library/Logs/quickzsh.log)
-quickzsh service install [shell.tsx]      # install and start the macOS LaunchAgent
-quickzsh service uninstall                # stop and remove the macOS LaunchAgent
-quickzsh service status                   # show LaunchAgent and daemon status
-quickzsh ctl <surface-id> <cmd...>        # dispatch to any Surface's useControl() handler
+quickzsh new hello
 ```
+
+A clock appears at the top right of your screen. Open `~/.config/quickzsh/widgets/hello.tsx`, replace its contents with this, and save:
+
+```tsx
+import { Icon, Pill, useBattery, useClock } from "quickzsh";
+
+export default function Hello() {
+  const { time } = useClock();
+  const { percent } = useBattery();
+  return (
+    <Pill at="top-right">
+      <Icon name="heart.fill" size={12} color="#f472b6" />
+      {time}
+      {percent}%
+    </Pill>
+  );
+}
+```
+
+To move it, run `quickzsh edit`, drag it, then run `quickzsh edit off`. To remove it, delete the file.
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `quickzsh new <name>` | Create a widget |
+| `quickzsh widgets` | List your widgets |
+| `quickzsh edit` | Turn dragging on or off |
+| `quickzsh status` | Show what is running and on screen |
+| `quickzsh logs -f` | Follow the log, including full error messages |
+| `quickzsh reload` | Reload your config |
+| `quickzsh restart` | Restart quickzsh |
+| `quickzsh stop` | Stop it until you run `quickzsh start` or log in again |
 
 ## Documentation
 
-- [Widgets](docs/WIDGETS.md) — where files go, how to write a widget, how to place it, styling and animation.
-- [Architecture & Internals](docs/ARCHITECTURE.md) — custom TSX reconciler, NDJSON bridge, native layout & Core Animation layer engine, and WindowServer spring physics.
+- [Widgets](docs/WIDGETS.md): write, place, style and animate widgets, and fix common problems.
+- [Notch island](docs/NOTCH_ISLAND.md): set up music, weather and timers around the notch, and add your own tab.
+- [Reference](docs/REFERENCE.md): every command, component, prop, hook and CSS property.
+- [Architecture](docs/ARCHITECTURE.md): how quickzsh works inside.
+
+## Uninstall
+
+```bash
+quickzsh stop
+quickzsh service uninstall
+rm -r /Applications/QuickZsh.app
+rm ~/.local/bin/quickzsh
+```
+
+Your config stays in `~/.config/quickzsh/`.
+
+## Working on quickzsh
+
+Run a build from this repo without installing it. Only one copy can run at a time, so stop the installed one first:
+
+```bash
+quickzsh stop
+swift build -c release
+.build/release/quickzsh run examples/shell.tsx
+```
+
+`examples/custom-shell.tsx` is a smaller example with a hand-built notch bar. Run the runtime tests with `cd runtime && bun test`.
