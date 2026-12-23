@@ -98,6 +98,7 @@ final class RuntimeBridge {
         stdoutPipe = nil
         workerGen &+= 1
         let gen = workerGen
+        onSubscribe?([])
 
         if let oldProc, oldProc.isRunning {
             writeQueue.async { [encoder] in
