@@ -177,7 +177,7 @@ final class GenericSurfaceController {
         if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
             guard let self, !self.slots.contains(where: { $0.panel === event.window }) else { return event }
             self.fireClickOutside()
-            return nil
+            return event.type == .leftMouseDown ? nil : event
         }) {
             clickOutsideMonitors.append(local)
         }
