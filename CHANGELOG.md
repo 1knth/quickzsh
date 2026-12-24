@@ -6,7 +6,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Changed
+- **Breaking:** profiles are now themes. `ProfileSwitcher`, `useProfile` and `setProfileCss` are gone, replaced by `<Themes />`, the `themes/` folder and `setThemeCss`. To move an existing setup over, move `shell.tsx` and `tsconfig.json` out of `~/.config/quickzsh/`, run `quickzsh init`, then copy your own changes back in.
+
 ### Added
+- Welcome guide: a card on first install that teaches themes, editing, placement and removal by doing each once. **Skip** shows the essentials on one page. It is an ordinary widget, `widgets/welcome.tsx`.
+- "Good to know" and "Choose where a window goes" sections in Getting Started, covering coordinates, the Dock, displays and common mistakes.
 - System-wide shortcuts through `useHotkeys`; `Alt+P` opens the theme picker without a window manager.
 - Single-page onboarding guide in `docs/GETTING_STARTED.md` covering install, starter themes, config layout, common customizations, hotkeys, WM connectors, and troubleshooting.
 - `quickzsh doctor` CLI command to verify macOS version, Bun, runtime bundle, PATH, config, running daemon, code signing, optional `ring-wm` detection, and optional Spotify `.env`.
@@ -20,6 +25,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Contributor guide (`CONTRIBUTING.md`) and pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) covering PR conventions and adding new window manager connectors.
 
 ### Fixed
+- The theme picker says when there are no themes, and Return no longer throws an error there.
+- Editors no longer mark `import.meta.dir` and `import.meta.path` as errors in config files.
 - The Dock opens above the Taskbar and takes clicks unless `hideDock` is on.
 - Clicking a child that has a `press` effect now triggers its parent's `onClick`.
 - Control-click works as a right-click.

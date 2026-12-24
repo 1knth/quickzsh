@@ -40,3 +40,10 @@ export {
 export { setWidgets, Widgets, type LoadedWidget } from "./widgets";
 export * from "./windows";
 export * from "./wm";
+
+declare global {
+  interface ImportMeta {
+    readonly dir: string;
+    readonly path: string;
+  }
+}

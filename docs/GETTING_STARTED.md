@@ -36,6 +36,8 @@ QuickZsh starts with three themes:
 - **Float**: a top bar split around the notch, with a live CPU graph.
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
 
+The first install also puts a **Welcome** card at the right of the screen. It teaches the basics by having you do them: switch themes, edit a file, make a theme, move a window, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
+
 Press `Alt+P` to open the picker, choose with the arrow keys and `Return`. Or from a terminal:
 
 ```bash
@@ -69,6 +71,7 @@ Everything you edit lives in one folder:
 │   ├── float.tsx
 │   └── taskbar.tsx
 ├── widgets/                  # Drop any .tsx or .ts file here; saving shows it immediately
+│   └── welcome.tsx           # The welcome guide; delete it when you are done
 └── .env                      # Optional Spotify credentials (never committed)
 ```
 
@@ -78,10 +81,45 @@ Saving `style.css` or any file in `widgets/` updates your screen live without re
 
 ### Make your own theme
 
-A theme is one `.tsx` or `.jsx` file in `~/.config/quickzsh/themes/` that exports a component. Create the file, save it, and it is in the picker, named after the file. This is a complete theme:
+1. **Create a file** in `~/.config/quickzsh/themes/`, such as `mybar.tsx`:
+
+   ```tsx
+   import { Row, Spacer, Surface, Text, useBattery, useClock, useFrontApp, useReservedBottom } from "quickzsh";
+
+   export default function MyBar() {
+     const { time } = useClock();
+     const battery = useBattery();
+     const app = useFrontApp();
+     const reserveSpace = useReservedBottom(32);
+
+     return (
+       <Surface
+         anchor="bottom-left"
+         marginX={0}
+         marginY={0}
+         width="100%"
+         height={32}
+         radius={0}
+         background="#17181c"
+         reserveSpace={reserveSpace}
+       >
+         <Row height={32} align="center" paddingX={14} gap={12}>
+           <Text weight="semibold">{app.name}</Text>
+           <Spacer />
+           <Text>{battery.percent}%</Text>
+           <Text>{time}</Text>
+         </Row>
+       </Surface>
+     );
+   }
+   ```
+
+2. **Save it.** There is nothing to import or register. QuickZsh loads every file in `themes/`, and the theme is named after the file.
+3. **Switch to it.** Press `Alt+P` and pick Mybar, or run `quickzsh theme mybar`.
+
+To start from a finished bar and change its size or colors:
 
 ```tsx
-// ~/.config/quickzsh/themes/mine.tsx
 import { Taskbar } from "quickzsh/parts";
 
 export default function Mine() {
@@ -89,24 +127,45 @@ export default function Mine() {
 }
 ```
 
-`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar` and `NotchIsland`. Use those, or draw your own:
+`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar` and `NotchIsland`. The three starter themes list every color you can change.
 
-```tsx
-import { Row, Surface, Text, useClock } from "quickzsh";
+A theme can also export a `summary`, a `preview` and `css`, all optional. If it grows, make it a folder: `themes/mybar/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
 
-export default function Minimal() {
-  const { time } = useClock();
-  return (
-    <Surface id="minimal" anchor="bottom-left" marginX={0} marginY={0} width="100%" height={28} background="#101216">
-      <Row height={28} align="center" justify="center">
-        <Text color="#ffffff">{time}</Text>
-      </Row>
-    </Surface>
-  );
-}
+### Choose where a window goes
+
+**Start with an anchor.** It keeps the window on an edge or corner whatever the screen size:
+
+| | Left | Middle | Right |
+| --- | --- | --- | --- |
+| **Top** | `top-left` | `top` | `top-right` |
+| **Middle** | `left` | `center` | `right` |
+| **Bottom** | `bottom-left` | `bottom` | `bottom-right` |
+
+There is also `notch`, centered on the MacBook notch.
+
+`marginX` and `marginY` set the gap from the edge. Both default to `16`, so set them to `0` for a bar that touches the edge.
+
+**For an exact spot, use `x` and `y` instead.** They count from the top-left of the whole screen, and `y` goes down:
+
+```text
+(0,0) ────────────► x
+  │
+  │     the window's top-left corner goes at x, y
+  ▼
+  y
 ```
 
-The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. If it grows, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete a theme's file to remove it.
+```tsx
+<Surface x={200} y={100} width={600} height={32} background="#17181c">
+<Surface x="25%" y="80%" width="50%" height={32} background="#17181c">
+```
+
+- Percentages are of the whole screen. Numbers are points, the unit macOS uses for screen size, not pixels. `useScreen()` gives the `width` and `height`.
+- Margins are ignored when you set `x` and `y`.
+- `y={0}` is behind the menu bar. Use a larger `y`, or add `level="above-menu"` to cover the menu bar.
+- `anchor="center"` with `x` and `y` puts the window's middle there instead of its corner.
+
+**To place it by eye,** run `quickzsh edit`, drag the window and click **Done**.
 
 ### Change widget colors and the picker
 
@@ -175,12 +234,52 @@ Run `quickzsh edit` to drag it anywhere on screen, then click **Done**. Delete `
 
 **Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and per-theme window gaps. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
-## 8. Troubleshooting
+## 8. Good to know
+
+**Files**
+
+- Files that start with `_` or `.` are off. Rename `clock.tsx` to `_clock.tsx` to turn it off without deleting it.
+- A shared file placed directly in `themes/` is treated as a theme and shows an error. Start its name with `_`, or keep it in the theme's folder.
+- Widgets stay on screen in every theme. Put something in a theme file if only that theme should show it.
+- Files with tags such as `<Row>` must end in `.tsx` or `.jsx`. A `.ts` file can't contain them.
+- Saving code or `style.css` updates the screen. After changing `.env`, `.json` or a picture, run `quickzsh reload`.
+- Saving a theme restarts every widget, so counters and open menus reset. Window positions are kept.
+
+**Writing code**
+
+- This is not a web page: `<div>` and `<span>` don't exist. Use `Row`, `Column`, `Box` and `Text`.
+- A misspelled prop, such as `heigth`, is ignored without an error. Open `~/.config/quickzsh` as a folder in an editor with TypeScript support, such as VS Code, and mistakes are underlined.
+- Windows have rounded corners. Set `radius={0}` for a bar that fills the width.
+- `Row` puts items at the top. Give it the bar's `height` and `align="center"` to center them.
+- `Icon` names come from Apple's free [SF Symbols](https://developer.apple.com/sf-symbols/) app. A wrong name draws nothing.
+- Colors are written `#rrggbb`, or `#rrggbbaa` for transparency. Names such as `red` don't work, apart from the [built-in ones](REFERENCE.md#colors).
+- `Image` and a theme's `preview` need a full path. For a picture beside your file, use `` `${import.meta.dir}/photo.png` ``.
+
+**Bars, the Dock and other windows**
+
+- A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
+- With the Taskbar theme, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
+- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
+- Windows are hidden while an app is in full screen. Add `showInFullscreen` to keep one visible.
+- With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the main display, or `screen="all"` to show it on each.
+- Widgets can't be typed into. Use `useHotkeys` for shortcuts.
+
+## 9. Troubleshooting
 
 - **Run `quickzsh doctor` first.** It flags missing prerequisites, PATH issues, a stopped daemon, and optional setup items in one view.
 - **Nothing appears on screen:** Run `quickzsh logs -f` to see runtime errors, or `quickzsh reload` after editing config files.
+- **Your theme isn't the one showing:** If a theme fails to load, QuickZsh shows the `initial` theme from `shell.tsx` and a card naming the problem. Your theme returns once it is fixed.
+- **`Cannot find module 'quickzsh/parts'` after updating:** Your `tsconfig.json` is from an older version. Move it out of the config folder and run `quickzsh init` to make a new one.
 - **Widget threw an error:** QuickZsh keeps healthy widgets running and shows an error card in the bottom-right corner naming the file and line.
 - **macOS re-prompts for Bluetooth/Automation after rebuilds:** Create a self-signed code-signing certificate named `QuickZsh Local Signing` in Keychain Access (or set `QUICKZSH_SIGN_IDENTITY`) so `install.sh` preserves macOS permissions across rebuilds.
+
+### Bring back the welcome guide
+
+If you hid it, rename `widgets/_welcome.tsx` back to `welcome.tsx`. If you deleted it, copy it in again:
+
+```bash
+cp /Applications/QuickZsh.app/Contents/Resources/examples/widgets/welcome.tsx ~/.config/quickzsh/widgets/
+```
 
 ## Where to go next
 

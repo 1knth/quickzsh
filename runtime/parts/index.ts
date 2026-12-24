@@ -4,3 +4,4 @@ export { HomeBar } from "./HomeBar";
 export * from "./NotchIsland";
 export { Taskbar } from "./Taskbar";
 export { FloatPreview, HomePreview, TaskbarPreview } from "./ThemePreviews";
+export { Welcome } from "./Welcome";

@@ -137,6 +137,15 @@ describe("themes", () => {
     expect(await second.run("list")).toContain("* b");
   });
 
+  test("an empty themes folder says so and Return does nothing", async () => {
+    const { messages, press, run } = await mountThemes([], { hotkey: "alt+p" });
+    await press("alt+p");
+    const picker = lastCommit(messages)!.surfaces.find(({ id }) => id === "themes")!;
+    expect(findNode(picker.root, (node) => node.text?.startsWith("No themes yet") ?? false)).toBeDefined();
+    await press("return");
+    expect(await run("choose")).toBe("no themes");
+  });
+
   test("shows why a theme file did not load and keeps the others", async () => {
     const { surfaceIds, run } = await mountThemes([plain("a")], {}, [{ id: "broken", problem: "Line 3" }]);
     expect(surfaceIds()).toEqual(["broken-problem"]);
