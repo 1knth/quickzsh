@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 ### Added
+- System-wide shortcuts through `useHotkeys`, and a `hotkey` prop on `<ProfileSwitcher>`, so the picker opens with `Alt+P` without a window manager.
 - Built-in neutral `<ProfileSwitcher>` and `useProfile` hook exported from `"quickzsh"`, with CSS-layered theming (`base < style.css < profile.css`) and active-profile persistence.
 - Two complete starter profiles in `examples/profiles/`: **Home** (notch island, teal bottom status bar, interactive Control Center, drop-in widgets) and **Float** (flush notch-side top modules with live CPU sparkline, Control Center, drop-in widgets).
 - Native window manager connector API (`useWindowManager`, `registerWindowManager`, `unregisterWindowManager`, `setWindowManager`, `getWindowManager`, `listWindowManagers`) with a built-in auto-detecting [ring-wm](https://github.com/1knth/ring-wm) connector (`runtime/wm/ring.ts`).

@@ -4,7 +4,6 @@ import { PROFILES } from "./profiles";
 function DefaultShell() {
   const [profile, switchTo] = useProfile(PROFILES);
   const wm = useWindowManager();
-  const pickerMode = wm.mode === "profiles";
 
   useEffect(() => {
     wm.setSpace(profile.topSpace ?? 0, profile.bottomSpace ?? 0);
@@ -19,8 +18,7 @@ function DefaultShell() {
         profiles={PROFILES}
         current={profile}
         onSwitch={switchTo}
-        open={pickerMode}
-        onClose={pickerMode ? wm.leaveMode : undefined}
+        hotkey="alt+p"
       />
     </Shell>
   );

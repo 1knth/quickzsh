@@ -77,7 +77,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | --- | --- | --- |
 | `Shell` | `children` | Root wrapper fragment |
 | `Widgets` | *(none)* | Mounts active files from `widgets/` |
-| `ProfileSwitcher` | `profiles`, `current`, `onSwitch`, `open?`, `onClose?` | Neutral visual profile picker (`useProfile(profiles)` handles persistence and per-profile CSS); customizable via `#profiles` in CSS |
+| `ProfileSwitcher` | `profiles`, `current`, `onSwitch`, `hotkey?`, `open?`, `onClose?` | Neutral visual profile picker, opened by `hotkey` such as `"alt+p"` (`useProfile(profiles)` handles persistence and per-profile CSS); customizable via `#profiles` in CSS |
 | `Row`, `Column` | Style props + `children` | Horizontal or vertical flex layout |
 | `Stack` | Style props + `children` | Overlapping children, centered |
 | `Box` | Style props + `children` | Single-child container (background, border, clip, fixed size). Use `Row`, `Column`, or `Stack` for multiple children |
@@ -165,6 +165,8 @@ Native monitors activate lazily when subscribed and emit current values immediat
 `useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, `useInterval(callback, intervalMs)`, and `useProfile(profiles)` (persists active profile and applies its `css`).
 
 ### Control
+
+`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space` or `tab`. No macOS permission is needed.
 
 `useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
 

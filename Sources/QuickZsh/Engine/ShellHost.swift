@@ -4,6 +4,7 @@ import Foundation
 final class ShellHost {
     private let bridge: RuntimeBridge
     private let systemMonitor = SystemMonitor()
+    private let hotkeyCenter = HotkeyCenter()
     private var controlServer: ControlServer?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
@@ -44,6 +45,15 @@ final class ShellHost {
         }
         bridge.onWindowCommand = { [weak self] command in
             self?.systemMonitor.windowMonitor.perform(command)
+        }
+        bridge.onHotkeys = { [weak self] hotkeys in
+            guard let self else { return }
+            for hotkey in self.hotkeyCenter.update(hotkeys) {
+                self.bridge.onLog?("error", "Shortcut '\(hotkey)' is misspelled or already taken")
+            }
+        }
+        hotkeyCenter.onPress = { [weak self] hotkey in
+            self?.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
         }
         systemMonitor.onUpdate = { [weak self] topic, payload in
             self?.bridge.send(HostMessage(type: "system", topic: topic, data: payload))

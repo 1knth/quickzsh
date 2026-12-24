@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { setBaseCss, setProfileCss } from "../css";
 import type { Child, ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
-import { useControl, useEffect, useState } from "../reconciler";
+import { useControl, useEffect, useHotkeys, useState } from "../reconciler";
 
 const PADDING = 20;
 const GAP = 16;
@@ -62,6 +62,7 @@ export interface ProfileSwitcherProps<P extends Profile = Profile> {
   profiles: P[];
   current: P;
   onSwitch: (profile: P) => void;
+  hotkey?: string;
   open?: boolean;
   onClose?: () => void;
 }
@@ -159,6 +160,7 @@ export function ProfileSwitcher<P extends Profile>({
   profiles,
   current,
   onSwitch,
+  hotkey,
   open: externalOpen = false,
   onClose,
 }: ProfileSwitcherProps<P>) {
@@ -195,16 +197,28 @@ export function ProfileSwitcher<P extends Profile>({
     }
   };
 
-  useControl("profiles", ([command, arg]) => {
-    if (!command || command === "toggle") {
-      if (visible) {
-        close();
-        return "closed";
-      }
-      setSelected(currentIndex);
-      setOpen(true);
-      return "open";
+  const toggle = () => {
+    if (visible) {
+      close();
+      return "closed";
     }
+    setSelected(currentIndex);
+    setOpen(true);
+    return "open";
+  };
+
+  const pickerHotkeys = {
+    left: () => move(-1),
+    h: () => move(-1),
+    right: () => move(1),
+    l: () => move(1),
+    return: () => switchTo(profiles[selected]!),
+    escape: close,
+  };
+  useHotkeys({ ...(hotkey && { [hotkey]: toggle }), ...(visible && pickerHotkeys) });
+
+  useControl("profiles", ([command, arg]) => {
+    if (!command || command === "toggle") return toggle();
     if (command === "open") {
       if (!visible) setSelected(currentIndex);
       setOpen(true);

@@ -410,10 +410,11 @@ export type RuntimeMessage =
   | { type: "log"; level: string; message: string }
   | { type: "reloadRequest" }
   | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame }
+  | { type: "hotkeys"; hotkeys: string[] }
   | { type: "subscribe"; topics: string[] };
 
 export interface HostMessage {
-  type: "event" | "ctl" | "reload" | "shutdown" | "system";
+  type: "event" | "ctl" | "hotkey" | "reload" | "shutdown" | "system";
   surfaceId?: string;
   handlerId?: string;
   value?: number;
@@ -421,4 +422,5 @@ export interface HostMessage {
   args?: string[];
   topic?: SystemTopic;
   data?: SystemDataPayload;
+  hotkey?: string;
 }

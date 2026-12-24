@@ -166,6 +166,41 @@ describe("profiles", () => {
     }
   });
 
+  test("the picker opens on its hotkey and holds its own keys only while open", async () => {
+    const messages: RuntimeMessage[] = [];
+    const switched: string[] = [];
+    render(
+      jsx(ProfileSwitcher, {
+        profiles: PROFILES,
+        current: PROFILES[0]!,
+        onSwitch: (next) => switched.push(next.id),
+        hotkey: "alt+p",
+      }),
+      (message) => messages.push(message),
+    );
+    await flush();
+    const held = () => messages.findLast((message) => message.type === "hotkeys");
+    const press = async (hotkey: string) => {
+      await handleMessage({ type: "hotkey", hotkey });
+      await flush();
+    };
+    expect(held()).toEqual({ type: "hotkeys", hotkeys: ["alt+p"] });
+
+    await press("alt+p");
+    expect(lastCommit(messages)?.surfaces[0]?.id).toBe("profiles");
+    expect(held()).toEqual({ type: "hotkeys", hotkeys: ["alt+p", "escape", "h", "l", "left", "return", "right"] });
+
+    await press("right");
+    await press("return");
+    expect(switched).toEqual(["float"]);
+    expect(held()).toEqual({ type: "hotkeys", hotkeys: ["alt+p"] });
+
+    await press("alt+p");
+    await press("escape");
+    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
+    expect(switched).toEqual(["float"]);
+  });
+
   test("neutral ProfileSwitcher renders clean defaults with zero profile CSS and supports external open control", async () => {
     const messages: RuntimeMessage[] = [];
     let closed = 0;

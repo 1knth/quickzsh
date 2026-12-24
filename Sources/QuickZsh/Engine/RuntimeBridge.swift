@@ -13,6 +13,7 @@ final class RuntimeBridge {
     var onLog: ((String, String) -> Void)?
     var onSubscribe: ((Set<String>) -> Void)?
     var onWindowCommand: ((WindowCommand) -> Void)?
+    var onHotkeys: ((Set<String>) -> Void)?
 
     private var process: Process?
     private var stdinPipe: Pipe?
@@ -100,6 +101,7 @@ final class RuntimeBridge {
         workerGen &+= 1
         let gen = workerGen
         onSubscribe?([])
+        onHotkeys?([])
 
         if let oldProc, oldProc.isRunning {
             writeQueue.async { [encoder] in
@@ -244,6 +246,8 @@ final class RuntimeBridge {
             reload()
         case "subscribe":
             onSubscribe?(Set(msg.topics ?? []))
+        case "hotkeys":
+            onHotkeys?(Set(msg.hotkeys ?? []))
         case "window":
             if let command = msg.windowCommand {
                 onWindowCommand?(command)

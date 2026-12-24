@@ -574,6 +574,7 @@ struct RuntimeMessage {
     var message: String?
     var topics: [String]?
     var windowCommand: WindowCommand?
+    var hotkeys: [String]?
 }
 
 struct WindowCommand {
@@ -704,6 +705,7 @@ struct HostMessage: Codable {
     var args: [String]?
     var topic: String?
     var data: SystemDataPayload?
+    var hotkey: String?
 }
 
 enum FastJSONError: Error {
@@ -1571,6 +1573,7 @@ struct FastRuntimeDecoder {
         var pid: pid_t?
         var windowId: Int?
         var frame: [Double]?
+        var hotkeys: [String]?
 
         if try peek() == 0x7D {
             idx += 1
@@ -1601,6 +1604,7 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "level") { level = try parseString() }
             else if sliceEquals(key, "message") { message = try parseString() }
             else if sliceEquals(key, "topics") { topics = try parseStringArray() }
+            else if sliceEquals(key, "hotkeys") { hotkeys = try parseStringArray() }
             else if sliceEquals(key, "action") { action = try parseString() }
             else if sliceEquals(key, "pid") { pid = pid_t(try parseInt()) }
             else if sliceEquals(key, "windowId") { windowId = try parseInt() }
@@ -1625,7 +1629,8 @@ struct FastRuntimeDecoder {
                     topics: topics,
                     windowCommand: type == "window"
                         ? WindowCommand(action: action, pid: pid, windowId: windowId, frame: frame)
-                        : nil
+                        : nil,
+                    hotkeys: hotkeys
                 )
             } else {
                 throw FastJSONError.unexpectedByte(sep, idx)

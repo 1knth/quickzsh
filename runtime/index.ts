@@ -23,6 +23,7 @@ export {
   useEffect,
   useFile,
   useFrontApp,
+  useHotkeys,
   useInterval,
   useMemo,
   useNetwork,
