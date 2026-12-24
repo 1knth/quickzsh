@@ -19,17 +19,13 @@ import {
   useWindowManager,
   type Child,
 } from "quickzsh";
-import type { AccentColors } from "./colors";
+import { FLOAT_COLORS, type FloatColors } from "./colors";
 import { ControlCenter } from "./ControlCenter";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 
 const SAMPLES = 24;
 const GRAPH_WIDTH = 44;
 const GRAPH_HEIGHT = 13;
-
-export interface FloatColors extends AccentColors {
-  memory: string;
-}
 
 function Module({
   colors,
@@ -90,7 +86,8 @@ function CpuSparkline({ history, colors }: { history: number[]; colors: FloatCol
   );
 }
 
-export function FloatBar({ colors }: { colors: FloatColors }) {
+export function FloatBar({ colors: customColors }: { colors?: Partial<FloatColors> }) {
+  const colors = { ...FLOAT_COLORS, ...customColors };
   const { menuBarHeight } = useScreen();
   const height = Math.max(28, menuBarHeight || 32);
   const wm = useWindowManager();

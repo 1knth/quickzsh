@@ -1,7 +1,5 @@
-import { useScreen, Widgets, type Theme } from "quickzsh";
-import { HomeBar } from "../components/HomeBar";
-import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "../components/NotchIsland";
-import { HomePreview } from "../components/ThemePreviews";
+import { useScreen } from "quickzsh";
+import { HomeBar, HomePreview, MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "quickzsh/parts";
 
 const colors = {
   bar: "#22383a",
@@ -17,36 +15,26 @@ const colors = {
   badgeText: "#1d3133",
 };
 
-function Island() {
+export const summary = "Notch island & bottom bar";
+export const preview = <HomePreview colors={colors} />;
+
+export default function HomeTheme() {
   const { hasNotch } = useScreen();
-  if (!hasNotch) return null;
   return (
-    <NotchIsland
-      id="island"
-      defaultMode="music"
-      weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
-      timerPresets={[5, 15, 25]}
-    >
-      <MusicTab />
-      <WeatherTab />
-      <TimerTab />
-      <OffTab />
-    </NotchIsland>
+    <>
+      {hasNotch && (
+        <NotchIsland
+          defaultMode="music"
+          weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
+          timerPresets={[5, 15, 25]}
+        >
+          <MusicTab />
+          <WeatherTab />
+          <TimerTab />
+          <OffTab />
+        </NotchIsland>
+      )}
+      <HomeBar height={30} colors={colors} />
+    </>
   );
 }
-
-function Bar() {
-  return <HomeBar height={30} colors={colors} />;
-}
-
-export default {
-  name: "Home",
-  summary: "Notch island & bottom bar",
-  components: [Island, Bar, Widgets],
-  preview: <HomePreview colors={colors} />,
-  css: `
-    :root { --accent: #7fb8a0; --glass: hud; --border: #ffffff1f; --radius: 14px; }
-    #themes { background: #131b1cf2; border-color: #ffffff26; }
-    #themes .ring { border-color: #7fb8a0; }
-  `,
-} satisfies Theme;

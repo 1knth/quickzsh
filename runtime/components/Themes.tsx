@@ -3,10 +3,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setBaseCss, setThemeCss } from "../css";
-import type { Child, ComponentFn } from "../jsx-runtime";
+import { jsx, type Child, type ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
 import { useControl, useHotkeys, useState } from "../reconciler";
 import { WidgetProblem } from "../widgets";
+import { Pill } from "./Kit";
 
 const PADDING = 20;
 const GAP = 16;
@@ -48,30 +49,29 @@ const PICKER_CSS = `
 `;
 
 export interface Theme {
-  name: string;
-  summary: string;
-  components: ComponentFn[];
-  css?: string;
-  icon?: string;
+  id: string;
+  Component: ComponentFn;
+  summary?: string;
   preview?: string | Child;
+  css?: string;
 }
 
-export interface LoadedTheme {
+export interface ThemeProblem {
   id: string;
-  theme?: Theme;
-  problem?: string;
+  problem: string;
 }
 
-interface InstalledTheme extends Theme {
-  id: string;
+let installedThemes: Theme[] = [];
+let themeProblems: ThemeProblem[] = [];
+
+export function setThemes(themes: Theme[], problems: ThemeProblem[] = []) {
+  installedThemes = themes;
+  themeProblems = problems;
 }
 
-let installedThemes: InstalledTheme[] = [];
-let themeProblems: { id: string; problem: string }[] = [];
-
-export function setThemes(loaded: LoadedTheme[]) {
-  installedThemes = loaded.flatMap(({ id, theme }) => (theme ? [{ ...theme, id }] : []));
-  themeProblems = loaded.flatMap(({ id, problem }) => (problem ? [{ id, problem }] : []));
+function displayName(id: string): string {
+  const words = id.replace(/[-_]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function Card({
@@ -80,7 +80,7 @@ function Card({
   selected,
   onClick,
 }: {
-  theme: InstalledTheme;
+  theme: Theme;
   active: boolean;
   selected: boolean;
   onClick: () => void;
@@ -103,7 +103,7 @@ function Card({
         ) : (
           <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
             <Stack width={52} height={52} radius={16} background="#ffffff0f">
-              <Icon name={theme.icon ?? "rectangle.stack"} size={24} color="#f2f4f8" />
+              <Icon name="rectangle.stack" size={24} color="#f2f4f8" />
             </Stack>
           </Stack>
         )}
@@ -122,7 +122,7 @@ function Card({
       <Column gap={3} paddingX={2} opacity={selected ? 1 : 0.65} spring="open">
         <Row align="center" gap={6}>
           <Text className="name" size={14} weight="semibold">
-            {theme.name}
+            {displayName(theme.id)}
           </Text>
           {active && <Icon className="check" name="checkmark" size={10} weight="bold" />}
         </Row>
@@ -162,7 +162,7 @@ export function Themes({
   const close = () => setOpen(false);
   const toggle = open ? close : show;
 
-  const switchTo = ({ id }: InstalledTheme) => {
+  const switchTo = ({ id }: Theme) => {
     mkdirSync(dirname(stateFile), { recursive: true });
     writeFileSync(stateFile, id);
     setActiveId(id);
@@ -205,7 +205,7 @@ export function Themes({
         return open ? switchTo(themes[selected]!) : "picker is closed";
       case "list":
         return themes
-          .map((theme) => `${theme === current ? "*" : " "} ${theme.id} — ${theme.name} (${theme.summary})`)
+          .map((theme) => `${theme === current ? "*" : " "} ${theme.id} — ${displayName(theme.id)}${theme.summary ? ` (${theme.summary})` : ""}`)
           .join("\n");
     }
     const match = themes.find(({ id }) => id === command);
@@ -216,9 +216,14 @@ export function Themes({
 
   return (
     <>
-      {current?.components.map((Component) => <Component key={Component.name} />)}
+      {current &&
+        jsx(
+          "widget-scope",
+          { name: current.id, frame: Pill, problem: WidgetProblem, children: jsx(current.Component, {}) },
+          current.id,
+        )}
       {themeProblems.map(({ id, problem }) => (
-        <WidgetProblem key={id} name={`themes/${id}`} message={problem} />
+        <WidgetProblem key={id} name={id} message={problem} />
       ))}
       {open && (
         <Surface

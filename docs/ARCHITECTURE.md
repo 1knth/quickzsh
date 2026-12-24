@@ -33,6 +33,7 @@
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
 | [`runtime/components/Themes.tsx`](../runtime/components/Themes.tsx) | `<Themes>`: shows the active theme from `themes/`, the picker, and remembers the choice. |
+| [`runtime/parts/`](../runtime/parts/index.ts) | Ready-made parts for themes: `Taskbar`, `HomeBar`, `FloatBar`, `NotchIsland` and their menus. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in `ring-wm` connector (`ring.ts`). |
 | [`runtime/css.ts`](../runtime/css.ts) | Custom CSS parser, `:root` variable resolver, specificity sorter, selector matcher (`#id`, `.class`, tag, descendant, `:hover`, `:active`), and declaration compiler. |
 | [`runtime/builder.ts`](../runtime/builder.ts) | Immutable chainable builder API (`pill`, `card`, `surface`, `overlay`, `row`, `col`, etc.) for non-JSX `.ts` widgets. |
@@ -85,7 +86,7 @@ Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
 - **`style.css` only:** Recompiles the stylesheet in-process and forces a diff commit—all hook state survives.
 - **Top-level `widgets/*.tsx` / `.ts`:** Re-imports only the changed widget file with a cache-busting query string and reconciles—healthy widgets keep their state, and broken widgets retain their last working component alongside an inline error card.
 - **`shell.tsx`:** Unmounts and re-imports the entry module in-process (resetting hook state).
-- **Shared files (`components/`, `widgets/_*`, subfolders) or `quickzsh reload`:** Sends `reloadRequest`, causing `RuntimeBridge` to tear down the worker, reset `SystemMonitor` subscriptions, and spawn a fresh Bun process.
+- **Shared files (`themes/`, `widgets/_*`, subfolders) or `quickzsh reload`:** Sends `reloadRequest`, causing `RuntimeBridge` to tear down the worker, reset `SystemMonitor` subscriptions, and spawn a fresh Bun process.
 
 If the Bun worker exits unexpectedly, `RuntimeBridge` restarts it automatically with exponential backoff (`0.5 s` up to `5.0 s`).
 

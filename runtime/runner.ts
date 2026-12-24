@@ -3,7 +3,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { setStylesheet } from "./css";
 import type { HostMessage } from "./protocol";
 import { forceCommit, handleMessage, sendToHost, unmount } from "./reconciler";
-import { setThemes, type LoadedTheme } from "./components/Themes";
+import { setThemes, type Theme, type ThemeProblem } from "./components/Themes";
 import { setWidgets, type LoadedWidget } from "./widgets";
 
 const RELOAD_DEBOUNCE_MS = 15;
@@ -41,7 +41,7 @@ let reloadSeq = 0;
 const widgetCache = new Map<string, { mtimeMs: number; widget: LoadedWidget }>();
 
 function isActiveFile(file: string): boolean {
-  return !file.startsWith(".") && !file.startsWith("_") && /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file);
+  return !file.startsWith(".") && !file.startsWith("_") && /\.[jt]sx?$/.test(file) && !/\.test\.[jt]sx?$/.test(file);
 }
 
 async function importWidget(file: string, cacheBust: boolean, previous?: LoadedWidget): Promise<LoadedWidget> {
@@ -102,23 +102,39 @@ async function loadWidgets(changedFiles?: Set<string>): Promise<LoadedWidget[]> 
   return loaded;
 }
 
-async function importTheme(file: string): Promise<LoadedTheme> {
-  const id = basename(file, extname(file));
-  try {
-    const theme = (await import(join(themesDir, file))).default;
-    if (!theme?.name || !Array.isArray(theme.components)) {
-      return { id, problem: `${file} needs an "export default" with a name and a list of components.` };
+function findThemeFiles(): { id: string; path: string }[] {
+  if (!existsSync(themesDir)) return [];
+  const found: { id: string; path: string }[] = [];
+  for (const entry of readdirSync(themesDir, { withFileTypes: true })) {
+    const path = join(themesDir, entry.name);
+    if (entry.isDirectory()) {
+      const index = readdirSync(path).find((file) => /^index\.[jt]sx?$/.test(file));
+      if (index) found.push({ id: entry.name, path: join(path, index) });
+    } else if (isActiveFile(entry.name)) {
+      found.push({ id: basename(entry.name, extname(entry.name)), path });
     }
-    return { id, theme };
-  } catch (error) {
-    sendToHost({ type: "log", level: "warn", message: `Theme '${file}' failed to load: ${Bun.inspect(error)}` });
-    return { id, problem: describeError(error) };
   }
+  return found.sort((a, b) => a.id.localeCompare(b.id));
 }
 
-async function loadThemes(): Promise<LoadedTheme[]> {
-  if (!existsSync(themesDir)) return [];
-  return Promise.all(readdirSync(themesDir).filter(isActiveFile).sort().map(importTheme));
+async function loadThemes() {
+  const themes: Theme[] = [];
+  const problems: ThemeProblem[] = [];
+  for (const { id, path } of findThemeFiles()) {
+    try {
+      const { default: exported, summary, preview, css } = await import(path);
+      if (exported === undefined) {
+        problems.push({ id, problem: `This theme needs an "export default" in front of the component to show.` });
+        continue;
+      }
+      const Component = typeof exported === "function" ? exported : () => exported;
+      themes.push({ id, Component, summary, preview, css });
+    } catch (error) {
+      sendToHost({ type: "log", level: "warn", message: `Theme '${id}' failed to load: ${Bun.inspect(error)}` });
+      problems.push({ id, problem: describeError(error) });
+    }
+  }
+  setThemes(themes, problems);
 }
 
 function loadCss() {
@@ -129,7 +145,7 @@ async function load() {
   try {
     loadCss();
     setWidgets(await loadWidgets());
-    setThemes(await loadThemes());
+    await loadThemes();
     await import(entry);
   } catch (error) {
     logError(error);
@@ -199,7 +215,7 @@ let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 const pendingChanges = new Set<string>();
 watch(entryDirectory, { recursive: true }, (_event, filename) => {
   if (!filename || filename.includes("node_modules")) return;
-  if (!/\.(tsx?|css)$/.test(filename) && filename !== "widgets") return;
+  if (!/\.([jt]sx?|css)$/.test(filename) && filename !== "widgets") return;
   pendingChanges.add(filename);
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {

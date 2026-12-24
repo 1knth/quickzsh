@@ -23,7 +23,7 @@ import {
   useState,
   type WindowSnapshot,
 } from "quickzsh";
-import type { BarColors } from "./colors";
+import { TASKBAR_COLORS, type BarColors } from "./colors";
 import { ControlCenter } from "./ControlCenter";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 import { openPath, useTaskbarApps, type TaskbarApp } from "./taskbar-apps";
@@ -166,14 +166,15 @@ function Tray({
 }
 
 export function Taskbar({
-  height,
-  hideDock,
-  colors,
+  height = 44,
+  hideDock = false,
+  colors: customColors,
 }: {
-  height: number;
-  hideDock: boolean;
-  colors: BarColors;
+  height?: number;
+  hideDock?: boolean;
+  colors?: Partial<BarColors>;
 }) {
+  const colors = { ...TASKBAR_COLORS, ...customColors };
   const { trusted, apps, togglePin } = useTaskbarApps();
   const { accentColor } = useAppearance();
   const { displays, width: fallbackWidth } = useScreen();

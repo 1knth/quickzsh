@@ -4,11 +4,8 @@ The notch island wraps the MacBook display notch with expandable tabs for music,
 
 ## Availability and ownership
 
-- `quickzsh init` copies `examples/components/NotchIsland.tsx` to `~/.config/quickzsh/components/NotchIsland.tsx` and mounts it inside the default Home theme whenever the display has a hardware notch (`useScreen().hasNotch`).
-- On Macs without a notch, `<Island />` renders nothing by default (you can still mount `<NotchIsland>` manually or adapt `examples/components/NotchIsland.tsx`).
-- Your copy in `~/.config/quickzsh/components/NotchIsland.tsx` belongs to you—rebuilding or upgrading quickzsh never overwrites it.
-
-This guide documents the default template shipped in `examples/components/NotchIsland.tsx`.
+- `NotchIsland` and its tabs come from `"quickzsh/parts"`. The default Home theme shows it when the display has a notch (`useScreen().hasNotch`).
+- To change its code, copy [`runtime/parts/NotchIsland.tsx`](../runtime/parts/NotchIsland.tsx) into your theme's folder and import it from there. Upgrades never touch your copy.
 
 ## Interactions and CLI control
 
@@ -123,7 +120,7 @@ Pass `<NotchTab>` inside `<NotchIsland>`:
 
 ```tsx
 import { Text, useSystemStats } from "quickzsh";
-import { NotchTab } from "./components/NotchIsland";
+import { NotchTab } from "quickzsh/parts";
 
 function CpuTab() {
   const { cpu, memoryPercent } = useSystemStats();

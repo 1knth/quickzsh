@@ -82,26 +82,6 @@ func resolveConfigDir() -> String {
     return "\(home)/.config/quickzsh"
 }
 
-func copyMissingFiles(from sourceDir: String, to destDir: String) throws -> Int {
-    let fm = FileManager.default
-    try fm.createDirectory(atPath: destDir, withIntermediateDirectories: true)
-    var copied = 0
-    for entry in try fm.contentsOfDirectory(atPath: sourceDir).sorted() {
-        if entry.hasPrefix(".") { continue }
-        let src = "\(sourceDir)/\(entry)"
-        let dst = "\(destDir)/\(entry)"
-        var isDir: ObjCBool = false
-        guard fm.fileExists(atPath: src, isDirectory: &isDir) else { continue }
-        if isDir.boolValue {
-            copied += try copyMissingFiles(from: src, to: dst)
-        } else if !fm.fileExists(atPath: dst) {
-            try fm.copyItem(atPath: src, toPath: dst)
-            copied += 1
-        }
-    }
-    return copied
-}
-
 func runInit(_ dirArg: String?) -> Int32 {
     let fm = FileManager.default
     let home = fm.homeDirectoryForCurrentUser.path
@@ -139,6 +119,7 @@ func runInit(_ dirArg: String?) -> Int32 {
           "quickzsh/jsx-runtime": ["\(runtimeDir)/jsx-runtime.ts"],
           "quickzsh/jsx-dev-runtime": ["\(runtimeDir)/jsx-runtime.ts"],
           "quickzsh/components": ["\(runtimeDir)/components/index.ts"],
+          "quickzsh/parts": ["\(runtimeDir)/parts/index.ts"],
           "quickzsh/wm": ["\(runtimeDir)/wm/index.ts"]
         }
       }
@@ -149,10 +130,9 @@ func runInit(_ dirArg: String?) -> Int32 {
         .deletingLastPathComponent()
         .appendingPathComponent("examples")
         .path
-    let componentsTemplate = "\(examplesDir)/components"
     let themesTemplate = "\(examplesDir)/themes"
     let shellTemplate = "\(examplesDir)/shell.tsx"
-    let hasTemplates = [componentsTemplate, themesTemplate, shellTemplate].allSatisfy(fm.fileExists(atPath:))
+    let hasTemplates = [themesTemplate, shellTemplate].allSatisfy(fm.fileExists(atPath:))
     let fallbackStarter = """
     import { Shell, Widgets, render } from "quickzsh";
 
@@ -186,11 +166,8 @@ func runInit(_ dirArg: String?) -> Int32 {
         } else {
             print("Kept existing \(tsconfigPath)")
         }
-        let componentsPath = "\(dir)/components"
         let themesPath = "\(dir)/themes"
         if hasTemplates {
-            let copied = try copyMissingFiles(from: componentsTemplate, to: componentsPath)
-            print(copied > 0 ? "Created \(componentsPath) (\(copied) files)" : "Kept existing \(componentsPath)")
             if fm.fileExists(atPath: themesPath) {
                 print("Kept existing \(themesPath)")
             } else {
@@ -324,7 +301,7 @@ func runListWidgets() -> Int32 {
         return 0
     }
     let files = entries.filter {
-        ($0.hasSuffix(".tsx") || $0.hasSuffix(".ts"))
+        [".tsx", ".ts", ".jsx", ".js"].contains(where: $0.hasSuffix)
             && !$0.hasPrefix(".")
             && !$0.hasSuffix(".test.ts")
             && !$0.hasSuffix(".test.tsx")

@@ -1,6 +1,4 @@
-import { Widgets, type Theme } from "quickzsh";
-import { Taskbar } from "../components/Taskbar";
-import { TaskbarPreview } from "../components/ThemePreviews";
+import { Taskbar, TaskbarPreview } from "quickzsh/parts";
 
 const colors = {
   bar: "#17181cf5",
@@ -13,17 +11,9 @@ const colors = {
   warning: "#ff8f7d",
 };
 
-function Bar() {
+export const summary = "App buttons with window control";
+export const preview = <TaskbarPreview colors={colors} />;
+
+export default function TaskbarTheme() {
   return <Taskbar height={44} hideDock={false} colors={colors} />;
 }
-
-export default {
-  name: "Taskbar",
-  summary: "App buttons with window control",
-  components: [Bar, Widgets],
-  preview: <TaskbarPreview colors={colors} />,
-  css: `
-    :root { --accent: #7aa7f7; --glass: hud; --border: #ffffff1f; --radius: 12px; }
-    #themes { background: #17181cf2; border-color: #ffffff22; }
-  `,
-} satisfies Theme;

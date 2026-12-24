@@ -36,7 +36,7 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 | --- | --- |
 | `widgets/<name>.tsx` or `.ts` | Auto-loaded as an active widget (`.test.ts` / `.test.tsx` and hidden files are ignored) |
 | `widgets/_helper.ts`, `widgets/subdir/*.tsx` | Ignored by the auto-loader; import them from your widgets |
-| `components/*.tsx` | Shared components (including `NotchIsland.tsx` on notched Macs) |
+| `themes/` | One file per theme, or a folder with an `index.tsx` |
 | `style.css` | Global stylesheet applied to every window and node |
 | `shell.tsx` | Root entry point; `<Widgets />` mounts everything from `widgets/` |
 | `tsconfig.json` | Points your editor's TypeScript language server at the installed runtime types |
@@ -45,7 +45,7 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 
 - Editing **`style.css`** re-evaluates CSS and patches mounted windows in place without losing state.
 - Editing a **top-level file in `widgets/`** reloads only that widget (other widgets keep their state).
-- Editing **`shell.tsx`** remounts the tree; editing helpers in `components/` or `widgets/_*`, or running **`quickzsh reload`**, restarts the Bun worker. In both cases in-memory React state (`useState`, `useRef`) resets, while dragged window positions stay saved on disk.
+- Editing **`shell.tsx`** remounts the tree; editing `themes/` or `widgets/_*`, or running **`quickzsh reload`**, restarts the Bun worker. In both cases in-memory React state (`useState`, `useRef`) resets, while dragged window positions stay saved on disk.
 
 ## Windows vs. content
 

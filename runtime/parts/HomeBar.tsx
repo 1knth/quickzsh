@@ -17,13 +17,14 @@ import {
   useSystemStats,
   useWindowManager,
 } from "quickzsh";
-import type { AccentColors } from "./colors";
+import { HOME_COLORS, type AccentColors } from "./colors";
 import { ControlCenter } from "./ControlCenter";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 
 const WORKSPACE_WIDTH = 26;
 
-export function HomeBar({ height, colors }: { height: number; colors: AccentColors }) {
+export function HomeBar({ height = 30, colors: customColors }: { height?: number; colors?: Partial<AccentColors> }) {
+  const colors = { ...HOME_COLORS, ...customColors };
   const keepWindowsClear = useReservedBottom(height);
   const wm = useWindowManager();
   const { name: app } = useFrontApp();

@@ -1,7 +1,8 @@
-import { render, Shell, Themes } from "quickzsh";
+import { render, Shell, Themes, Widgets } from "quickzsh";
 
 render(
   <Shell>
     <Themes initial="home" hotkey="alt+p" />
+    <Widgets />
   </Shell>,
 );

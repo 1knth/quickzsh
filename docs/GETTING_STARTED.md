@@ -64,53 +64,49 @@ Everything you edit lives in one folder:
 ~/.config/quickzsh/
 ├── shell.tsx                 # Root entry point (shows the active theme and the picker)
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
-├── themes/                   # One file per theme; copy one to make your own
+├── themes/                   # One file per theme
 │   ├── home.tsx
 │   ├── float.tsx
 │   └── taskbar.tsx
 ├── widgets/                  # Drop any .tsx or .ts file here; saving shows it immediately
-├── components/               # Bars, menus and the notch island the themes use
 └── .env                      # Optional Spotify credentials (never committed)
 ```
 
-Saving `style.css` or any file in `widgets/` updates your screen live without restarting. Editing `shell.tsx` or files in `themes/` / `components/` reloads the Bun worker automatically.
+Saving `style.css` or any file in `widgets/` updates your screen live without restarting. Editing `shell.tsx` or files in `themes/` reloads the Bun worker automatically.
 
 ## 6. First customizations
 
 ### Make your own theme
 
-Each file in `~/.config/quickzsh/themes/` is one theme. To make your own, copy one, change its values and save:
-
-```bash
-cp ~/.config/quickzsh/themes/taskbar.tsx ~/.config/quickzsh/themes/mine.tsx
-```
-
-It appears in the picker by itself. This is what you edit:
+A theme is one `.tsx` or `.jsx` file in `~/.config/quickzsh/themes/` that exports a component. Create the file, save it, and it is in the picker, named after the file. This is a complete theme:
 
 ```tsx
-const colors = {
-  bar: "#17181cf5",
-  menus: "#1d1f24fa",
-  text: "#f3f4f6",
-  mutedText: "#a3a8b3",
-  hover: "#ffffff14",
-  selected: "#ffffff24",
-  lines: "#ffffff1f",
-  warning: "#ff8f7d",
-};
+// ~/.config/quickzsh/themes/mine.tsx
+import { Taskbar } from "quickzsh/parts";
 
-function Bar() {
-  return <Taskbar height={44} hideDock={false} colors={colors} />;
+export default function Mine() {
+  return <Taskbar height={52} colors={{ bar: "#2b1d3a" }} />;
 }
-
-export default {
-  name: "Taskbar",
-  summary: "App buttons with window control",
-  components: [Bar, Widgets],
-} satisfies Theme;
 ```
 
-`components` lists what the theme puts on screen. `preview` (a picture path or JSX), `icon` and `css` are optional. Delete a file to remove its theme.
+`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar` and `NotchIsland`. Use those, or draw your own:
+
+```tsx
+import { Row, Surface, Text, useClock } from "quickzsh";
+
+export default function Minimal() {
+  const { time } = useClock();
+  return (
+    <Surface id="minimal" anchor="bottom-left" marginX={0} marginY={0} width="100%" height={28} background="#101216">
+      <Row height={28} align="center" justify="center">
+        <Text color="#ffffff">{time}</Text>
+      </Row>
+    </Surface>
+  );
+}
+```
+
+The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. If it grows, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete a theme's file to remove it.
 
 ### Change widget colors and the picker
 
@@ -133,7 +129,7 @@ Edit `~/.config/quickzsh/style.css` and save—the change applies immediately:
 
 ### Set your weather city
 
-Open `~/.config/quickzsh/themes/home.tsx` and update the `weather` prop inside `Island`:
+Open `~/.config/quickzsh/themes/home.tsx` and update the `weather` prop on `<NotchIsland>`:
 
 ```tsx
 weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}

@@ -2,10 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mergeApps } from "../examples/components/taskbar-apps";
-import float from "../examples/themes/float";
-import home from "../examples/themes/home";
-import taskbar from "../examples/themes/taskbar";
+import { FloatBar, HomeBar, Taskbar } from "./parts";
+import { mergeApps } from "./parts/taskbar-apps";
+import * as float from "../examples/themes/float";
+import * as home from "../examples/themes/home";
+import * as taskbar from "../examples/themes/taskbar";
 import {
   getThemeVar,
   handleMessage,
@@ -20,21 +21,19 @@ import {
   unmount,
   unregisterWindowManager,
   EMPTY_WINDOW_MANAGER_STATE,
-  type LoadedTheme,
   type RunningAppSnapshot,
   type RuntimeMessage,
+  type Theme,
+  type ThemeProblem,
   type UINode,
 } from "./index";
 import { jsx } from "./jsx-runtime";
 
-const SHIPPED: LoadedTheme[] = [
-  { id: "float", theme: float },
-  { id: "home", theme: home },
-  { id: "taskbar", theme: taskbar },
+const SHIPPED: Theme[] = [
+  { id: "float", Component: float.default, summary: float.summary },
+  { id: "home", Component: home.default, summary: home.summary, css: "#themes { background: #131b1c; }" },
+  { id: "taskbar", Component: taskbar.default, summary: taskbar.summary },
 ];
-const Taskbar = taskbar.components[0]!;
-const HomeBar = home.components[1]!;
-const FloatBar = float.components[0]!;
 
 const stateDir = mkdtempSync(join(tmpdir(), "quickzsh-themes-test-"));
 const stateFile = join(stateDir, "nested", "active-theme");
@@ -71,9 +70,13 @@ function findNode(node: UINode | undefined, predicate: (node: UINode) => boolean
   return undefined;
 }
 
-async function mountThemes(themes: LoadedTheme[], props: { initial?: string; hotkey?: string } = {}) {
+async function mountThemes(
+  themes: Theme[],
+  props: { initial?: string; hotkey?: string } = {},
+  problems: ThemeProblem[] = [],
+) {
   setWindowManager("none");
-  setThemes(themes);
+  setThemes(themes, problems);
   const messages: RuntimeMessage[] = [];
   render(jsx(Themes, { ...props, stateFile }), (message) => messages.push(message));
   await flush();
@@ -91,7 +94,7 @@ async function mountThemes(themes: LoadedTheme[], props: { initial?: string; hot
 }
 
 describe("themes", () => {
-  const plain = (id: string): LoadedTheme => ({ id, theme: { name: id, summary: "", components: [] } });
+  const plain = (id: string): Theme => ({ id, Component: () => null });
 
   test("CSS layering preserves base < style.css < theme.css across style reloads", () => {
     setBaseCss("#themes { background: #111111; border-radius: 24px; }");
@@ -110,15 +113,13 @@ describe("themes", () => {
     setStylesheet("#themes { border-radius: 18px; }");
     const first = await mountThemes(SHIPPED, { initial: "home" });
     expect(first.surfaceIds()).toEqual(["home-bar"]);
-    expect(getThemeVar("--accent", "")).toBe("#7fb8a0");
     expect(await first.run("list")).toContain("* home — Home");
 
     await first.run("previous");
     const picker = lastCommit(first.messages)!.surfaces.find(({ id }) => id === "themes")!;
-    expect(picker.surface).toMatchObject({ radius: 18, background: "#131b1cf2" });
+    expect(picker.surface).toMatchObject({ radius: 18, background: "#131b1c" });
     expect(await first.run("choose")).toBe("float");
     expect(first.surfaceIds()).toEqual(["float-bar"]);
-    expect(getThemeVar("--accent", "")).toBe("#89b4fa");
     expect(readFileSync(stateFile, "utf8")).toBe("float");
 
     unmount();
@@ -137,9 +138,27 @@ describe("themes", () => {
   });
 
   test("shows why a theme file did not load and keeps the others", async () => {
-    const { surfaceIds, run } = await mountThemes([plain("a"), { id: "broken", problem: "Line 3: Unexpected }" }]);
-    expect(surfaceIds()).toEqual(["themes/broken-problem"]);
-    expect(await run("list")).toBe("* a — a ()");
+    const { surfaceIds, run } = await mountThemes([plain("a")], {}, [{ id: "broken", problem: "Line 3" }]);
+    expect(surfaceIds()).toEqual(["broken-problem"]);
+    expect(await run("list")).toBe("* a — A");
+  });
+
+  test("a bare theme gets a window and a throwing one shows its error", async () => {
+    const { surfaceIds, run } = await mountThemes([
+      { id: "bare", Component: () => jsx(Taskbar, {}) },
+      { id: "text", Component: () => "hello" },
+      {
+        id: "throws",
+        Component: () => {
+          throw new Error("oops");
+        },
+      },
+    ]);
+    expect(surfaceIds()).toEqual(["taskbar"]);
+    await run("text");
+    expect(surfaceIds()).toEqual(["text"]);
+    await run("throws");
+    expect(surfaceIds()).toEqual(["throws-problem"]);
   });
 
   test("the picker opens on its hotkey and holds its own keys only while open", async () => {
@@ -163,15 +182,15 @@ describe("themes", () => {
 
   test("the picker shows an image or icon thumbnail, highlights the selection and closes on an outside click", async () => {
     const { messages, surfaceIds, run } = await mountThemes([
-      { id: "a", theme: { name: "Alpha", summary: "With image", components: [], preview: "/tmp/a.png" } },
-      { id: "b", theme: { name: "Beta", summary: "With icon", components: [], icon: "sparkles" } },
+      { ...plain("a"), preview: "/tmp/a.png" },
+      plain("b"),
     ]);
     await run("open");
     const picker = () => lastCommit(messages)!.surfaces[0]!;
     const ringOpacities = () => picker().root!.children!.map((card) => card.children![0]!.children![1]!.opacity);
     expect(picker().surface).toMatchObject({ background: "#16181cf0", radius: 24 });
     expect(findNode(picker().root, (node) => node.src === "/tmp/a.png")).toBeDefined();
-    expect(findNode(picker().root, (node) => node.name === "sparkles")).toBeDefined();
+    expect(findNode(picker().root, (node) => node.name === "rectangle.stack")).toBeDefined();
     expect(ringOpacities()).toEqual([1, 0]);
 
     await run("next");

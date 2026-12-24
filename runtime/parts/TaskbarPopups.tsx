@@ -18,11 +18,11 @@ import {
   type WindowFrame,
   type WindowSnapshot,
 } from "quickzsh";
-import type { BarColors } from "./colors";
+import { TASKBAR_COLORS, type BarColors } from "./colors";
 import { openSettings } from "./system";
 import { openPath, type TaskbarApp } from "./taskbar-apps";
 
-export const TaskbarColors = createContext<BarColors>(null!);
+export const TaskbarColors = createContext<BarColors>(TASKBAR_COLORS);
 
 const LIST_WIDTH = 300;
 const MENU_WIDTH = 232;
