@@ -12,6 +12,7 @@ final class RuntimeBridge {
     var onCtlReply: ((String, String) -> Void)?
     var onLog: ((String, String) -> Void)?
     var onSubscribe: ((Set<String>) -> Void)?
+    var onWindowCommand: ((WindowCommand) -> Void)?
 
     private var process: Process?
     private var stdinPipe: Pipe?
@@ -243,6 +244,10 @@ final class RuntimeBridge {
             reload()
         case "subscribe":
             onSubscribe?(Set(msg.topics ?? []))
+        case "window":
+            if let command = msg.windowCommand {
+                onWindowCommand?(command)
+            }
         default:
             break
         }

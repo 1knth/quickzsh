@@ -15,6 +15,7 @@ import {
   useNetwork,
   useSystemStats,
   type Child,
+  type ScreenTarget,
 } from "quickzsh";
 import { batteryIcon, openSettings, setVolume, speakerIcon, toggleMute } from "./system";
 
@@ -124,11 +125,13 @@ function StatItem({
 export function ControlCenter({
   at,
   marginY,
+  screen,
   palette,
   onClose,
 }: {
   at: "top-right" | "bottom-right";
   marginY: number;
+  screen?: ScreenTarget;
   palette: ControlCenterPalette;
   onClose: () => void;
 }) {
@@ -158,6 +161,7 @@ export function ControlCenter({
       at={at}
       marginX={10}
       marginY={marginY}
+      screen={screen}
       width={PANEL_WIDTH}
       radius={18}
       background={palette.background}

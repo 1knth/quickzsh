@@ -20,6 +20,7 @@ import type {
   SystemStatsSnapshot,
   SystemTopic,
   UINode,
+  WindowsSnapshot,
 } from "./protocol";
 
 const EVENT_PROPS = new Set(["onClick", "onRightClick", "onScroll", "onHoverStart", "onHoverEnd", "onChange", "onCommit", "onClickOutside"]);
@@ -554,6 +555,14 @@ export function useAppearance(): AppearanceSnapshot {
     dark: true,
     accentColor: "#007aff",
   });
+}
+
+export function useWindows(): WindowsSnapshot {
+  return useSystemTopic("windows", { trusted: true, apps: [] });
+}
+
+export function sendMessage(message: RuntimeMessage) {
+  (root?.send ?? sendToHost)(message);
 }
 
 function componentId(component: ComponentFn) {

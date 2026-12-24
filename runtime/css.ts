@@ -102,6 +102,8 @@ const SURFACE_CSS_KEYS = new Set([
   "showInFullscreen",
   "clickThrough",
   "suppressMenuBar",
+  "replacesDock",
+  "reserveSpace",
   "draggable",
   "rememberPosition",
   "background",

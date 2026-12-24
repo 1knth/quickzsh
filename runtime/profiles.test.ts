@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { FloatBar } from "../examples/profiles/FloatBar";
 import { HomeBar } from "../examples/profiles/HomeBar";
 import { PROFILES } from "../examples/profiles";
+import { Taskbar } from "../examples/profiles/Taskbar";
+import { mergeApps } from "../examples/profiles/taskbar-apps";
 import {
   getThemeVar,
   handleMessage,
@@ -19,6 +21,7 @@ import {
   unmount,
   useProfile,
   type Profile,
+  type RunningAppSnapshot,
   type RuntimeMessage,
   type UINode,
 } from "./index";
@@ -55,8 +58,8 @@ function findNode(node: UINode | undefined, predicate: (node: UINode) => boolean
 }
 
 describe("profiles", () => {
-  test("ships two complete profiles (home and float) with themes and previews", () => {
-    expect(PROFILES.map((profile) => profile.id)).toEqual(["home", "float"]);
+  test("ships three complete profiles (home, float and taskbar) with themes and previews", () => {
+    expect(PROFILES.map((profile) => profile.id)).toEqual(["home", "float", "taskbar"]);
     expect(PROFILES[0]!.components.map((component) => component.name)).toEqual(["Island", "HomeBar", "Widgets"]);
     expect(PROFILES[1]!.components.map((component) => component.name)).toEqual(["FloatBar", "Widgets"]);
     expect(PROFILES[0]!.css).toContain("--accent");
@@ -251,5 +254,62 @@ describe("profiles", () => {
     await handleMessage({ type: "event", surfaceId: "float-bar", handlerId: floatTray!.onClick! });
     await flush();
     expect(lastCommit(floatMessages)?.surfaces.map((s) => s.id)).toEqual(["float-bar", "control-center"]);
+  });
+});
+
+describe("taskbar", () => {
+  const window = { id: 7, title: "Draft", focused: true, minimized: false, fullscreen: false };
+  const notes: RunningAppSnapshot = {
+    pid: 42,
+    name: "Test Notes",
+    path: "/Apps/Test Notes.app",
+    active: true,
+    hidden: false,
+    windows: [window],
+  };
+
+  test("keeps pins in order and appends other running apps", () => {
+    const preview = { ...notes, pid: 43, name: "Preview", path: "/Cryptex/Preview.app" };
+    const apps = mergeApps(["/Apps/Mail.app", "/Apps/Preview.app"], [notes, preview]);
+    expect(apps.map(({ name, pinned, running }) => [name, pinned, running?.pid])).toEqual([
+      ["Mail", true, undefined],
+      ["Preview", true, 43],
+      ["Test Notes", false, 42],
+    ]);
+  });
+
+  async function clickNotes(app: RunningAppSnapshot) {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, {}), (message) => messages.push(message));
+    await flush();
+    await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps: [app] } } });
+    await flush();
+    const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+    expect(bar.surface).toMatchObject({ replacesDock: true, reserveSpace: true, screen: "primary" });
+    const button = findNode(bar.root, (node) => !!node.onRightClick && !!findNode(node, (child) => child.src === app.path))!;
+    await handleMessage({ type: "event", handlerId: button.onClick });
+    await flush();
+    return { messages, button };
+  }
+
+  test("clicking minimizes the active window and focuses an inactive one", async () => {
+    const active = await clickNotes(notes);
+    expect(active.messages).toContainEqual({ type: "window", action: "minimize", windowId: 7 });
+    const inactive = await clickNotes({ ...notes, active: false });
+    expect(inactive.messages).toContainEqual({ type: "window", action: "focus", windowId: 7 });
+  });
+
+  test("right-clicking opens a menu that places the window", async () => {
+    const { messages, button } = await clickNotes(notes);
+    await handleMessage({ type: "event", handlerId: button.onRightClick });
+    await flush();
+    const menu = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar-menu")!;
+    const leftHalf = findNode(
+      menu.root,
+      (node) => !!node.onClick && node.children?.[0]?.name === "rectangle.lefthalf.filled",
+    )!;
+    await handleMessage({ type: "event", handlerId: leftHalf.onClick });
+    expect(messages).toContainEqual({ type: "window", action: "place", windowId: 7, frame: [0, 0, 0.5, 1] });
   });
 });

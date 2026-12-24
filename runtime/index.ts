@@ -30,10 +30,12 @@ export {
   useScreen,
   useState,
   useSystemStats,
+  useWindows,
   type Context,
   type ControlHandler,
   type FileSnapshot,
   type Send,
 } from "./reconciler";
 export { setWidgets, Widgets, type LoadedWidget } from "./widgets";
+export * from "./windows";
 export * from "./wm";

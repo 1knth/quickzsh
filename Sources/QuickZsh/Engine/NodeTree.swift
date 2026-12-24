@@ -541,6 +541,8 @@ struct GenericSurfaceSpec: Codable, Equatable {
     var showInFullscreen: Bool?
     var clickThrough: ClickThroughMode?
     var suppressMenuBar: Bool?
+    var replacesDock: Bool?
+    var reserveSpace: Bool?
     var draggable: Bool?
     var rememberPosition: Bool?
     var background: String?
@@ -571,6 +573,14 @@ struct RuntimeMessage {
     var level: String?
     var message: String?
     var topics: [String]?
+    var windowCommand: WindowCommand?
+}
+
+struct WindowCommand {
+    var action: String
+    var pid: pid_t?
+    var windowId: Int?
+    var frame: [Double]?
 }
 
 struct FrontAppSnapshot: Codable, Equatable {
@@ -651,6 +661,28 @@ struct AppearanceSnapshot: Codable, Equatable {
     var accentColor: String
 }
 
+struct WindowSnapshot: Codable, Equatable {
+    var id: Int
+    var title: String
+    var focused: Bool
+    var minimized: Bool
+    var fullscreen: Bool
+}
+
+struct RunningAppSnapshot: Codable, Equatable {
+    var pid: pid_t
+    var name: String
+    var path: String
+    var active: Bool
+    var hidden: Bool
+    var windows: [WindowSnapshot]
+}
+
+struct WindowsSnapshot: Codable, Equatable {
+    var trusted: Bool
+    var apps: [RunningAppSnapshot]
+}
+
 struct SystemDataPayload: Codable, Equatable {
     var frontApp: FrontAppSnapshot?
     var battery: BatterySnapshot?
@@ -660,6 +692,7 @@ struct SystemDataPayload: Codable, Equatable {
     var network: NetworkSnapshot?
     var audio: AudioSnapshot?
     var appearance: AppearanceSnapshot?
+    var windows: WindowsSnapshot?
 }
 
 struct HostMessage: Codable {
@@ -1378,6 +1411,8 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "showInFullscreen") { s.showInFullscreen = try parseBool() }
             else if sliceEquals(key, "clickThrough") { s.clickThrough = try parseClickThroughMode() }
             else if sliceEquals(key, "suppressMenuBar") { s.suppressMenuBar = try parseBool() }
+            else if sliceEquals(key, "replacesDock") { s.replacesDock = try parseBool() }
+            else if sliceEquals(key, "reserveSpace") { s.reserveSpace = try parseBool() }
             else if sliceEquals(key, "draggable") { s.draggable = try parseBool() }
             else if sliceEquals(key, "rememberPosition") { s.rememberPosition = try parseBool() }
             else if sliceEquals(key, "background") { s.background = try parseString() }
@@ -1532,6 +1567,10 @@ struct FastRuntimeDecoder {
         var level: String?
         var message: String?
         var topics: [String]?
+        var action = ""
+        var pid: pid_t?
+        var windowId: Int?
+        var frame: [Double]?
 
         if try peek() == 0x7D {
             idx += 1
@@ -1562,6 +1601,10 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "level") { level = try parseString() }
             else if sliceEquals(key, "message") { message = try parseString() }
             else if sliceEquals(key, "topics") { topics = try parseStringArray() }
+            else if sliceEquals(key, "action") { action = try parseString() }
+            else if sliceEquals(key, "pid") { pid = pid_t(try parseInt()) }
+            else if sliceEquals(key, "windowId") { windowId = try parseInt() }
+            else if sliceEquals(key, "frame") { frame = try parseDoubleArray() }
             else { try skipValue() }
 
             let sep = try peek()
@@ -1579,7 +1622,10 @@ struct FastRuntimeDecoder {
                     output: output,
                     level: level,
                     message: message,
-                    topics: topics
+                    topics: topics,
+                    windowCommand: type == "window"
+                        ? WindowCommand(action: action, pid: pid, windowId: windowId, frame: frame)
+                        : nil
                 )
             } else {
                 throw FastJSONError.unexpectedByte(sep, idx)

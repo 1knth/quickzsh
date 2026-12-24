@@ -34,7 +34,7 @@ export const ANCHORS = [
 
 export type Anchor = (typeof ANCHORS)[number];
 
-export type ScreenTarget = "main" | "builtin" | "all";
+export type ScreenTarget = "main" | "primary" | "builtin" | "all";
 
 export type SurfaceLevel =
   | "desktop"
@@ -236,6 +236,8 @@ export interface GenericSurfaceSpec {
   showInFullscreen?: boolean;
   clickThrough?: ClickThroughMode;
   suppressMenuBar?: boolean;
+  replacesDock?: boolean;
+  reserveSpace?: boolean;
   draggable?: boolean;
   rememberPosition?: boolean;
   background?: Color;
@@ -336,6 +338,28 @@ export interface AppearanceSnapshot {
   accentColor: string;
 }
 
+export interface WindowSnapshot {
+  id: number;
+  title: string;
+  focused: boolean;
+  minimized: boolean;
+  fullscreen: boolean;
+}
+
+export interface RunningAppSnapshot {
+  pid: number;
+  name: string;
+  path: string;
+  active: boolean;
+  hidden: boolean;
+  windows: WindowSnapshot[];
+}
+
+export interface WindowsSnapshot {
+  trusted: boolean;
+  apps: RunningAppSnapshot[];
+}
+
 export type SystemTopic =
   | "frontApp"
   | "battery"
@@ -344,7 +368,8 @@ export type SystemTopic =
   | "disk"
   | "network"
   | "audio"
-  | "appearance";
+  | "appearance"
+  | "windows";
 
 export interface SystemDataPayload {
   frontApp?: FrontAppSnapshot;
@@ -355,6 +380,7 @@ export interface SystemDataPayload {
   network?: NetworkSnapshot;
   audio?: AudioSnapshot;
   appearance?: AppearanceSnapshot;
+  windows?: WindowsSnapshot;
 }
 
 export interface NodePatch {
@@ -369,6 +395,8 @@ export interface SurfacePatch {
   ops: NodePatch[];
 }
 
+export type WindowFrame = [x: number, y: number, width: number, height: number];
+
 export type RuntimeMessage =
   | { type: "commit"; surfaces: SurfaceDescriptor[] }
   | {
@@ -381,6 +409,7 @@ export type RuntimeMessage =
   | { type: "ctlReply"; requestId?: string; output: string }
   | { type: "log"; level: string; message: string }
   | { type: "reloadRequest" }
+  | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame }
   | { type: "subscribe"; topics: string[] };
 
 export interface HostMessage {

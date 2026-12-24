@@ -418,6 +418,8 @@ final class GenericSurfaceController {
         switch spec.screen ?? "main" {
         case "all":
             return screens
+        case "primary":
+            return [screens[0]]
         case "builtin":
             let builtin = screens.first { CGDisplayIsBuiltin(NotchMetrics.displayID(for: $0)) != 0 }
             return [builtin ?? NSScreen.main ?? screens[0]]
@@ -446,8 +448,11 @@ final class GenericSurfaceController {
             return screen.frame
         }
 
-        let visible = screen.visibleFrame
         let full = screen.frame
+        var visible = screen.visibleFrame
+        if spec.replacesDock == true {
+            visible = CGRect(x: full.minX, y: full.minY, width: full.width, height: visible.maxY - full.minY)
+        }
         let mx = CGFloat(spec.marginX ?? 16)
         let my = CGFloat(spec.marginY ?? 16)
         let anchor = spec.anchor ?? (spec.x != nil || spec.y != nil ? "top-left" : "top-right")

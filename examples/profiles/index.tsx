@@ -1,8 +1,9 @@
 /** @jsxImportSource quickzsh */
-import { Box, Row, Spacer, Stack, useScreen, Widgets, type Profile } from "quickzsh";
+import { Box, Icon, Row, Spacer, Stack, useScreen, Widgets, type Profile } from "quickzsh";
 import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "../components/NotchIsland";
 import { FloatBar } from "./FloatBar";
 import { HomeBar } from "./HomeBar";
+import { BAR_HEIGHT as TASKBAR_HEIGHT, Taskbar } from "./Taskbar";
 
 function Island() {
   const { hasNotch } = useScreen();
@@ -92,6 +93,40 @@ export const FLOAT_PREVIEW = (
   </Stack>
 );
 
+export const TASKBAR_PREVIEW = (
+  <Stack width={216} height={122} gradient={["#20242c", "#363d49"]} gradientDirection="diagonal">
+    <Box
+      position="absolute"
+      top={16}
+      left={34}
+      width={148}
+      height={76}
+      radius={6}
+      background="#f4f5f71f"
+      borderColor="#ffffff2e"
+      borderWidth={1}
+    />
+    <Row
+      position="absolute"
+      left={0}
+      bottom={0}
+      width={216}
+      height={20}
+      align="center"
+      gap={5}
+      paddingX={7}
+      background="#17181c"
+    >
+      <Icon name="square.grid.2x2.fill" size={9} color="#f3f4f6" />
+      <Box width={11} height={11} radius={3} background="#5b9cf5" />
+      <Box width={11} height={11} radius={3} background="#f0b35a" />
+      <Box width={11} height={11} radius={3} background="#69c08b" />
+      <Spacer />
+      <Box width={30} height={5} radius={2.5} background="#f3f4f699" />
+    </Row>
+  </Stack>
+);
+
 export const PROFILES: Profile[] = [
   {
     id: "home",
@@ -141,6 +176,27 @@ export const PROFILES: Profile[] = [
       }
       #profiles .ring {
         border-color: #89b4fa;
+      }
+    `,
+  },
+  {
+    id: "taskbar",
+    name: "Taskbar",
+    summary: "Dock replacement with window control",
+    components: [Taskbar, Widgets],
+    preview: TASKBAR_PREVIEW,
+    topSpace: 0,
+    bottomSpace: TASKBAR_HEIGHT,
+    css: `
+      :root {
+        --accent: #7aa7f7;
+        --glass: hud;
+        --border: #ffffff1f;
+        --radius: 12px;
+      }
+      #profiles {
+        background: #17181cf2;
+        border-color: #ffffff22;
       }
     `,
   },
