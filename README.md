@@ -7,10 +7,10 @@ Write native macOS status bars, notch islands, and desktop widgets in React-styl
 | Windows 10 taskbar | Windows 11 taskbar |
 | --- | --- |
 | ![Windows 10 style taskbar and Start menu on macOS, beside its TSX source](docs/images/windows-10.webp) | ![Windows 11 style centered taskbar and quick settings on macOS, beside its TSX source](docs/images/windows-11.webp) |
-| **Hyprland style modules** | **Black menu bar with a CPU graph** |
-| ![Floating Hyprland style bar modules on macOS, beside their TSX source](docs/images/hyprland.webp) | ![Black menu bar with a live CPU graph on macOS, beside its TSX source](docs/images/noir.webp) |
+| **Gruvbox vertical bar** | **Rosé Pine bar and dashboard** |
+| ![Gruvbox vertical bar with workspaces, gauges and a clock on macOS, beside its TSX source in Ghostty](docs/images/gruvbox.webp) | ![Rosé Pine top bar with an open dashboard on macOS, beside its TSX source in Ghostty](docs/images/rose-pine.webp) |
 
-Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, code window, clock, workspaces, and open apps are staged for the screenshots.
+Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpapers, windows, clock, workspaces, open apps and system readings are staged for the screenshots. These four are examples of what you can build. The themes that come with quickzsh are listed under [Themes](#themes).
 
 ## Features
 
