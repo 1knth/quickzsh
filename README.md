@@ -78,7 +78,7 @@ quickzsh profile list       # list profiles
 - **Persistence & hotkeys:** Active profile state persists in `~/Library/Application Support/quickzsh/active-profile`. Bind `quickzsh profile toggle`, `previous`, `next`, and `choose` in any hotkey tool.
 
 > [!NOTE]
-> **Optional [ring-wm](https://github.com/1knth/ring-wm) integration:** `ring-wm` is a separate macOS tiling window manager and is **not bundled** with `quickzsh`. Both profiles, the notch island, the interactive Control Center, and the profile switcher work standalone on any Mac. Without [ring-wm](https://github.com/1knth/ring-wm) running, workspace buttons and binding-mode badges stay hidden and macOS windows will not automatically reserve gap space around the bars. When `ring-wm` is installed and running, workspaces, mode badges, fullscreen bar hiding, `mode "profiles"` keyboard control, and per-profile window gaps activate automatically.
+> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm)):** `quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) (a separate macOS tiling window manager, **not bundled** with `quickzsh`) through its built-in `useWindowManager()` connector API. Both profiles, the notch island, the interactive Control Center, and the profile switcher work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and macOS windows will not automatically reserve gap space around the bars. When `ring-wm` is installed and running, workspaces, mode badges, fullscreen bar hiding, `mode "profiles"` keyboard control, and per-profile window gaps activate automatically. Want another macOS window manager (AeroSpace, yabai, etc.)? Register one with `registerWindowManager()` or [open a PR to add a connector](CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## How it works
 
@@ -96,14 +96,16 @@ Two lightweight processes communicate over newline-delimited JSON on stdin/stdou
 - **Private `SkyLight.framework` symbols for two optional behaviors:** Fullscreen-Space hiding and `suppressMenuBar` resolve private symbols dynamically and degrade cleanly if Apple changes them.
 - **Minimal LaunchAgent `PATH`:** At login, `useCommand` only sees `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths (`.zshrc` is not sourced)—use full paths for anything else.
 - **No automatic window-gap reservation on plain macOS:** `quickzsh` draws floating panels and does not resize other apps' windows; automatic bar spacing and workspace indicators require a window manager such as [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled).
-- **Testing scope:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profiles are covered by `bun test` (43 tests); native AppKit/Core Animation rendering is tested manually.
+- **Testing scope:** The TypeScript reconciler, CSS engine, builder, protocol serialization, profiles, and window manager connectors are covered by `bun test` (46 tests); native AppKit/Core Animation rendering is tested manually.
 
 ## Documentation
 
 - [Widgets](docs/WIDGETS.md) — Authoring, layout, drag placement, live data, styling, animations, and troubleshooting.
 - [Notch island](docs/NOTCH_ISLAND.md) — Music, weather, and timer island, step-by-step Spotify setup, and custom tabs.
-- [Reference](docs/REFERENCE.md) — Full CLI (`quickzsh --help`), window/content props, hooks, CSS properties, builder API, and env vars.
+- [Reference](docs/REFERENCE.md) — Full CLI (`quickzsh --help`), window/content props, hooks, WM connectors, CSS properties, builder API, and env vars.
 - [Architecture](docs/ARCHITECTURE.md) — Process model, module map, wire protocol, spring physics, and native host internals.
+- [Contributing](CONTRIBUTING.md) — PR conventions, development setup, and adding a window manager connector.
+- [Changelog](CHANGELOG.md) — Release history and unreleased changes.
 
 ## Developing & uninstalling
 

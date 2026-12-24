@@ -168,6 +168,20 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 `useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
 
+### Window manager connectors
+
+`useWindowManager(id?)` connects bars and widgets to the active window manager without hardcoding one. By default it auto-detects the first available built-in connector (currently [ring-wm](https://github.com/1knth/ring-wm)) and stays completely inert with zero background polling when none is installed.
+
+| Export | Purpose |
+| --- | --- |
+| `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode }`. Optional actions safely no-op if unsupported. |
+| `setWindowManager(id \| null)` | Pin a specific connector id (e.g. `"ring"`), `"none"` to disable WM integration, or `null` to auto-detect. |
+| `registerWindowManager(connector)` | Register a custom `WindowManagerConnector` at runtime (or replace one by `id`). |
+| `unregisterWindowManager(id)` | Remove a registered connector by `id`. |
+| `getWindowManager(id?)` / `listWindowManagers()` | Inspect the active or registered connectors. |
+
+To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
+
 ## CSS
 
 `~/.config/quickzsh/style.css` is parsed by quickzsh's own lightweight CSS engine (not a browser). Explicit JSX props override CSS.
