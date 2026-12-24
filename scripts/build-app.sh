@@ -17,6 +17,7 @@ BIN_PATH="$(swift build -c release "$@" --show-bin-path)"
 mkdir -p "${APP_STAGE}/Contents/MacOS" "${APP_STAGE}/Contents/Resources/runtime" "${APP_STAGE}/Contents/Resources/examples"
 
 cp "${BIN_PATH}/quickzsh" "${APP_STAGE}/Contents/MacOS/quickzsh"
+strip -S "${APP_STAGE}/Contents/MacOS/quickzsh"
 chmod 755 "${APP_STAGE}/Contents/MacOS/quickzsh"
 
 rsync -a --exclude '*.test.ts' "${ROOT_DIR}/runtime/" "${APP_STAGE}/Contents/Resources/runtime/"
