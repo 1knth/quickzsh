@@ -1,0 +1,3 @@
+{
+  "extends": "./runtime/tsconfig.json"
+}

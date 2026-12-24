@@ -32,7 +32,7 @@ cd quickzsh
 
 - **`./scripts/install.sh`** checks prerequisites, builds `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, scaffolds `~/.config/quickzsh/` on first install (never overwriting existing files), and registers a login LaunchAgent (`--no-service` skips login startup; `--no-init` skips config scaffolding).
 - **Verify setup anytime:** Run `quickzsh doctor` to check macOS, Bun, PATH, daemon status, signing, window manager detection, and Spotify `.env`.
-- **First time using quickzsh?** Read [Getting Started](docs/GETTING_STARTED.md) for a 5-minute walkthrough covering themes, weather city, Spotify setup, hotkeys, and widgets.
+- **First time using quickzsh?** A **Welcome** card appears after the first install and teaches the basics by having you do them. Skip it for a one-page summary, or read [Getting Started](docs/GETTING_STARTED.md).
 - **Code signing & permissions:** `QuickZsh.app` declares Bluetooth and Automation permissions for widgets. If a `QuickZsh Local Signing` certificate exists in your Keychain (or `QUICKZSH_SIGN_IDENTITY` is set), `install.sh` signs with it so macOS keeps permissions across rebuilds; otherwise it ad-hoc signs (`-`) and macOS re-prompts after rebuilds.
 - **Spotify in the notch island:** Add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env` and run `quickzsh reload`—see [Notch island — Connecting Spotify](docs/NOTCH_ISLAND.md#connecting-spotify-musictab).
 
@@ -70,7 +70,7 @@ Run `quickzsh edit` to drag it anywhere with snap guides, or delete the file to 
 - **Float:** Top bar split around the MacBook notch, with a live CPU graph.
 - **Taskbar:** App buttons, window menus and a tray along the bottom.
 
-A theme is one `.tsx` or `.jsx` file in `~/.config/quickzsh/themes/` that exports a component. Create the file, save it, and it is in the picker, named after the file. This is a complete theme:
+A theme is one `.tsx` or `.jsx` file in `~/.config/quickzsh/themes/` that exports a component. Create the file, save it, and it is in the picker, named after the file. There is nothing to import or register. This is a complete theme:
 
 ```tsx
 // ~/.config/quickzsh/themes/mine.tsx
@@ -89,7 +89,7 @@ import { Row, Surface, Text, useClock } from "quickzsh";
 export default function Minimal() {
   const { time } = useClock();
   return (
-    <Surface id="minimal" anchor="bottom-left" marginX={0} marginY={0} width="100%" height={28} background="#101216">
+    <Surface id="minimal" anchor="bottom-left" marginX={0} marginY={0} width="100%" height={28} radius={0} background="#101216">
       <Row height={28} align="center" justify="center">
         <Text color="#ffffff">{time}</Text>
       </Row>
@@ -97,6 +97,8 @@ export default function Minimal() {
   );
 }
 ```
+
+**Placing it:** `anchor` picks an edge or corner, and `marginX`/`marginY` (default `16`) set the gap from it. For an exact spot use `x` and `y`, which count from the top-left of the screen. See [Choose where a window goes](docs/GETTING_STARTED.md#choose-where-a-window-goes).
 
 The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. If it grows, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete a theme's file to remove it.
 
@@ -119,6 +121,8 @@ Two lightweight processes communicate over newline-delimited JSON on stdin/stdou
 2. **Native Swift host (`QuickZsh.app`)** reconciles patches onto borderless AppKit panels (`NSPanel`) backed by Core Animation layers, WindowServer springs, and native OS monitors.
 
 ## Known limitations
+
+These are the limits of quickzsh itself. For everyday surprises with files, bars, the Dock and displays, see [Good to know](docs/GETTING_STARTED.md#8-good-to-know).
 
 - **macOS 14+ only** (AppKit, Core Animation, Core Audio, IOKit, Network).
 - **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so keystrokes (including `Escape`) don't reach widgets—drive keyboard actions through `quickzsh ctl` or system-wide shortcuts with `useHotkeys`.

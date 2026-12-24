@@ -132,7 +132,8 @@ func runInit(_ dirArg: String?) -> Int32 {
         .path
     let themesTemplate = "\(examplesDir)/themes"
     let shellTemplate = "\(examplesDir)/shell.tsx"
-    let hasTemplates = [themesTemplate, shellTemplate].allSatisfy(fm.fileExists(atPath:))
+    let welcomeTemplate = "\(examplesDir)/widgets/welcome.tsx"
+    let hasTemplates = [themesTemplate, shellTemplate, welcomeTemplate].allSatisfy(fm.fileExists(atPath:))
     let fallbackStarter = """
     import { Shell, Widgets, render } from "quickzsh";
 
@@ -159,6 +160,7 @@ func runInit(_ dirArg: String?) -> Int32 {
     let tsconfigPath = "\(dir)/tsconfig.json"
     let shellPath = "\(dir)/shell.tsx"
     let cssPath = "\(dir)/style.css"
+    let welcomePath = "\(dir)/widgets/welcome.tsx"
     do {
         if !fm.fileExists(atPath: tsconfigPath) {
             try tsconfig.write(toFile: tsconfigPath, atomically: true, encoding: .utf8)
@@ -178,6 +180,10 @@ func runInit(_ dirArg: String?) -> Int32 {
         if !fm.fileExists(atPath: shellPath) {
             if hasTemplates {
                 try fm.copyItem(atPath: shellTemplate, toPath: shellPath)
+                if !fm.fileExists(atPath: welcomePath) {
+                    try fm.copyItem(atPath: welcomeTemplate, toPath: welcomePath)
+                    print("Created \(welcomePath)")
+                }
             } else {
                 try (fallbackStarter + "\n").write(toFile: shellPath, atomically: true, encoding: .utf8)
             }

@@ -79,7 +79,7 @@ export default () => "hello";
 Set `at` on any window to choose its home position:
 
 - Named anchors: `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, `notch`.
-- Coordinates from the top-left of the screen in points or percent: `at={[40, "50%"]}`.
+- Coordinates from the top-left of the screen in points or percent: `at={[40, "50%"]}`. `y` goes down, and margins are ignored. See [Choose where a window goes](GETTING_STARTED.md#choose-where-a-window-goes).
 - `marginX` and `marginY` (default `16`) inset anchored windows from the visible screen edge (respecting the menu bar and Dock).
 
 ### Moving windows visually
@@ -238,7 +238,9 @@ When a widget throws during load or render, quickzsh displays an error card in t
 | `"Hooks can only be called while a component renders"` | A hook (e.g. `useClock()`) ran at module top level. Wrap it in a function: `export default () => pill(useClock().time)`. |
 | `"needs an 'export default'"` | Add `export default` before the component function. |
 | Widget doesn't appear | Check `quickzsh widgets`. Files starting with `_` or `.`, `.test.ts(x)`, and files inside subfolders are ignored. |
-| Window won't drag in edit mode | It has `rememberPosition={false}` or is an `<Overlay>`. |
+| Window won't drag in edit mode | It has `rememberPosition={false}`, as the built-in bars do, or is an `<Overlay>`. |
+| A prop does nothing | Check its spelling. Unknown props are ignored; an editor with TypeScript support underlines them. |
+| Bar floats above the bottom edge | The Dock is showing, or `marginY` is still `16`. Auto-hide the Dock and set `marginY={0}`. |
 | Window vanishes in full-screen apps | Default behavior for normal/floating windows. Add `showInFullscreen` to keep it visible. |
 | Command works in terminal but fails in widget | LaunchAgent uses a minimal `PATH` and doesn't read `.zshrc`. Use the binary's full path. |
 | Repeated Bluetooth or Automation prompts | App is ad-hoc signed. Create a `QuickZsh Local Signing` certificate (or set `QUICKZSH_SIGN_IDENTITY`) and re-run `./scripts/install.sh`. |

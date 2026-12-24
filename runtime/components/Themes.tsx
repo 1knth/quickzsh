@@ -170,6 +170,11 @@ export function Themes({
     return id;
   };
 
+  const choose = () => {
+    const theme = themes[selected];
+    return theme ? switchTo(theme) : "no themes";
+  };
+
   const move = (step: number) => {
     const from = open ? selected : currentIndex;
     setSelected((from + step + themes.length) % themes.length);
@@ -181,7 +186,7 @@ export function Themes({
     h: () => move(-1),
     right: () => move(1),
     l: () => move(1),
-    return: () => switchTo(themes[selected]!),
+    return: choose,
     escape: close,
   };
   useHotkeys({ ...(hotkey && { [hotkey]: toggle }), ...(open && pickerHotkeys) });
@@ -202,7 +207,7 @@ export function Themes({
       case "next":
         return move(1);
       case "choose":
-        return open ? switchTo(themes[selected]!) : "picker is closed";
+        return open ? choose() : "picker is closed";
       case "list":
         return themes
           .map((theme) => `${theme === current ? "*" : " "} ${theme.id} — ${displayName(theme.id)}${theme.summary ? ` (${theme.summary})` : ""}`)
@@ -236,6 +241,7 @@ export function Themes({
           onClickOutside={close}
         >
           <Row padding={PADDING} gap={GAP}>
+            {themes.length === 0 && <Text className="name">No themes yet. Add a .tsx file to your themes folder.</Text>}
             {themes.map((theme, index) => (
               <Card
                 key={theme.id}

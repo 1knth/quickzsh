@@ -48,10 +48,10 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | --- | --- | --- |
 | `id` | Widget filename | Identifier for CSS `#id`, `quickzsh ctl`, and `quickzsh edit reset` |
 | `at` | `"top-right"` (or `"top-left"` if `x`/`y` set) | Anchor (`top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, `notch`) or `[x, y]` in points or `"50%"` |
-| `anchor`, `x`, `y` | | Lower-level equivalents of `at` |
-| `marginX`, `marginY` | `16` | Inset from the visible screen edge for named anchors |
+| `anchor`, `x`, `y` | | Lower-level equivalents of `at`. `x` and `y` count from the top-left of the whole screen, `y` goes down, and margins are ignored |
+| `marginX`, `marginY` | `16` | Gap from the edge for named anchors. Use `0` to touch the edge. The menu bar and a visible Dock count as edges |
 | `width`, `height` | Fits content | Fixed size in points; `width` also accepts a screen percentage such as `"100%"` |
-| `screen` | `"main"` | `"main"`, `"builtin"`, or `"all"` |
+| `screen` | `"main"` | `"main"` (the display that is active when the window is placed), `"primary"` (the one with the menu bar in System Settings), `"builtin"`, or `"all"` |
 | `level` | `"floating"` (`"overlay"` for `Overlay`) | Stacking order, lowest to highest: `"desktop"`, `"normal"`, `"floating"`, `"popover"`, `"status"`, `"above-menu"`, `"menu"`, `"overlay"` |
 | `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible on native macOS full-screen Spaces |
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
@@ -87,8 +87,8 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | `Spacer` | `width`, `height`, `flex` | Expands to fill free space, or reserves fixed space |
 | `Text` | `text` or children, `size`, `weight`, `color`, `font`, `letterSpacing`, `textAlign`, `maxLines`, `tabular`, `monospace` | `maxLines` defaults to `1`; overflowing single-line text truncates with `…` |
 | `Marquee` | Same as `Text` | Scrolls continuously when text exceeds its available width |
-| `Icon` | `name`, `size`, `weight`, `color` | Renders an [SF Symbols](https://developer.apple.com/sf-symbols/) glyph |
-| `Image` | `src`, `width`, `height` | Loads remote URLs or local paths (`~/` supported) asynchronously; default size 48 × 48 |
+| `Icon` | `name`, `size`, `weight`, `color` | Renders an [SF Symbols](https://developer.apple.com/sf-symbols/) glyph; an unknown name draws nothing |
+| `Image` | `src`, `width`, `height` | Loads a remote URL or a full local path (`~/` supported). For a file beside your code, use `import.meta.dir`. Default size 48 × 48 |
 | `Button` | `label` or children, `icon`, `onClick`, `active`, `tint`, `size`, `diameter` | Pill button when labeled, circular icon button when icon-only |
 | `Slider` | `value` (`0..1`), `onChange`, `onCommit`, `fillColor`, `trackColor`, `baseHeight`, `hoverHeight`, `knobSize`, `showKnobOnHover` | Smooth interactive scrub bar |
 | `Segmented` | `icons`, `value` (index), `onChange(index)`, `fillColor`, `tint` | Sliding icon switcher |
