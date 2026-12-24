@@ -166,7 +166,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 | Function | What it does |
 | --- | --- |
 | `requestWindowAccess()` | Ask macOS for the Accessibility permission |
-| `controlWindow(windowId, action)` | `"focus"`, `"minimize"`, `"close"`, `"fullscreen"` (enters or leaves full screen) or `"next-display"` |
+| `controlWindow(windowId, action)` | `"focus"` (also brings back a minimized window or hidden app), `"minimize"`, `"close"`, `"fullscreen"` (enters or leaves full screen) or `"next-display"` |
 | `placeWindow(windowId, [x, y, width, height])` | Move and resize a window. The numbers go from `0` to `1`, as a share of the display without the menu bar and Dock: `[0, 0, 0.5, 1]` is the left half |
 | `controlApp(pid, action)` | `"hide"`, `"unhide"`, `"quit"` or `"force-quit"` |
 

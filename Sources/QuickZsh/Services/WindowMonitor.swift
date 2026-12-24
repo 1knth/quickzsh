@@ -209,9 +209,12 @@ final class WindowMonitor {
 
     private func bringForward(_ window: AXUIElement, in app: TrackedApp) {
         set(app.element, kAXHiddenAttribute, kCFBooleanFalse)
-        set(window, kAXMinimizedAttribute, kCFBooleanFalse)
+        if copyValue(window, kAXMinimizedAttribute) as? Bool == true {
+            set(window, kAXMinimizedAttribute, kCFBooleanFalse)
+        } else {
+            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+        }
         set(window, kAXMainAttribute, kCFBooleanTrue)
-        AXUIElementPerformAction(window, kAXRaiseAction as CFString)
         set(app.element, kAXFrontmostAttribute, kCFBooleanTrue)
     }
 

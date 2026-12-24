@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.4.1 - 2026-12-24
+
+### Fixed
+- Bringing back a minimized window, from the taskbar or from a widget that uses `controlWindow` or `placeWindow`, no longer flashes it at full size before it opens out of the Dock.
+
 ## 0.4.0 - 2026-12-24
 
 ### Added
