@@ -4,13 +4,14 @@ This guide takes you from zero to a running desktop shell, custom widgets, and y
 
 ## 1. Prerequisites
 
-- **macOS 14 or newer**
+The [DMG](#install-from-a-dmg) needs only **macOS 14 or newer**. Building from source also needs:
+
 - **Xcode Command Line Tools:** `xcode-select --install`
 - **[Bun](https://bun.sh):** `curl -fsSL https://bun.sh/install | bash`
 
 ## 2. Install
 
-Clone the repository and run the installer:
+Install from the [DMG](#install-from-a-dmg), or clone the repository and run the installer:
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git

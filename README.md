@@ -24,7 +24,7 @@ Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, 
 
 ## Install
 
-Requires **macOS 14+**, **Xcode Command Line Tools** (`xcode-select --install`), and **[Bun](https://bun.sh)**.
+Requires **macOS 14+**. The [DMG](https://github.com/1knth/quickzsh/releases/latest) includes everything else. Building from source also needs **Xcode Command Line Tools** (`xcode-select --install`) and **[Bun](https://bun.sh)**.
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git

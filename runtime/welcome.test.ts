@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleMessage, render, unmount, type RuntimeMessage, type UINode } from "./index";
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 
 function show(color = STARTING_COLOR) {
-  render(jsx(Welcome, { color, file }), (message) => messages.push(message));
+  render(jsx(Welcome, { color, file, stateDir: configDir }), (message) => messages.push(message));
 }
 
 function nodes(): UINode[] {
@@ -61,6 +61,16 @@ test("changing the color in the file ticks its step", () => {
   expect(isDone("Change this card")).toBe(true);
 });
 
+test("the lines to replace match the shipped files", () => {
+  writeFileSync(join(configDir, "active-theme"), "home");
+  show("#f472b6");
+  const shownText = nodes().map((node) => node.text);
+  const taskbar = readFileSync(join(configDir, "themes", "taskbar.tsx"), "utf8");
+  expect(shownText).toContain('bar: "#17181cf5",');
+  expect(taskbar).toContain('bar: "#17181cf5",');
+  expect(readFileSync(file, "utf8")).toContain(`const color = "${STARTING_COLOR}";`);
+});
+
 test("a copied theme counts once it has been edited", () => {
   const copy = join(configDir, "themes", "mybar.tsx");
   copyFileSync(join(configDir, "themes", "taskbar.tsx"), copy);
@@ -70,6 +80,26 @@ test("a copied theme counts once it has been edited", () => {
   writeFileSync(copy, "export default () => null;\n");
   show();
   expect(isDone("Make your own theme")).toBe(true);
+});
+
+test("editing the layout counts once the card has moved and editing has stopped", async () => {
+  const status = (text: string) => ({ stdout: Buffer.from(text) }) as ReturnType<typeof Bun.spawnSync>;
+  const quickzsh = spyOn(Bun, "spawnSync").mockReturnValue(status("surfaces=1 edit=on"));
+  try {
+    show();
+    writeFileSync(join(configDir, "positions.json"), JSON.stringify({ welcome: { x: 10, y: 10 } }));
+    await Bun.sleep(1100);
+    expect(isDone("Edit the layout")).toBe(false);
+    unmount();
+    show();
+    expect(isDone("Edit the layout")).toBe(false);
+
+    quickzsh.mockReturnValue(status("surfaces=1"));
+    await Bun.sleep(1000);
+    expect(isDone("Edit the layout")).toBe(true);
+  } finally {
+    quickzsh.mockRestore();
+  }
 });
 
 test("skipping shows the essentials and hiding turns the file off", async () => {
