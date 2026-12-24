@@ -98,28 +98,49 @@ export function useProfile<P extends Profile>(profiles: P[], filePath = ACTIVE_F
 function Card({
   profile,
   active,
+  selected,
   onClick,
 }: {
   profile: Profile;
   active: boolean;
+  selected: boolean;
   onClick: () => void;
 }) {
   return (
-    <Column width={CARD_WIDTH} gap={14} press={{ scale: 0.97 }} onClick={onClick}>
-      {typeof profile.preview === "string" ? (
-        <Image src={profile.preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
-      ) : profile.preview ? (
-        <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
-          {profile.preview}
-        </Stack>
-      ) : (
-        <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
-          <Stack width={52} height={52} radius={16} background="#ffffff0f">
-            <Icon name={profile.icon ?? "rectangle.stack"} size={24} color="#f2f4f8" />
+    <Column width={CARD_WIDTH} gap={14} hover={{ scale: 1.015 }} press={{ scale: 0.97 }} onClick={onClick}>
+      <Stack
+        width={CARD_WIDTH}
+        height={PREVIEW_HEIGHT}
+        scale={selected ? 1 : 0.965}
+        opacity={selected ? 1 : 0.72}
+        spring="open"
+      >
+        {typeof profile.preview === "string" ? (
+          <Image src={profile.preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
+        ) : profile.preview ? (
+          <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
+            {profile.preview}
           </Stack>
-        </Stack>
-      )}
-      <Column gap={3} paddingX={2}>
+        ) : (
+          <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
+            <Stack width={52} height={52} radius={16} background="#ffffff0f">
+              <Icon name={profile.icon ?? "rectangle.stack"} size={24} color="#f2f4f8" />
+            </Stack>
+          </Stack>
+        )}
+        <Box
+          className="ring"
+          position="absolute"
+          x={-OUTLINE}
+          y={-OUTLINE}
+          width={CARD_WIDTH + OUTLINE * 2}
+          height={PREVIEW_HEIGHT + OUTLINE * 2}
+          opacity={selected ? 1 : 0}
+          scale={selected ? 1 : 0.95}
+          spring="open"
+        />
+      </Stack>
+      <Column gap={3} paddingX={2} opacity={selected ? 1 : 0.65} spring="open">
         <Row align="center" gap={6}>
           <Text className="name" size={14} weight="semibold">
             {profile.name}
@@ -236,27 +257,17 @@ export function ProfileSwitcher<P extends Profile>({
       exit="fade"
       onClickOutside={close}
     >
-      <Stack align="start" justify="start">
-        <Box
-          className="ring"
-          position="absolute"
-          x={PADDING + selected * (CARD_WIDTH + GAP) - OUTLINE}
-          y={PADDING - OUTLINE}
-          width={CARD_WIDTH + OUTLINE * 2}
-          height={PREVIEW_HEIGHT + OUTLINE * 2}
-          spring="snappy"
-        />
-        <Row padding={PADDING} gap={GAP}>
-          {profiles.map((profile) => (
-            <Card
-              key={profile.id}
-              profile={profile}
-              active={profile.id === current.id}
-              onClick={() => switchTo(profile)}
-            />
-          ))}
-        </Row>
-      </Stack>
+      <Row padding={PADDING} gap={GAP}>
+        {profiles.map((profile, index) => (
+          <Card
+            key={profile.id}
+            profile={profile}
+            active={profile.id === current.id}
+            selected={index === selected}
+            onClick={() => switchTo(profile)}
+          />
+        ))}
+      </Row>
     </Surface>
   );
 }

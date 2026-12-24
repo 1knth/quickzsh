@@ -190,6 +190,27 @@ describe("profiles", () => {
     expect(findNode(surface?.root, (node) => node.type === "image" && node.src === "/tmp/a.png")).toBeDefined();
     expect(findNode(surface?.root, (node) => node.type === "icon" && node.name === "sparkles")).toBeDefined();
 
+    const cards = surface?.root?.children ?? [];
+    expect(cards).toHaveLength(2);
+    const firstPreview = cards[0]?.children?.[0];
+    const secondPreview = cards[1]?.children?.[0];
+    expect(firstPreview?.children?.[0]?.type).toBe("image");
+    expect(firstPreview?.children?.[1]?.borderWidth).toBe(2);
+    expect(firstPreview?.children?.[1]?.opacity).toBe(1);
+    expect(firstPreview?.children?.[1]?.scale).toBe(1);
+    expect(firstPreview?.scale).toBe(1);
+    expect(secondPreview?.children?.[1]?.opacity).toBe(0);
+    expect(secondPreview?.children?.[1]?.scale).toBe(0.95);
+    expect(secondPreview?.scale).toBe(0.965);
+
+    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "step" });
+    await flush();
+    const afterNext = lastCommit(messages)?.surfaces[0];
+    const nextCards = afterNext?.root?.children ?? [];
+    expect(nextCards[0]?.children?.[0]?.children?.[1]?.opacity).toBe(0);
+    expect(nextCards[1]?.children?.[0]?.children?.[1]?.opacity).toBe(1);
+    expect(nextCards[1]?.children?.[0]?.scale).toBe(1);
+
     await handleMessage({ type: "event", surfaceId: "profiles", handlerId: surface!.surface!.onClickOutside! });
     await flush();
     expect(closed).toBe(1);
