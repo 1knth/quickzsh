@@ -631,8 +631,7 @@ private final class GenericSurfaceView: NSView {
         tree.handleHover(at: nil)
         setEditTarget(false)
         exitCompletion = completion
-        let curOp = CGFloat(surfaceLayer.opacity)
-        surfaceOpacitySpring = SpringValue(curOp, config: config)
+        surfaceOpacitySpring = SpringValue(window?.alphaValue ?? 1, config: config)
         surfaceScaleSpring = SpringValue(surfaceScaleSpring?.value ?? 1, config: config)
         surfaceOffsetXSpring = SpringValue(surfaceOffsetXSpring?.value ?? 0, config: config)
         surfaceOffsetYSpring = SpringValue(surfaceOffsetYSpring?.value ?? 0, config: config)
@@ -684,7 +683,12 @@ private final class GenericSurfaceView: NSView {
     }
 
     private func applySurfaceTransform(opacity: CGFloat, scale: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
-        surfaceLayer.opacity = Float(max(0, min(1, opacity)))
+        let clampedOpacity = max(0, min(1, opacity))
+        if exitCompletion == nil {
+            surfaceLayer.opacity = Float(clampedOpacity)
+        } else {
+            window?.alphaValue = clampedOpacity
+        }
         if scale == 1 && offsetX == 0 && offsetY == 0 {
             surfaceLayer.sublayerTransform = CATransform3DIdentity
             return
