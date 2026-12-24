@@ -4,16 +4,28 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_NAME="QuickZsh.app"
 APP_DEST="/Applications/${APP_NAME}"
-BIN_LINK="${HOME}/.local/bin/quickzsh"
+BIN_DIR="${HOME}/.local/bin"
+BIN_LINK="${BIN_DIR}/quickzsh"
 TMP_ROOT="${TMPDIR:-/tmp}"
 TMP_ROOT="${TMP_ROOT%/}"
 STAGE_DIR="$(mktemp -d "${TMP_ROOT}/quickzsh-bundle.XXXXXX")"
 BACKUP_DIR=""
 INSTALL_SERVICE=1
+AUTO_INIT=1
 
 for arg in "$@"; do
   case "$arg" in
     --no-service) INSTALL_SERVICE=0 ;;
+    --no-init) AUTO_INIT=0 ;;
+    -h|--help)
+      cat <<'HELP'
+Usage: ./scripts/install.sh [--no-service] [--no-init]
+
+  --no-service  Skip installing and starting the login LaunchAgent
+  --no-init     Skip scaffolding ~/.config/quickzsh on first install
+HELP
+      exit 0
+      ;;
     *)
       echo "Unknown flag: $arg" >&2
       exit 1
@@ -28,6 +40,37 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "quickzsh requires macOS 14 or newer." >&2
+  exit 1
+fi
+
+MACOS_MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+if [[ "$MACOS_MAJOR" -lt 14 ]]; then
+  echo "quickzsh requires macOS 14+ (found macOS $(sw_vers -productVersion))." >&2
+  exit 1
+fi
+
+if ! command -v swift >/dev/null 2>&1; then
+  echo "Xcode Command Line Tools are required. Run: xcode-select --install" >&2
+  exit 1
+fi
+
+BUN_BIN="${QUICKZSH_BUN:-}"
+if [[ -z "$BUN_BIN" ]] && command -v bun >/dev/null 2>&1; then
+  BUN_BIN="$(command -v bun)"
+fi
+for candidate in /opt/homebrew/bin/bun "${HOME}/.bun/bin/bun" /usr/local/bin/bun; do
+  if [[ -z "$BUN_BIN" && -x "$candidate" ]]; then
+    BUN_BIN="$candidate"
+  fi
+done
+if [[ -z "$BUN_BIN" || ! -x "$BUN_BIN" ]]; then
+  echo "Bun is required to run quickzsh widgets. Install it with:" >&2
+  echo "  curl -fsSL https://bun.sh/install | bash" >&2
+  exit 1
+fi
 
 cd "$ROOT_DIR"
 swift build -c release
@@ -106,12 +149,32 @@ if ! ditto "$APP_STAGE" "$APP_DEST"; then
   exit 1
 fi
 
-mkdir -p "$(dirname "$BIN_LINK")"
+mkdir -p "$BIN_DIR"
 ln -sf "${APP_DEST}/Contents/MacOS/quickzsh" "$BIN_LINK"
 
 echo "Installed ${APP_DEST} (signed: ${SIGN_IDENTITY})"
 echo "Linked CLI: ${BIN_LINK}"
 
+if [[ "$AUTO_INIT" -eq 1 && -z "${QUICKZSH_CONFIG:-}" && ! -f "${HOME}/.config/quickzsh/shell.tsx" ]]; then
+  "${APP_DEST}/Contents/MacOS/quickzsh" init
+fi
+
 if [[ "$INSTALL_SERVICE" -eq 1 ]]; then
   "${APP_DEST}/Contents/MacOS/quickzsh" service install
 fi
+
+if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
+  echo ""
+  echo "Add ~/.local/bin to your PATH to use 'quickzsh' from any terminal:"
+  echo "  echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> ~/.zshrc && source ~/.zshrc"
+fi
+
+cat <<'NEXT'
+
+Next steps:
+  quickzsh profile          Toggle the visual profile switcher (Home / Float)
+  quickzsh new hello        Create your first live-reloading widget
+  quickzsh edit             Drag any widget into place with snap guides
+  quickzsh doctor           Verify your setup, daemon, and optional integrations
+  docs/GETTING_STARTED.md   Full first-time setup and customization guide
+NEXT

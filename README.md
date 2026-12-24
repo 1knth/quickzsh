@@ -25,15 +25,16 @@ Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, 
 Requires **macOS 14+**, **Xcode Command Line Tools** (`xcode-select --install`), and **[Bun](https://bun.sh)**.
 
 ```bash
+git clone https://github.com/1knth/quickzsh.git
+cd quickzsh
 ./scripts/install.sh
-quickzsh init
-quickzsh reload
 ```
 
-- **`./scripts/install.sh`** builds a release binary, installs `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and registers a login LaunchAgent (`--no-service` skips login startup). Add `~/.local/bin` to your `PATH` if `quickzsh` isn't found.
+- **`./scripts/install.sh`** checks prerequisites, builds `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, scaffolds `~/.config/quickzsh/` on first install (never overwriting existing files), and registers a login LaunchAgent (`--no-service` skips login startup; `--no-init` skips config scaffolding).
+- **Verify setup anytime:** Run `quickzsh doctor` to check macOS, Bun, PATH, daemon status, signing, window manager detection, and Spotify `.env`.
+- **First time using quickzsh?** Read [Getting Started](docs/GETTING_STARTED.md) for a 5-minute walkthrough covering profiles, custom themes, weather city, Spotify setup, hotkeys, and widgets.
 - **Code signing & permissions:** `QuickZsh.app` declares Bluetooth and Automation permissions for widgets. If a `QuickZsh Local Signing` certificate exists in your Keychain (or `QUICKZSH_SIGN_IDENTITY` is set), `install.sh` signs with it so macOS keeps permissions across rebuilds; otherwise it ad-hoc signs (`-`) and macOS re-prompts after rebuilds.
-- **`quickzsh init`** scaffolds `~/.config/quickzsh/` (`shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/`) without overwriting existing files.
-- **Spotify in the notch island:** Add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env` and run `quickzsh reload`—see the step-by-step walkthrough in [Notch island — Connecting Spotify](docs/NOTCH_ISLAND.md#connecting-spotify-musictab).
+- **Spotify in the notch island:** Add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env` and run `quickzsh reload`—see [Notch island — Connecting Spotify](docs/NOTCH_ISLAND.md#connecting-spotify-musictab).
 
 ## Make your first widget
 
@@ -100,6 +101,7 @@ Two lightweight processes communicate over newline-delimited JSON on stdin/stdou
 
 ## Documentation
 
+- [Getting Started](docs/GETTING_STARTED.md) — First-time install, day-one commands, config layout, quick customizations, hotkeys, and troubleshooting.
 - [Widgets](docs/WIDGETS.md) — Authoring, layout, drag placement, live data, styling, animations, and troubleshooting.
 - [Notch island](docs/NOTCH_ISLAND.md) — Music, weather, and timer island, step-by-step Spotify setup, and custom tabs.
 - [Reference](docs/REFERENCE.md) — Full CLI (`quickzsh --help`), window/content props, hooks, WM connectors, CSS properties, builder API, and env vars.
