@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Changed
+- The DMG includes Bun 1.4.5, so nothing else has to be installed first. A smaller `-without-bun` DMG uses the Bun you already have.
+
 ## 0.3.1 - 2026-12-24
 
 ### Added

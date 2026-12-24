@@ -30,8 +30,8 @@ Run `quickzsh doctor` anytime to confirm everything is healthy.
 
 ### Install from a DMG
 
-1. Install [Bun](https://bun.sh) if you don't have it.
-2. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest), open it and drag QuickZsh to Applications.
+1. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest). It includes [Bun](https://bun.sh), which runs your theme and widget files. If you already have Bun, the one ending in `-without-bun` is a much smaller download.
+2. Open the DMG and drag QuickZsh to Applications.
 3. Open QuickZsh from Applications.
 
 macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
@@ -307,6 +307,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 If you hid it, rename `widgets/_welcome.tsx` back to `welcome.tsx`. If you deleted it, copy it in again:
 
 ```bash
+mkdir -p ~/.config/quickzsh/widgets
 cp /Applications/QuickZsh.app/Contents/Resources/examples/widgets/welcome.tsx ~/.config/quickzsh/widgets/
 ```
 
