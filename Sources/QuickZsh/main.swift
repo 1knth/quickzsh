@@ -60,6 +60,7 @@ func printUsage() {
       quickzsh new <name> [--overlay|--ts]      Create a drop-in widget in widgets/<name>.tsx
       quickzsh widgets                          List drop-in widgets in the config directory
       quickzsh edit [on|off|reset [id]]         Toggle on-screen edit mode or reset positions
+      quickzsh profile [id|list|toggle|...]     Switch shell profile or open the profile picker
       quickzsh status                           Show daemon and mounted surface status
       quickzsh list                             List active surfaces
       quickzsh ctl <surface> <cmd...>           Send a command to a mounted surface/component
@@ -78,6 +79,26 @@ func resolveConfigDir() -> String {
         return URL(fileURLWithPath: expanded).deletingLastPathComponent().path
     }
     return "\(home)/.config/quickzsh"
+}
+
+func copyMissingFiles(from sourceDir: String, to destDir: String) throws -> Int {
+    let fm = FileManager.default
+    try fm.createDirectory(atPath: destDir, withIntermediateDirectories: true)
+    var copied = 0
+    for entry in try fm.contentsOfDirectory(atPath: sourceDir).sorted() {
+        if entry.hasPrefix(".") { continue }
+        let src = "\(sourceDir)/\(entry)"
+        let dst = "\(destDir)/\(entry)"
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: src, isDirectory: &isDir) else { continue }
+        if isDir.boolValue {
+            copied += try copyMissingFiles(from: src, to: dst)
+        } else if !fm.fileExists(atPath: dst) {
+            try fm.copyItem(atPath: src, toPath: dst)
+            copied += 1
+        }
+    }
+    return copied
 }
 
 func runInit(_ dirArg: String?) -> Int32 {
@@ -127,11 +148,17 @@ func runInit(_ dirArg: String?) -> Int32 {
         .appendingPathComponent("examples")
         .path
     let notchTemplate = "\(examplesDir)/components/NotchIsland.tsx"
-    let scaffoldNotch = NotchMetrics.current().hasNotch && fm.fileExists(atPath: notchTemplate)
+    let profilesTemplate = "\(examplesDir)/profiles"
+    let shellTemplate = "\(examplesDir)/shell.tsx"
+    let hasNotchTemplate = fm.fileExists(atPath: notchTemplate)
+    let scaffoldProfiles = hasNotchTemplate
+        && fm.fileExists(atPath: profilesTemplate)
+        && fm.fileExists(atPath: shellTemplate)
+    let scaffoldNotch = hasNotchTemplate && (scaffoldProfiles || NotchMetrics.current().hasNotch)
 
-    let starter: String
+    let fallbackStarter: String
     if scaffoldNotch {
-        starter = """
+        fallbackStarter = """
         import { Shell, Widgets, render } from "quickzsh";
         import { NotchIsland, MusicTab, WeatherTab, TimerTab, OffTab } from "./components/NotchIsland";
 
@@ -157,7 +184,7 @@ func runInit(_ dirArg: String?) -> Int32 {
         render(<MyShell />);
         """
     } else {
-        starter = """
+        fallbackStarter = """
         import { Shell, Widgets, render } from "quickzsh";
 
         function MyShell() {
@@ -206,8 +233,21 @@ func runInit(_ dirArg: String?) -> Int32 {
                 print("Kept existing \(userNotchPath)")
             }
         }
+        if scaffoldProfiles {
+            let profilesDest = "\(dir)/profiles"
+            let copied = try copyMissingFiles(from: profilesTemplate, to: profilesDest)
+            if copied > 0 {
+                print("Created \(profilesDest) (\(copied) files)")
+            } else {
+                print("Kept existing \(profilesDest)")
+            }
+        }
         if !fm.fileExists(atPath: shellPath) {
-            try (starter + "\n").write(toFile: shellPath, atomically: true, encoding: .utf8)
+            if scaffoldProfiles {
+                try fm.copyItem(atPath: shellTemplate, toPath: shellPath)
+            } else {
+                try (fallbackStarter + "\n").write(toFile: shellPath, atomically: true, encoding: .utf8)
+            }
             print("Created \(shellPath)")
         } else {
             print("Kept existing \(shellPath)")
@@ -410,6 +450,9 @@ case "status", "list", "reload":
     exit(ControlServer.send([cmd!]))
 case "edit":
     exit(ControlServer.send(args))
+case "profile", "profiles":
+    let sub = Array(args.dropFirst())
+    exit(ControlServer.send(["ctl", "profiles"] + (sub.isEmpty ? ["toggle"] : sub)))
 case "ctl":
     let sub = Array(args.dropFirst())
     exit(ControlServer.send(["ctl"] + sub))

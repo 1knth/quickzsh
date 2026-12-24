@@ -38,7 +38,7 @@ quickzsh reload
 ### What installation does
 
 - **`./scripts/install.sh`** builds a release binary, bundles `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and installs a per-user LaunchAgent (`~/Library/LaunchAgents/com.quickzsh.agent.plist`) so quickzsh starts now and at login. Pass `--no-service` to skip the login item.
-- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, and (on Macs with a hardware notch) `components/NotchIsland.tsx`. Existing files are never overwritten.
+- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the visual profile switcher plus the Windows 10, Windows 11, Hyprland, and Noir bars). Existing files are never overwritten.
 - If your terminal cannot find `quickzsh`, add `~/.local/bin` to your `PATH`.
 
 ### Code signing and macOS permissions
@@ -74,6 +74,18 @@ export default function Hello() {
 
 To reposition it visually, run `quickzsh edit`, drag the window (with snap guides), then click **Done** or run `quickzsh edit off`. To remove a widget, delete its file.
 
+## Switch profiles
+
+The four bars pictured above ship ready to run in `profiles/` alongside your default `home` profile:
+
+```bash
+quickzsh profile               # open or close the visual profile picker
+quickzsh profile windows-10    # switch directly (home, windows-10, windows-11, hyprland, noir)
+quickzsh profile list          # list available profiles
+```
+
+In the Windows 10 and Windows 11 taskbars, right-click any app icon to pin or unpin it (pins and the active profile are saved in `~/Library/Application Support/quickzsh/`). To bind the picker to a global shortcut from any hotkey tool, trigger `quickzsh profile toggle`, `previous`, `next`, and `choose`. Edit `~/.config/quickzsh/profiles/index.tsx` to customize or add profiles.
+
 ## What to expect
 
 - **Hot reload vs. full reload:** Editing `style.css` or a top-level file in `widgets/` updates live without restarting the host. Editing `shell.tsx` remounts the tree, and editing shared modules (such as `components/` or `widgets/_*.ts`) or running `quickzsh reload` restarts the Bun worker; both reset in-memory hook state (`useState`, `useRef`). Saved dragged positions persist on disk.
@@ -90,7 +102,7 @@ To reposition it visually, run `quickzsh edit`, drag the window (with snap guide
 - **Curated CSS subset:** `style.css` supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and CSS variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private macOS APIs for two optional behaviors:** Automatic hiding on full-screen Spaces and `suppressMenuBar` dynamically load private `SkyLight.framework` symbols at runtime. If a future macOS release removes or changes them, quickzsh stays running and degrades gracefully without those behaviors.
 - **Minimal LaunchAgent environment:** When started at login, quickzsh does not source your `.zshrc` or `.bash_profile`. Commands run via `useCommand` only see `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths—use full paths for anything else.
-- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, and protocol serialization are covered by `bun test` (37 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
+- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profiles are covered by `bun test` (42 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
 
 ## Everyday commands
 
@@ -100,6 +112,7 @@ To reposition it visually, run `quickzsh edit`, drag the window (with snap guide
 | `quickzsh widgets` | List widgets and whether each is `active`, `disabled`, or `empty` |
 | `quickzsh edit [on\|off]` | Toggle drag-to-place mode with snap guides |
 | `quickzsh edit reset [id]` | Reset one saved window position, or all of them |
+| `quickzsh profile [id\|list\|toggle]` | Open the profile picker or switch profiles directly |
 | `quickzsh status` | Show daemon PID, config path, and mounted windows |
 | `quickzsh logs [-f]` | Show the last 80 log lines (`-f` to follow) |
 | `quickzsh reload` | Restart the runtime worker and reload config |

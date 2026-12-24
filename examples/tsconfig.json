@@ -1,4 +1,4 @@
 {
   "extends": "../runtime/tsconfig.json",
-  "include": ["./**/*.tsx"]
+  "include": ["./**/*.ts", "./**/*.tsx"]
 }

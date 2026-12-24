@@ -1,19 +1,26 @@
-import { render, Shell, useScreen, Widgets } from "quickzsh";
-import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "./components/NotchIsland";
+import { render, Shell, useEffect, useState } from "quickzsh";
+import { loadProfile, saveProfile, type Profile } from "./profiles";
+import { ProfileSwitcher } from "./profiles/Switcher";
+import { ring } from "./profiles/ring";
 
 function DefaultShell() {
-  const screen = useScreen();
+  const [profile, setProfile] = useState(loadProfile);
+
+  useEffect(() => {
+    ring.setSpace(profile.topSpace, profile.bottomSpace);
+  }, [profile]);
+
+  const switchTo = (next: Profile) => {
+    saveProfile(next);
+    setProfile(next);
+  };
+
   return (
     <Shell>
-      {screen.hasNotch && (
-        <NotchIsland>
-          <MusicTab />
-          <WeatherTab />
-          <TimerTab />
-          <OffTab />
-        </NotchIsland>
-      )}
-      <Widgets />
+      {profile.components.map((Component) => (
+        <Component key={Component.name} />
+      ))}
+      <ProfileSwitcher current={profile} onSwitch={switchTo} />
     </Shell>
   );
 }

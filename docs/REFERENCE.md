@@ -28,6 +28,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
 | `quickzsh edit [on\|off]` | Toggle visual drag-to-place mode |
 | `quickzsh edit reset [id]` | Forget saved position for one window, or all windows |
+| `quickzsh profile [id\|list\|toggle\|...]` | Open/close the profile picker (`toggle`, `open`, `close`, `previous`, `next`, `choose`), list profiles, or switch directly by id |
 | `quickzsh status` | Print daemon PID, config path, edit state, and mounted windows |
 | `quickzsh list` | List mounted window ids |
 | `quickzsh ctl <id> <command...>` | Send arguments to a [`useControl`](#control) handler (or `<id> reset-position` for a surface) |
