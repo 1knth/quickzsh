@@ -36,7 +36,7 @@ Run `quickzsh doctor` anytime to confirm everything is healthy.
 
 macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
 
-Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon or window of its own, so the bars appearing is the sign that it worked. To update, run `quickzsh stop`, replace the app in Applications and open it again.
+Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon, so look for the QuickZsh icon in the menu bar. To update, choose **Quit QuickZsh** from that icon, replace the app in Applications and open it again.
 
 ## 3. What's on screen right now
 
@@ -48,12 +48,31 @@ QuickZsh starts with three themes:
 
 The first install also puts a **Welcome** card at the right of the screen. It teaches the basics by having you do them: switch themes, edit a file, make a theme, move a window, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
-Press `Alt+P` to open the picker, choose with the arrow keys and `Return`. Or from a terminal:
+Press `Alt+P` to open the picker, choose with the arrow keys and `Return`. You can also switch from the menu bar icon, or from a terminal:
 
 ```bash
 quickzsh theme              # open or close the picker
 quickzsh theme float        # switch straight to Float
 quickzsh theme list         # see available themes
+```
+
+### The menu bar icon
+
+Click the QuickZsh icon in the menu bar to:
+
+- switch **Themes**
+- **Open Config Folder**, where your themes and widgets live
+- **Edit Layout** to drag windows around, and again to stop
+- **Reload** after changing `.env`, `.json` or a picture
+- **Show Log** when something looks wrong
+- **Quit QuickZsh**. It starts again when you open the app or next log in.
+
+Can't see it? If the menu bar hides itself, move the pointer to the top of the screen. A bar across the top, such as Float, can cover the icon, and macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
+
+To hide the icon, set `menuBarIcon` in `shell.tsx`:
+
+```tsx
+<Shell menuBarIcon={false}>
 ```
 
 ## 4. Day-one commands
@@ -175,7 +194,7 @@ There is also `notch`, centered on the MacBook notch.
 - `y={0}` is behind the menu bar. Use a larger `y`, or add `level="above-menu"` to cover the menu bar.
 - `anchor="center"` with `x` and `y` puts the window's middle there instead of its corner.
 
-**To place it by eye,** run `quickzsh edit`, drag the window and click **Done**.
+**To place it by eye,** choose **Edit Layout** from the menu bar icon or run `quickzsh edit`, drag the window, then click the blue bar at the bottom to finish.
 
 ### Change widget colors and the picker
 
@@ -232,7 +251,7 @@ export default function Hello() {
 }
 ```
 
-Run `quickzsh edit` to drag it anywhere on screen, then click **Done**. Delete `widgets/hello.tsx` to remove it.
+Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Delete `widgets/hello.tsx` to remove it.
 
 ## 7. Hotkeys & optional window managers
 

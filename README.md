@@ -33,7 +33,8 @@ cd quickzsh
 ```
 
 - **`./scripts/install.sh`** checks prerequisites, builds `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, scaffolds `~/.config/quickzsh/` on first install (never overwriting existing files), and registers a login LaunchAgent (`--no-service` skips login startup; `--no-init` skips config scaffolding).
-- **From a DMG:** Download it from the [latest release](https://github.com/1knth/quickzsh/releases/latest), then drag QuickZsh to Applications and open it. It creates your config, links the `quickzsh` command and starts at login. [Bun](https://bun.sh) is still required. See [Install from a DMG](docs/GETTING_STARTED.md#install-from-a-dmg) for the security prompt.
+- **From a DMG:** Download it from the [latest release](https://github.com/1knth/quickzsh/releases/latest), then drag QuickZsh to Applications and open it. It creates your config, links the `quickzsh` command, adds a menu bar icon and starts at login. [Bun](https://bun.sh) is still required. See [Install from a DMG](docs/GETTING_STARTED.md#install-from-a-dmg) for the security prompt.
+- **Menu bar icon:** Switch themes, open your config folder, move windows, see the log or quit. Hide it with `<Shell menuBarIcon={false}>`.
 - **Verify setup anytime:** Run `quickzsh doctor` to check macOS, Bun, PATH, daemon status, signing, window manager detection, and Spotify `.env`.
 - **First time using quickzsh?** A **Welcome** card appears after the first install and teaches the basics by having you do them. Skip it for a one-page summary, or read [Getting Started](docs/GETTING_STARTED.md).
 - **Code signing & permissions:** `QuickZsh.app` declares Bluetooth and Automation permissions for widgets. If a `QuickZsh Local Signing` certificate exists in your Keychain (or `QUICKZSH_SIGN_IDENTITY` is set), `install.sh` signs with it so macOS keeps permissions across rebuilds; otherwise it ad-hoc signs (`-`) and macOS re-prompts after rebuilds.

@@ -6,6 +6,7 @@ final class ShellHost {
     private let systemMonitor = SystemMonitor()
     private let hotkeyCenter = HotkeyCenter()
     private var controlServer: ControlServer?
+    private var menuBarIcon: MenuBarIcon?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
     private var editBanner: GenericSurfaceController?
@@ -52,6 +53,10 @@ final class ShellHost {
                 self.bridge.onLog?("error", "Shortcut '\(hotkey)' is misspelled or already taken")
             }
         }
+        bridge.onMenuBar = { [weak self] iconVisible, themes in
+            self?.menuBarIcon?.setVisible(iconVisible)
+            self?.menuBarIcon?.themes = themes
+        }
         hotkeyCenter.onPress = { [weak self] hotkey in
             self?.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
         }
@@ -67,6 +72,11 @@ final class ShellHost {
             self.handleControl(args, reply: reply)
         }
         controlServer?.start()
+        menuBarIcon = MenuBarIcon(
+            configFolder: { [bridge] in URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent() },
+            isEditing: { [weak self] in self?.editMode == true },
+            runCommand: { [weak self] command in self?.handleControl(command) { _ in } }
+        )
         bridge.start()
     }
 

@@ -31,6 +31,7 @@ const GOOD_TO_KNOW = [
   ["arrow.up.left.square", "Position", "Use anchor to pick an edge or corner. For an exact spot, x and y count from the top-left of the screen."],
   ["dock.rectangle", "The Dock", "A bottom bar sits above the Dock. Auto-hide the Dock to put the bar on the edge."],
   ["macwindow", "Other windows", "To keep them off a bottom bar, allow QuickZsh in System Settings, Privacy & Security, Accessibility."],
+  ["menubar.rectangle", "Menu bar icon", "Click it to switch themes, open your files, move windows, see the log or quit QuickZsh."],
   ["wrench.and.screwdriver", "Problems", "A card at the bottom right names the broken file. In Terminal, quickzsh doctor checks your setup."],
 ] as const;
 
@@ -52,10 +53,6 @@ function isOwnTheme(themesDir: string, entry: string): boolean {
   const isUneditedCopy =
     existsSync(taskbar) && readFileSync(join(themesDir, entry), "utf8") === readFileSync(taskbar, "utf8");
   return !isUneditedCopy;
-}
-
-function copyText(text: string) {
-  Bun.spawn(["pbcopy"], { stdin: new Blob([text]) });
 }
 
 function StepRow({ step, open, color, onOpen }: { step: Step; open: boolean; color: string; onOpen: () => void }) {
@@ -115,9 +112,8 @@ export function Welcome({ color, file }: { color: string; file: string }) {
     },
     {
       title: "Move this card",
-      text: "Run quickzsh edit in Terminal, drag this card somewhere else, then click Done. It stays there.",
+      text: "Click the QuickZsh icon in the menu bar and choose Edit Layout. Drag this card somewhere else, then click the blue bar at the bottom to finish.",
       done: progress.movedCard,
-      action: { label: "Copy the command", run: () => copyText("quickzsh edit") },
     },
     {
       title: "Delete this guide",

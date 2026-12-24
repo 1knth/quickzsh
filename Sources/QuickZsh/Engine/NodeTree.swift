@@ -575,6 +575,8 @@ struct RuntimeMessage {
     var topics: [String]?
     var windowCommand: WindowCommand?
     var hotkeys: [String]?
+    var menuBarIcon: Bool?
+    var themes: [MenuBarTheme]?
 }
 
 struct WindowCommand {
@@ -1556,6 +1558,37 @@ struct FastRuntimeDecoder {
         }
     }
 
+    private mutating func parseMenuBarThemes() throws -> [MenuBarTheme] {
+        try expect(0x5B)
+        var arr: [MenuBarTheme] = []
+        if try peek() == 0x5D { idx += 1; return arr }
+        while true {
+            arr.append(try parseMenuBarTheme())
+            let sep = try peek()
+            if sep == 0x2C { idx += 1 }
+            else if sep == 0x5D { idx += 1; return arr }
+            else { throw FastJSONError.unexpectedByte(sep, idx) }
+        }
+    }
+
+    private mutating func parseMenuBarTheme() throws -> MenuBarTheme {
+        try expect(0x7B)
+        var theme = MenuBarTheme(id: "", name: "", active: false)
+        while true {
+            let key = try parseStringSlice()
+            try expect(0x3A)
+            if sliceEquals(key, "id") { theme.id = try parseString() }
+            else if sliceEquals(key, "name") { theme.name = try parseString() }
+            else if sliceEquals(key, "active") { theme.active = try parseBool() }
+            else { try skipValue() }
+
+            let sep = try peek()
+            if sep == 0x2C { idx += 1 }
+            else if sep == 0x7D { idx += 1; return theme }
+            else { throw FastJSONError.unexpectedByte(sep, idx) }
+        }
+    }
+
     private mutating func parseRuntimeMessage() throws -> RuntimeMessage {
         try expect(0x7B)
         var type = ""
@@ -1574,6 +1607,8 @@ struct FastRuntimeDecoder {
         var windowId: Int?
         var frame: [Double]?
         var hotkeys: [String]?
+        var menuBarIcon: Bool?
+        var themes: [MenuBarTheme]?
 
         if try peek() == 0x7D {
             idx += 1
@@ -1605,6 +1640,8 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "message") { message = try parseString() }
             else if sliceEquals(key, "topics") { topics = try parseStringArray() }
             else if sliceEquals(key, "hotkeys") { hotkeys = try parseStringArray() }
+            else if sliceEquals(key, "menuBarIcon") { menuBarIcon = try parseBool() }
+            else if sliceEquals(key, "themes") { themes = try parseMenuBarThemes() }
             else if sliceEquals(key, "action") { action = try parseString() }
             else if sliceEquals(key, "pid") { pid = pid_t(try parseInt()) }
             else if sliceEquals(key, "windowId") { windowId = try parseInt() }
@@ -1630,7 +1667,9 @@ struct FastRuntimeDecoder {
                     windowCommand: type == "window"
                         ? WindowCommand(action: action, pid: pid, windowId: windowId, frame: frame)
                         : nil,
-                    hotkeys: hotkeys
+                    hotkeys: hotkeys,
+                    menuBarIcon: menuBarIcon,
+                    themes: themes
                 )
             } else {
                 throw FastJSONError.unexpectedByte(sep, idx)

@@ -11,6 +11,7 @@ import type {
   DiskSnapshot,
   FrontAppSnapshot,
   HostMessage,
+  MenuBarTheme,
   NetworkSnapshot,
   NodePatch,
   RuntimeMessage,
@@ -100,6 +101,8 @@ const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
 const hotkeyHandlers = new Map<string, () => void>();
 let lastSentHotkeys = "";
+let menuBar = { menuBarIcon: true, themes: [] as MenuBarTheme[] };
+let lastSentMenuBar = "";
 const componentIds = new WeakMap<ComponentFn, number>();
 const visited = new Set<string>();
 const visitedProviders = new Set<string>();
@@ -388,6 +391,18 @@ export function useHotkeys(bindings: Record<string, () => void>) {
       for (const hotkey of hotkeys) hotkeyHandlers.delete(hotkey);
     };
   }, [hotkeys.join(" ")]);
+}
+
+export function setMenuBar(changes: Partial<typeof menuBar>) {
+  menuBar = { ...menuBar, ...changes };
+}
+
+function syncMenuBar() {
+  if (!root) return;
+  const key = JSON.stringify(menuBar);
+  if (key === lastSentMenuBar) return;
+  lastSentMenuBar = key;
+  root.send({ type: "menuBar", ...menuBar });
 }
 
 function syncHotkeys() {
@@ -1262,6 +1277,7 @@ function commit() {
   }
   syncSubscriptions();
   syncHotkeys();
+  syncMenuBar();
 
   const usePatch = process.env.QUICKZSH_PATCH === "1" && hasSentInitialCommit && lastSurfaces !== null;
   if (usePatch) {
@@ -1308,6 +1324,8 @@ export function renderTree(vnode: VNode) {
 export function unmount() {
   if (lastSentHotkeys) root?.send({ type: "hotkeys", hotkeys: [] });
   lastSentHotkeys = "";
+  menuBar = { menuBarIcon: true, themes: [] };
+  lastSentMenuBar = "";
   root = null;
   lastSurfaces = null;
   hasSentInitialCommit = false;

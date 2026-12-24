@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { setBaseCss, setThemeCss } from "../css";
 import { jsx, type Child, type ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
-import { useControl, useHotkeys, useState } from "../reconciler";
+import { setMenuBar, useControl, useHotkeys, useState } from "../reconciler";
 import { WidgetProblem } from "../widgets";
 import { Pill } from "./Kit";
 
@@ -154,6 +154,7 @@ export function Themes({
 
   setBaseCss(PICKER_CSS);
   setThemeCss(current?.css ?? "");
+  setMenuBar({ themes: themes.map((theme) => ({ id: theme.id, name: displayName(theme.id), active: theme === current })) });
 
   const show = () => {
     setSelected(currentIndex);

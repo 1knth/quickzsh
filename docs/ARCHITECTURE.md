@@ -47,6 +47,7 @@
 | [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | CLI entrypoint (`start`, `stop`, `restart`, `run`, `reload`, `init`, `config`, `new`, `widgets`, `edit`, `theme`, `status`, `list`, `ctl`, `logs`, `service`), single-instance lock, fd cleanup (`close(3..<64)`), signal handlers, and `AppDelegate`. |
 | [`Sources/QuickZsh/Core/ServiceManager.swift`](../Sources/QuickZsh/Core/ServiceManager.swift) | Background daemon startup/shutdown, log viewer, and LaunchAgent (`com.quickzsh.agent`) installation with deterministic `PATH`. |
 | [`Sources/QuickZsh/Core/ControlServer.swift`](../Sources/QuickZsh/Core/ControlServer.swift) | Single-instance `flock` lock and non-blocking Unix domain socket (`$TMPDIR/quickzsh-$UID.sock`) for CLI IPC. |
+| [`Sources/QuickZsh/Core/MenuBarIcon.swift`](../Sources/QuickZsh/Core/MenuBarIcon.swift) | The menu bar icon and its menu. |
 | [`Sources/QuickZsh/Core/Spring.swift`](../Sources/QuickZsh/Core/Spring.swift) | `SpringConfig` (`CASpringAnimation` factory + RK4 `SpringValue`), `SpringColor`, and `CADisplayLink`-backed `DisplayClock`. |
 | [`Sources/QuickZsh/Core/Geometry.swift`](../Sources/QuickZsh/Core/Geometry.swift) | `NotchMetrics`, `IslandPalette` (tokens + hex/rgba parsing), `IslandFont`, and `PillShape` constant-topology cubic-Bezier path builder. |
 | [`Sources/QuickZsh/Core/Layers.swift`](../Sources/QuickZsh/Core/Layers.swift) | Core Animation primitives (`CrispTextLayer` with CoreText cluster ellipsis truncation, `MarqueeTextLayer`, `SymbolButtonLayer`, `PresetPillLayer`, `SegmentedLayer`, `EqualizerLayer`, `SliderLayer`). |
@@ -70,6 +71,7 @@ Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
   - `commit`: Full snapshot of mounted `SurfaceDescriptor`s.
   - `patch`: Incremental `order`, `remove`, `replace`, and per-surface `NodePatch` operations applied directly against retained `NodeLayerTree` nodes when possible.
   - `subscribe`: Active `SystemMonitor` topics currently used by mounted hooks (cleared on worker reload so re-subscriptions push fresh snapshots immediately).
+  - `menuBar`: Whether to show the menu bar icon, and the themes to list in its menu.
   - `ctlReply`: Response string for a `quickzsh ctl` request.
   - `log`: Structured runtime diagnostics forwarded to `stderr`; `level: "error"` also surfaces a bottom-right error toast.
   - `reloadRequest`: Requests a clean worker restart when shared helpers or `quickzsh reload` trigger a full reload.
