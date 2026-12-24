@@ -39,6 +39,7 @@ quickzsh reload
 
 - **`./scripts/install.sh`** builds a release binary, bundles `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and installs a per-user LaunchAgent (`~/Library/LaunchAgents/com.quickzsh.agent.plist`) so quickzsh starts now and at login. Pass `--no-service` to skip the login item.
 - **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the **Home** and **Float** profile templates with Control Center, wired to the built-in `<ProfileSwitcher>`). Existing files are never overwritten.
+- **Spotify in the notch island:** Add your Spotify API credentials (`CLIENT_ID`, `CLIENT_SECRET`, `REFRESH_TOKEN`) to `~/.config/quickzsh/.env` and run `quickzsh reload`. See the step-by-step walkthrough in [Notch island — Connecting Spotify](docs/NOTCH_ISLAND.md#connecting-spotify-musictab).
 - If your terminal cannot find `quickzsh`, add `~/.local/bin` to your `PATH`.
 
 ### Code signing and macOS permissions
