@@ -766,8 +766,9 @@ function renderChildInto(
           hookIndex = previousHookIndex;
           effectIndex = previousEffectIndex;
         }
+        commitCssVersion = getCssVersion();
       }
-      renderChildInto(output, instancePath, key, inheritedText, cssActive, contextDirty, widgetScope, out);
+      renderChildInto(output, instancePath, key, inheritedText, cssActive || hasCssRules(), contextDirty, widgetScope, out);
     } finally {
       currentParentInstance = prevParent;
     }
