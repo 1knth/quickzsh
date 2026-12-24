@@ -10,24 +10,19 @@ Write native macOS status bars, notch islands, and desktop widgets in React-styl
 
 Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, code window, clock, workspaces, and open apps are staged for the screenshots.
 
-Widgets render directly with AppKit and Core Animation—there is no WebView, bundler step, or `node_modules` folder.
+## Features
 
-## How it works
-
-`quickzsh` runs two small processes over a local stdin/stdout bridge:
-
-1. **Bun TSX runtime** evaluates `~/.config/quickzsh/shell.tsx`, `~/.config/quickzsh/style.css`, and `~/.config/quickzsh/widgets/*.tsx`, runs React-style hooks, and emits minimal JSON diffs on change.
-2. **Native Swift host (`QuickZsh.app`)** turns those diffs into borderless, non-activating AppKit panels (`NSPanel`) backed by Core Animation layers, WindowServer spring animations, and event-driven macOS hardware/OS monitors.
-
-When animations settle, the render loop stops (`CADisplayLink` halts) so idle widgets use effectively zero CPU.
-
-## Requirements
-
-- **macOS 14 (Sonoma) or later**
-- **Xcode Command Line Tools** (`xcode-select --install`)
-- **[Bun](https://bun.sh)**
+- **Instant hot reload:** Saving `style.css` or any file in `widgets/` patches mounted windows live without restarting or losing component state. Editing `shell.tsx` or shared modules restarts only the Bun worker, while saved dragged positions persist on disk.
+- **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
+- **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
+- **Visual placement with snap guides:** Run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
+- **CSS theming & live profiles:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch full layouts + themes on the fly with `quickzsh profile` and the built-in `<ProfileSwitcher>`.
+- **Fault isolation:** A syntax or runtime error in one widget pops an error card in the bottom-right corner while keeping its last working render and all healthy widgets running.
+- **Non-activating & fullscreen-aware:** Clicks, sliders, and scroll handlers never steal focus from your active app, and standard widgets hide automatically on native macOS full-screen Spaces.
 
 ## Install
+
+Requires **macOS 14+**, **Xcode Command Line Tools** (`xcode-select --install`), and **[Bun](https://bun.sh)**.
 
 ```bash
 ./scripts/install.sh
@@ -35,18 +30,10 @@ quickzsh init
 quickzsh reload
 ```
 
-### What installation does
-
-- **`./scripts/install.sh`** builds a release binary, bundles `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and installs a per-user LaunchAgent (`~/Library/LaunchAgents/com.quickzsh.agent.plist`) so quickzsh starts now and at login. Pass `--no-service` to skip the login item.
-- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the visual profile switcher plus the Windows 10, Windows 11, Hyprland, and Noir bars). Existing files are never overwritten.
-- If your terminal cannot find `quickzsh`, add `~/.local/bin` to your `PATH`.
-
-### Code signing and macOS permissions
-
-`QuickZsh.app` declares usage descriptions for **Bluetooth** and **Automation (Apple Events)** so widgets can query devices or control apps like Spotify and Music.
-
-- If you have a code-signing certificate named `QuickZsh Local Signing` in your Keychain (or set `QUICKZSH_SIGN_IDENTITY`), `install.sh` signs the app with it so macOS remembers granted permissions across rebuilds.
-- Otherwise, `install.sh` falls back to ad-hoc signing (`-`), which works out of the box but causes macOS to re-prompt for permissions whenever you rebuild the app.
+- **`./scripts/install.sh`** builds a release binary, installs `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and registers a login LaunchAgent (`--no-service` skips login startup). Add `~/.local/bin` to your `PATH` if `quickzsh` isn't found.
+- **Code signing & permissions:** `QuickZsh.app` declares Bluetooth and Automation permissions for widgets. If a `QuickZsh Local Signing` certificate exists in your Keychain (or `QUICKZSH_SIGN_IDENTITY` is set), `install.sh` signs with it so macOS keeps permissions across rebuilds; otherwise it ad-hoc signs (`-`) and macOS re-prompts after rebuilds.
+- **`quickzsh init`** scaffolds `~/.config/quickzsh/` (`shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/`) without overwriting existing files.
+- **Spotify in the notch island:** Add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env` and run `quickzsh reload`—see the step-by-step walkthrough in [Notch island — Connecting Spotify](docs/NOTCH_ISLAND.md#connecting-spotify-musictab).
 
 ## Make your first widget
 
@@ -54,7 +41,7 @@ quickzsh reload
 quickzsh new hello
 ```
 
-A clock appears at the top right of your screen. Open `~/.config/quickzsh/widgets/hello.tsx`, replace its contents, and save:
+Open `~/.config/quickzsh/widgets/hello.tsx`, replace its contents, and save—the screen updates live:
 
 ```tsx
 import { Icon, Pill, useBattery, useClock } from "quickzsh";
@@ -72,84 +59,63 @@ export default function Hello() {
 }
 ```
 
-To reposition it visually, run `quickzsh edit`, drag the window (with snap guides), then click **Done** or run `quickzsh edit off`. To remove a widget, delete its file.
+Run `quickzsh edit` to drag it anywhere with snap guides, or delete the file to remove it.
 
 ## Switch profiles
 
-The four bars pictured above ship ready to run in `profiles/` alongside your default `home` profile:
+`quickzsh init` ships with two complete profiles in `~/.config/quickzsh/profiles/index.tsx` wired to the built-in `<ProfileSwitcher>` and `useProfile` hook:
+
+- **`home`:** Notch island, teal bottom status bar, interactive Control Center (Wi-Fi, mute/volume slider, battery, CPU/memory/storage), and your drop-in widgets.
+- **`float`:** Flush left-and-right floating top bar (leaving the center clear for MacBook notches) with a live CPU sparkline, interactive Control Center, and your drop-in widgets.
 
 ```bash
-quickzsh profile               # open or close the visual profile picker
-quickzsh profile windows-10    # switch directly (home, windows-10, windows-11, hyprland, noir)
-quickzsh profile list          # list available profiles
+quickzsh profile            # toggle the visual profile picker
+quickzsh profile float      # switch directly (home, float)
+quickzsh profile list       # list profiles
 ```
 
-In the Windows 10 and Windows 11 taskbars, right-click any app icon to pin or unpin it (pins and the active profile are saved in `~/Library/Application Support/quickzsh/`). To bind the picker to a global shortcut from any hotkey tool, trigger `quickzsh profile toggle`, `previous`, `next`, and `choose`. Edit `~/.config/quickzsh/profiles/index.tsx` to customize or add profiles.
+- **Styling profiles and the switcher:** Give any profile a `css` block (setting `:root` vars like `--accent`, `--glass`, `--radius`, and `#profiles` rules) and a `preview` image path or JSX card. Restyle the neutral switcher globally in `~/.config/quickzsh/style.css` with `#profiles`, `#profiles .card`, `#profiles .ring`, `#profiles .name`, `#profiles .summary`, and `#profiles .check`.
+- **Persistence & hotkeys:** Active profile state persists in `~/Library/Application Support/quickzsh/active-profile`. Bind `quickzsh profile toggle`, `previous`, `next`, and `choose` in any hotkey tool.
 
-## What to expect
+> [!NOTE]
+> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm)):** `quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) (a separate macOS tiling window manager, **not bundled** with `quickzsh`) through its built-in `useWindowManager()` connector API. Both profiles, the notch island, the interactive Control Center, and the profile switcher work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and macOS windows will not automatically reserve gap space around the bars. When `ring-wm` is installed and running, workspaces, mode badges, fullscreen bar hiding, `mode "profiles"` keyboard control, and per-profile window gaps activate automatically. Want another macOS window manager (AeroSpace, yabai, etc.)? Register one with `registerWindowManager()` or [open a PR to add a connector](CONTRIBUTING.md#adding-a-window-manager-connector).
 
-- **Hot reload vs. full reload:** Editing `style.css` or a top-level file in `widgets/` updates live without restarting the host. Editing `shell.tsx` remounts the tree, and editing shared modules (such as `components/` or `widgets/_*.ts`) or running `quickzsh reload` restarts the Bun worker; both reset in-memory hook state (`useState`, `useRef`). Saved dragged positions persist on disk.
-- **Fault isolation:** A syntax or runtime error in one widget shows an error card in the bottom-right corner and keeps the last working version of that widget (and all healthy widgets) on screen.
-- **Non-activating windows:** Clicking a widget triggers its handlers without stealing keyboard focus from your current app.
-- **Fullscreen apps:** Standard widgets automatically hide on native macOS full-screen Spaces unless `showInFullscreen` is set (or `level` is `"above-menu"` / `"overlay"`).
-- **Single instance:** Only one `quickzsh` daemon can run per user at a time.
+## How it works
+
+Two lightweight processes communicate over newline-delimited JSON on stdin/stdout:
+
+1. **Bun TSX runtime** evaluates your `.tsx`/`.ts` files and `style.css`, runs React-style hooks, and emits minimal tree patches on change.
+2. **Native Swift host (`QuickZsh.app`)** reconciles patches onto borderless AppKit panels (`NSPanel`) backed by Core Animation layers, WindowServer springs, and native OS monitors.
 
 ## Known limitations
 
-- **macOS only:** Built directly on AppKit, Core Animation, Core Audio, IOKit, and Network frameworks; Linux and Windows are not supported.
-- **No keyboard input or focus:** Windows are non-activating panels (`canBecomeKey = false`), so there are no text input fields and keystrokes (including `Escape`) are not delivered to widgets. Use clicks, sliders, scroll handlers, or `quickzsh ctl` from a hotkey tool instead.
-- **No scrollable containers:** Layout is a lightweight 2-pass flex/stack engine without `overflow: scroll`. `overflow: hidden` clips only; overflowing single-line `Text` truncates with `…` (use `Marquee` for scrolling text).
-- **Curated CSS subset:** `style.css` supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and CSS variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
-- **Private macOS APIs for two optional behaviors:** Automatic hiding on full-screen Spaces and `suppressMenuBar` dynamically load private `SkyLight.framework` symbols at runtime. If a future macOS release removes or changes them, quickzsh stays running and degrades gracefully without those behaviors.
-- **Minimal LaunchAgent environment:** When started at login, quickzsh does not source your `.zshrc` or `.bash_profile`. Commands run via `useCommand` only see `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths—use full paths for anything else.
-- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profiles are covered by `bun test` (42 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
-
-## Everyday commands
-
-| Command | What it does |
-| --- | --- |
-| `quickzsh new <name>` | Create a widget in `widgets/<name>.tsx` (`--ts`, `--overlay`) |
-| `quickzsh widgets` | List widgets and whether each is `active`, `disabled`, or `empty` |
-| `quickzsh edit [on\|off]` | Toggle drag-to-place mode with snap guides |
-| `quickzsh edit reset [id]` | Reset one saved window position, or all of them |
-| `quickzsh profile [id\|list\|toggle]` | Open the profile picker or switch profiles directly |
-| `quickzsh status` | Show daemon PID, config path, and mounted windows |
-| `quickzsh logs [-f]` | Show the last 80 log lines (`-f` to follow) |
-| `quickzsh reload` | Restart the runtime worker and reload config |
-| `quickzsh restart` | Restart the full daemon |
-| `quickzsh stop` | Stop the daemon (until `quickzsh start` or next login) |
-| `quickzsh ctl <id> <cmd...>` | Send a command to a `useControl` handler (1.5 s timeout) |
+- **macOS 14+ only** (AppKit, Core Animation, Core Audio, IOKit, Network).
+- **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so keystrokes (including `Escape`) don't reach widgets—drive keyboard actions through `quickzsh ctl` or `quickzsh profile` from a hotkey tool.
+- **No scrollable containers:** `overflow: hidden` clips only; overflowing single-line `Text` truncates with `…` (use `Marquee` for scrolling text).
+- **Curated CSS subset:** Supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and `:root` variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
+- **Private `SkyLight.framework` symbols for two optional behaviors:** Fullscreen-Space hiding and `suppressMenuBar` resolve private symbols dynamically and degrade cleanly if Apple changes them.
+- **Minimal LaunchAgent `PATH`:** At login, `useCommand` only sees `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths (`.zshrc` is not sourced)—use full paths for anything else.
+- **No automatic window-gap reservation on plain macOS:** `quickzsh` draws floating panels and does not resize other apps' windows; automatic bar spacing and workspace indicators require a window manager such as [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled).
+- **Testing scope:** The TypeScript reconciler, CSS engine, builder, protocol serialization, profiles, and window manager connectors are covered by `bun test` (46 tests); native AppKit/Core Animation rendering is tested manually.
 
 ## Documentation
 
 - [Widgets](docs/WIDGETS.md) — Authoring, layout, drag placement, live data, styling, animations, and troubleshooting.
-- [Notch island](docs/NOTCH_ISLAND.md) — Built-in music, weather, and timer island, Spotify setup, and custom tabs.
-- [Reference](docs/REFERENCE.md) — Every CLI command, window/content prop, hook, CSS property, builder method, and environment variable.
+- [Notch island](docs/NOTCH_ISLAND.md) — Music, weather, and timer island, step-by-step Spotify setup, and custom tabs.
+- [Reference](docs/REFERENCE.md) — Full CLI (`quickzsh --help`), window/content props, hooks, WM connectors, CSS properties, builder API, and env vars.
 - [Architecture](docs/ARCHITECTURE.md) — Process model, module map, wire protocol, spring physics, and native host internals.
+- [Contributing](CONTRIBUTING.md) — PR conventions, development setup, and adding a window manager connector.
+- [Changelog](CHANGELOG.md) — Release history and unreleased changes.
 
-## Uninstall
+## Developing & uninstalling
 
-```bash
-quickzsh stop
-quickzsh service uninstall
-rm -r /Applications/QuickZsh.app
-rm ~/.local/bin/quickzsh
-```
-
-Your config in `~/.config/quickzsh/` and logs in `~/Library/Logs/quickzsh.log` are left untouched.
-
-## Developing quickzsh
-
-Stop the installed daemon first (only one instance can run at a time):
+Only one daemon runs per user—stop the installed daemon before running from source:
 
 ```bash
 quickzsh stop
 swift build -c release
-.build/release/quickzsh run examples/shell.tsx
-```
-
-`examples/custom-shell.tsx` shows a smaller custom notch-bar shell. Run the runtime test suite with:
-
-```bash
+.build/release/quickzsh run examples/shell.tsx   # or examples/custom-shell.tsx
 bun test
 ```
+
+To uninstall: `quickzsh stop && quickzsh service uninstall && rm -r /Applications/QuickZsh.app ~/.local/bin/quickzsh` (leaves `~/.config/quickzsh/` and `~/Library/Logs/quickzsh.log` untouched).

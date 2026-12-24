@@ -32,6 +32,8 @@
 | [`runtime/reconciler.ts`](../runtime/reconciler.ts) | Functional component reconciler, path-keyed hook state (`useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `createContext`, `useContext`, `useInterval`, `useClock`, `useFile`, `useCommand`, `useControl`, `useScreen`, `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`), dirty-subtree bailout, event handler registry, incremental `NodePatch` diffing, and NDJSON stdio transport. |
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
+| [`runtime/components/ProfileSwitcher.tsx`](../runtime/components/ProfileSwitcher.tsx) | Neutral `<ProfileSwitcher>` overlay, `useProfile` hook, and active-profile persistence. |
+| [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in `ring-wm` connector (`ring.ts`). |
 | [`runtime/css.ts`](../runtime/css.ts) | Custom CSS parser, `:root` variable resolver, specificity sorter, selector matcher (`#id`, `.class`, tag, descendant, `:hover`, `:active`), and declaration compiler. |
 | [`runtime/builder.ts`](../runtime/builder.ts) | Immutable chainable builder API (`pill`, `card`, `surface`, `overlay`, `row`, `col`, etc.) for non-JSX `.ts` widgets. |
 | [`runtime/widgets.tsx`](../runtime/widgets.tsx) | `<Widgets />`: mounts drop-in files from `widgets/`, frames bare content in a `<Pill>`, isolates throwing widgets, and renders inline error cards. |
@@ -115,5 +117,5 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 
 ## Testing & Verification Boundaries
 
-- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/profiles.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and profile switching/persistence (42 tests).
+- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/profiles.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and profile switching/theming (43 tests).
 - **Manual:** Native AppKit/Core Animation rendering, multi-display percentage widths, edit-mode snapping, macOS Space transitions, and TCC permission prompts (`Bluetooth`, `Apple Events`) have no automated test harness and are verified on macOS hardware.

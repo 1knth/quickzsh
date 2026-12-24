@@ -1,18 +1,36 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadPinnedApps, savePinnedApps } from "../examples/profiles/apps";
-import { loadProfile, PROFILES, saveProfile, type Profile } from "../examples/profiles";
-import { ProfileSwitcher } from "../examples/profiles/Switcher";
-import Hyprland from "../examples/profiles/hyprland";
-import Noir from "../examples/profiles/noir";
-import Windows10 from "../examples/profiles/windows-10";
-import Windows11 from "../examples/profiles/windows-11";
-import { handleMessage, render, unmount, useState, type RuntimeMessage, type UINode } from "./index";
+import { FloatBar } from "../examples/profiles/FloatBar";
+import { HomeBar } from "../examples/profiles/HomeBar";
+import { PROFILES } from "../examples/profiles";
+import {
+  getThemeVar,
+  handleMessage,
+  loadProfile,
+  ProfileSwitcher,
+  render,
+  saveProfile,
+  setBaseCss,
+  setProfileCss,
+  setStylesheet,
+  setWindowManager,
+  unmount,
+  useProfile,
+  type Profile,
+  type RuntimeMessage,
+  type UINode,
+} from "./index";
 import { jsx } from "./jsx-runtime";
 
-afterEach(unmount);
+afterEach(() => {
+  unmount();
+  setWindowManager(null);
+  setProfileCss("");
+  setStylesheet("");
+  setBaseCss("");
+});
 
 const flush = () => Bun.sleep(0);
 
@@ -37,141 +55,201 @@ function findNode(node: UINode | undefined, predicate: (node: UINode) => boolean
 }
 
 describe("profiles", () => {
-  test("every bundled profile has a preview image on disk", () => {
-    const previewsDir = join(import.meta.dir, "..", "examples", "profiles", "previews");
-    for (const profile of PROFILES) {
-      expect(existsSync(join(previewsDir, `${profile.id}.png`))).toBe(true);
-    }
+  test("ships two complete profiles (home and float) with themes and previews", () => {
+    expect(PROFILES.map((profile) => profile.id)).toEqual(["home", "float"]);
+    expect(PROFILES[0]!.components.map((component) => component.name)).toEqual(["Island", "HomeBar", "Widgets"]);
+    expect(PROFILES[1]!.components.map((component) => component.name)).toEqual(["FloatBar", "Widgets"]);
+    expect(PROFILES[0]!.css).toContain("--accent");
+    expect(PROFILES[1]!.css).toContain("--accent");
+    expect(PROFILES[0]!.preview).toBeDefined();
+    expect(PROFILES[1]!.preview).toBeDefined();
+  });
+
+  test("CSS layering preserves base < style.css < profile.css across style reloads", () => {
+    setBaseCss("#profiles { background: #111111; border-radius: 24px; }");
+    setStylesheet(":root { --accent: #34d399; } #profiles { border-radius: 14px; }");
+    setProfileCss(":root { --accent: #89b4fa; } #profiles { background: #161822; }");
+
+    expect(getThemeVar("--accent", "")).toBe("#89b4fa");
+
+    setStylesheet(":root { --accent: #f472b6; } #profiles { border-radius: 10px; }");
+    expect(getThemeVar("--accent", "")).toBe("#89b4fa");
+
+    setProfileCss("");
+    expect(getThemeVar("--accent", "")).toBe("#f472b6");
   });
 
   test("loadProfile and saveProfile persist the active profile and handle missing or unknown ids", () => {
     const dir = mkdtempSync(join(tmpdir(), "quickzsh-profile-test-"));
     try {
       const file = join(dir, "nested", "active-profile");
-      expect(loadProfile(file).id).toBe("home");
+      expect(loadProfile(PROFILES, file).id).toBe("home");
 
-      const noir = PROFILES.find((profile) => profile.id === "noir")!;
-      saveProfile(noir, file);
-      expect(loadProfile(file).id).toBe("noir");
+      const floatProfile = PROFILES.find((profile) => profile.id === "float")!;
+      saveProfile(floatProfile, file);
+      expect(loadProfile(PROFILES, file).id).toBe("float");
 
-      writeFileSync(file, "  hyprland\n");
-      expect(loadProfile(file).id).toBe("hyprland");
+      writeFileSync(file, "  home\n");
+      expect(loadProfile(PROFILES, file).id).toBe("home");
 
       writeFileSync(file, "does-not-exist");
-      expect(loadProfile(file).id).toBe("home");
+      expect(loadProfile(PROFILES, file).id).toBe("home");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("loadPinnedApps and savePinnedApps persist pins and recover from invalid json", () => {
-    const dir = mkdtempSync(join(tmpdir(), "quickzsh-pins-test-"));
-    try {
-      const file = join(dir, "pinned-apps.json");
-      const defaults = loadPinnedApps(file);
-      expect(defaults).toContain("Finder");
-      expect(defaults).toContain("Terminal");
-
-      savePinnedApps(["Finder", "Safari"], file);
-      expect(loadPinnedApps(file)).toEqual(["Finder", "Safari"]);
-
-      writeFileSync(file, "{broken");
-      expect(loadPinnedApps(file)).toEqual(defaults);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("ProfileSwitcher supports toggle, next/previous/choose, direct switching, list, and click-outside", async () => {
+  test("built-in ProfileSwitcher and useProfile work out of the box with neutral defaults and CSS overrides", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-useprofile-test-"));
+    const activeFile = join(dir, "active-profile");
     const messages: RuntimeMessage[] = [];
     const switched: string[] = [];
 
-    function Harness() {
-      const [current, setCurrent] = useState<Profile>(PROFILES[0]!);
-      return jsx(ProfileSwitcher, {
-        current,
-        onSwitch: (next) => {
-          switched.push(next.id);
-          setCurrent(next);
-        },
-      });
+    try {
+      setStylesheet("#profiles { border-radius: 18px; }");
+
+      function Harness() {
+        const [current, switchTo] = useProfile(PROFILES, activeFile);
+        return jsx(ProfileSwitcher, {
+          profiles: PROFILES,
+          current,
+          onSwitch: (next) => {
+            switched.push(next.id);
+            switchTo(next);
+          },
+        });
+      }
+
+      render(jsx(Harness, {}), (message) => messages.push(message));
+      await flush();
+      expect(lastCommit(messages)?.surfaces).toHaveLength(0);
+      expect(getThemeVar("--accent", "")).toBe("#7fb8a0");
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["list"], requestId: "list" });
+      await flush();
+      expect(lastReply(messages, "list")?.output).toContain("* home — Home");
+      expect(lastReply(messages, "list")?.output).toContain("  float — Float");
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "next" });
+      await flush();
+      const picker = lastCommit(messages)?.surfaces[0];
+      expect(picker?.id).toBe("profiles");
+      expect(picker?.surface?.radius).toBe(18);
+      expect(picker?.surface?.background).toBe("#131b1cf2");
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["choose"], requestId: "choose" });
+      await flush();
+      expect(lastReply(messages, "choose")?.output).toBe("float");
+      expect(switched).toEqual(["float"]);
+      expect(getThemeVar("--accent", "")).toBe("#89b4fa");
+      expect(loadProfile(PROFILES, activeFile).id).toBe("float");
+      expect(lastCommit(messages)?.surfaces).toHaveLength(0);
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["toggle"], requestId: "open" });
+      await flush();
+      const reopened = lastCommit(messages)?.surfaces[0];
+      expect(reopened?.surface?.background).toBe("#111318f2");
+      await handleMessage({ type: "event", surfaceId: "profiles", handlerId: reopened!.surface!.onClickOutside! });
+      await flush();
+      expect(lastCommit(messages)?.surfaces).toHaveLength(0);
+      expect(switched).toEqual(["float"]);
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["home"], requestId: "direct" });
+      await flush();
+      expect(lastReply(messages, "direct")?.output).toBe("home");
+      expect(switched).toEqual(["float", "home"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-
-    render(jsx(Harness, {}), (message) => messages.push(message));
-    await flush();
-    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["list"], requestId: "list" });
-    await flush();
-    expect(lastReply(messages, "list")?.output).toContain("* home — Home");
-    expect(lastReply(messages, "list")?.output).toContain("  windows-10 — Windows 10");
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "next-from-closed" });
-    await flush();
-    expect(lastCommit(messages)?.surfaces.map((s) => s.id)).toEqual(["profiles"]);
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["choose"], requestId: "choose-1" });
-    await flush();
-    expect(lastReply(messages, "choose-1")?.output).toBe("windows-10");
-    expect(switched).toEqual(["windows-10"]);
-    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["toggle"], requestId: "open" });
-    await flush();
-    const openSurface = lastCommit(messages)?.surfaces[0];
-    expect(openSurface?.id).toBe("profiles");
-    expect(openSurface?.surface?.onClickOutside).toBeDefined();
-
-    await handleMessage({ type: "event", surfaceId: "profiles", handlerId: openSurface!.surface!.onClickOutside! });
-    await flush();
-    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-    expect(switched).toEqual(["windows-10"]);
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["noir"], requestId: "direct" });
-    await flush();
-    expect(lastReply(messages, "direct")?.output).toBe("noir");
-    expect(switched).toEqual(["windows-10", "noir"]);
   });
 
-  test("all four bar profiles mount cleanly and toggle their menus", async () => {
-    const win10Messages: RuntimeMessage[] = [];
-    render(jsx(Windows10, {}), (message) => win10Messages.push(message));
-    await flush();
-    expect(lastCommit(win10Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-10"]);
+  test("neutral ProfileSwitcher renders clean defaults with zero profile CSS and supports external open control", async () => {
+    const messages: RuntimeMessage[] = [];
+    let closed = 0;
+    const customProfiles: Profile[] = [
+      { id: "a", name: "Alpha", summary: "With image", components: [], preview: "/tmp/a.png" },
+      { id: "b", name: "Beta", summary: "With icon", components: [], icon: "sparkles" },
+    ];
 
-    await handleMessage({ type: "ctl", surfaceId: "windows-10", args: ["open"], requestId: "w10-open" });
-    await flush();
-    expect(lastCommit(win10Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-10-start", "windows-10"]);
-
-    const rightClickable = findNode(
-      lastCommit(win10Messages)?.surfaces.find((s) => s.id === "windows-10")?.root,
-      (node) => typeof node.onRightClick === "string",
+    render(
+      jsx(ProfileSwitcher, {
+        profiles: customProfiles,
+        current: customProfiles[0]!,
+        onSwitch: () => {},
+        open: true,
+        onClose: () => {
+          closed += 1;
+        },
+      }),
+      (message) => messages.push(message),
     );
-    expect(rightClickable).toBeDefined();
-    await handleMessage({ type: "event", surfaceId: "windows-10", handlerId: rightClickable!.onRightClick! });
     await flush();
-    expect(lastCommit(win10Messages)?.surfaces.map((s) => s.id)).toContain("taskbar-pin-menu");
+
+    const surface = lastCommit(messages)?.surfaces[0];
+    expect(surface?.id).toBe("profiles");
+    expect(surface?.surface?.background).toBe("#16181cf0");
+    expect(surface?.surface?.radius).toBe(24);
+    expect(findNode(surface?.root, (node) => node.type === "image" && node.src === "/tmp/a.png")).toBeDefined();
+    expect(findNode(surface?.root, (node) => node.type === "icon" && node.name === "sparkles")).toBeDefined();
+
+    const cards = surface?.root?.children ?? [];
+    expect(cards).toHaveLength(2);
+    const firstPreview = cards[0]?.children?.[0];
+    const secondPreview = cards[1]?.children?.[0];
+    expect(firstPreview?.children?.[0]?.type).toBe("image");
+    expect(firstPreview?.children?.[1]?.borderWidth).toBe(2);
+    expect(firstPreview?.children?.[1]?.opacity).toBe(1);
+    expect(firstPreview?.children?.[1]?.scale).toBe(1);
+    expect(firstPreview?.scale).toBe(1);
+    expect(secondPreview?.children?.[1]?.opacity).toBe(0);
+    expect(secondPreview?.children?.[1]?.scale).toBe(0.95);
+    expect(secondPreview?.scale).toBe(0.965);
+
+    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "step" });
+    await flush();
+    const afterNext = lastCommit(messages)?.surfaces[0];
+    const nextCards = afterNext?.root?.children ?? [];
+    expect(nextCards[0]?.children?.[0]?.children?.[1]?.opacity).toBe(0);
+    expect(nextCards[1]?.children?.[0]?.children?.[1]?.opacity).toBe(1);
+    expect(nextCards[1]?.children?.[0]?.scale).toBe(1);
+
+    await handleMessage({ type: "event", surfaceId: "profiles", handlerId: surface!.surface!.onClickOutside! });
+    await flush();
+    expect(closed).toBe(1);
+  });
+
+  test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {
+    setWindowManager("none");
+    const homeMessages: RuntimeMessage[] = [];
+    render(jsx(HomeBar, {}), (message) => homeMessages.push(message));
+    await flush();
+    const homeBar = lastCommit(homeMessages)?.surfaces[0];
+    expect(homeBar?.id).toBe("home-bar");
+
+    const trayButton = findNode(homeBar?.root, (node) => typeof node.onClick === "string");
+    expect(trayButton).toBeDefined();
+    await handleMessage({ type: "event", surfaceId: "home-bar", handlerId: trayButton!.onClick! });
+    await flush();
+    expect(lastCommit(homeMessages)?.surfaces.map((s) => s.id)).toEqual(["home-bar", "control-center"]);
     unmount();
 
-    const win11Messages: RuntimeMessage[] = [];
-    render(jsx(Windows11, {}), (message) => win11Messages.push(message));
+    const floatMessages: RuntimeMessage[] = [];
+    render(jsx(FloatBar, {}), (message) => floatMessages.push(message));
     await flush();
-    expect(lastCommit(win11Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-11"]);
+    const floatBar = lastCommit(floatMessages)?.surfaces[0];
+    expect(floatBar?.id).toBe("float-bar");
+    expect(floatBar?.surface?.y).toBe(0);
+    expect(floatBar?.surface?.level).toBe("above-menu");
+    expect(floatBar?.surface?.showInFullscreen).toBe(false);
+    expect(floatBar?.root?.type).toBe("stack");
+    const rowChildren = floatBar?.root?.children?.[0]?.children ?? [];
+    expect(rowChildren.some((child) => child.type === "spacer")).toBe(true);
+    expect(rowChildren.length).toBe(4);
 
-    await handleMessage({ type: "ctl", surfaceId: "windows-11", args: ["open"], requestId: "w11-open" });
+    const floatTray = findNode(floatBar?.root, (node) => typeof node.onClick === "string");
+    expect(floatTray).toBeDefined();
+    await handleMessage({ type: "event", surfaceId: "float-bar", handlerId: floatTray!.onClick! });
     await flush();
-    expect(lastCommit(win11Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-11-quick-settings", "windows-11"]);
-    unmount();
-
-    const hyprMessages: RuntimeMessage[] = [];
-    render(jsx(Hyprland, {}), (message) => hyprMessages.push(message));
-    await flush();
-    expect(lastCommit(hyprMessages)?.surfaces.map((s) => s.id)).toEqual(["hyprland"]);
-    unmount();
-
-    const noirMessages: RuntimeMessage[] = [];
-    render(jsx(Noir, {}), (message) => noirMessages.push(message));
-    await flush();
-    expect(lastCommit(noirMessages)?.surfaces.map((s) => s.id)).toEqual(["noir"]);
+    expect(lastCommit(floatMessages)?.surfaces.map((s) => s.id)).toEqual(["float-bar", "control-center"]);
   });
 });

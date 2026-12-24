@@ -1,0 +1,41 @@
+# Changelog
+
+All notable user-facing changes to `quickzsh` are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## Unreleased
+
+### Added
+- Built-in neutral `<ProfileSwitcher>` and `useProfile` hook exported from `"quickzsh"`, with CSS-layered theming (`base < style.css < profile.css`) and active-profile persistence.
+- Two complete starter profiles in `examples/profiles/`: **Home** (notch island, teal bottom status bar, interactive Control Center, drop-in widgets) and **Float** (flush notch-side top modules with live CPU sparkline, Control Center, drop-in widgets).
+- Native window manager connector API (`useWindowManager`, `registerWindowManager`, `unregisterWindowManager`, `setWindowManager`, `getWindowManager`, `listWindowManagers`) with a built-in auto-detecting [ring-wm](https://github.com/1knth/ring-wm) connector (`runtime/wm/ring.ts`).
+- Step-by-step Spotify API setup guide for `NotchIsland` in `docs/NOTCH_ISLAND.md`.
+- Contributor guide (`CONTRIBUTING.md`) and pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) covering PR conventions and adding new window manager connectors.
+
+### Fixed
+- Keep the outer surface layer transparent during `enter` and `exit` transitions so pop-up and zoom animations scale cleanly without leaving a static dark box behind them, and apply initial enter state before ordering panels front.
+- Render `<ProfileSwitcher>` selection rings above card thumbnails with spring focus transitions instead of sliding a ring behind the row.
+- Apply CSS registered during initial component render on the same commit.
+- Align the **Float** bar flush beside the MacBook notch at `y = 0` with `topSpace: 0` and immediately seed its CPU sparkline.
+
+## 0.2.0 - 2026-12-23
+
+### Added
+- Incremental patch-diff wire protocol, zero-copy Swift NDJSON decoder, WindowServer `CASpringAnimation` transitions, and an idle-zero render loop.
+- Decoupled `NotchIsland` TSX component with reactive OS/hardware hooks (`useClock`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useFrontApp`, `useAppearance`, `useScreen`, `useFile`, `useCommand`, `useControl`).
+- Drag edit mode (`quickzsh edit`) with 7 pt snap guides, home outlines, and inline error cards for broken drop-in widgets.
+- `onClickOutside` support, percentage window widths (`width="100%"`), fullscreen-Space hiding, and `popover`/`normal`/`desktop` window levels.
+- Bluetooth and Apple Events permission declarations in `QuickZsh.app`.
+- Usage guides (`docs/WIDGETS.md`, `docs/NOTCH_ISLAND.md`, `docs/REFERENCE.md`, `docs/ARCHITECTURE.md`) and README showcases.
+
+### Fixed
+- Keep bars visible across all workspaces after leaving native fullscreen video.
+- Truncate overflowing text with an ellipsis instead of hiding it, and re-center `PresetPillLayer` labels on prop updates.
+- Emit current OS sensor snapshots immediately after hot reloads.
+
+## 0.1.0 - 2026-12-17
+
+### Added
+- Standalone `/Applications/QuickZsh.app` native AppKit + Core Animation host and Bun TSX runtime.
+- Widget styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`), lightweight CSS engine, fluent builder API, spring animations, and initial `NotchIsland`.

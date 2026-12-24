@@ -1,8 +1,8 @@
 import { existsSync } from "node:fs";
 import type { Socket } from "bun";
-import { useEffect, useState } from "quickzsh";
+import { EMPTY_WINDOW_MANAGER_STATE, type WindowManagerConnector, type WindowManagerState, type Workspace } from "./types";
 
-const RING_BIN = "/Applications/ring.app/Contents/MacOS/ring";
+const DEFAULT_RING_BIN = "/Applications/ring.app/Contents/MacOS/ring";
 const MAGIC = Buffer.from("i3-ipc");
 const RUN_COMMAND = 0;
 const GET_WORKSPACES = 1;
@@ -14,44 +14,19 @@ const EVENT_OUTPUT = 0x80000001;
 const EVENT_MODE = 0x80000002;
 const EVENT_WINDOW = 0x80000003;
 const EVENT_BINDING = 0x80000005;
-
-export const AGENT_WORKSPACE = "agent";
-
-export interface RingWorkspace {
-  name: string;
-  num: number;
-  focused: boolean;
-  visible: boolean;
-  urgent: boolean;
-}
-
-export interface RingWindow {
-  conId: number;
-  appName: string;
-  workspace: string;
-  focused: boolean;
-  urgent: boolean;
-}
-
-export interface RingState {
-  connected: boolean;
-  workspaces: RingWorkspace[];
-  windows: RingWindow[];
-  mode: string | null;
-  fullscreen: boolean;
-}
+const AGENT_WORKSPACE = "agent";
 
 interface TreeNode {
-  id?: number;
   type?: string;
-  name?: string;
   focused?: boolean;
-  urgent?: boolean;
   fullscreen_mode?: number;
-  window?: number | null;
-  window_properties?: { class?: string };
   nodes?: TreeNode[];
   floating_nodes?: TreeNode[];
+}
+
+export interface RingConnectorOptions {
+  binPath?: string;
+  resolveSocketPath?: () => Promise<string | null>;
 }
 
 function encodeFrame(type: number, payload: string): Uint8Array {
@@ -94,27 +69,10 @@ function isFocusedWorkspaceFullscreen(root: TreeNode): boolean {
   return workspace ? hasFullscreen(workspace) : false;
 }
 
-function collectWindows(node: TreeNode, workspace: string): RingWindow[] {
-  const windows: RingWindow[] = [];
-  if (typeof node.window === "number") {
-    windows.push({
-      conId: node.id ?? 0,
-      appName: node.window_properties?.class ?? "",
-      workspace,
-      focused: Boolean(node.focused),
-      urgent: Boolean(node.urgent),
-    });
-  }
-  for (const child of [...(node.nodes ?? []), ...(node.floating_nodes ?? [])]) {
-    windows.push(...collectWindows(child, child.type === "workspace" ? (child.name ?? "") : workspace));
-  }
-  return windows;
-}
-
-async function resolveSocketPath(): Promise<string | null> {
-  if (!existsSync(RING_BIN)) return null;
+async function resolveRingSocketPath(binPath: string): Promise<string | null> {
+  if (!existsSync(binPath)) return null;
   try {
-    const proc = Bun.spawn([RING_BIN, "--get-socketpath"], { stdout: "pipe", stderr: "ignore" });
+    const proc = Bun.spawn([binPath, "--get-socketpath"], { stdout: "pipe", stderr: "ignore" });
     const out = (await new Response(proc.stdout).text()).trim();
     await proc.exited;
     return out || null;
@@ -123,10 +81,15 @@ async function resolveSocketPath(): Promise<string | null> {
   }
 }
 
-class RingClient {
+class RingConnector implements WindowManagerConnector {
+  readonly id = "ring";
+  readonly name = "Ring";
+
+  private readonly binPath: string;
+  private readonly socketPathResolver: () => Promise<string | null>;
   private socket: Socket<undefined> | null = null;
   private buffer: Buffer = Buffer.alloc(0);
-  private listeners = new Set<(state: RingState) => void>();
+  private listeners = new Set<(state: WindowManagerState) => void>();
   private reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   private treePending = false;
   private treeStale = false;
@@ -134,20 +97,26 @@ class RingClient {
   private connectGen = 0;
   private lastScrollMs = 0;
   private spaceCommand = "";
+  private state: WindowManagerState = EMPTY_WINDOW_MANAGER_STATE;
 
-  state: RingState = {
-    connected: false,
-    workspaces: [],
-    windows: [],
-    mode: null,
-    fullscreen: false,
-  };
+  constructor(options: RingConnectorOptions = {}) {
+    this.binPath = options.binPath ?? DEFAULT_RING_BIN;
+    this.socketPathResolver = options.resolveSocketPath ?? (() => resolveRingSocketPath(this.binPath));
+  }
 
-  subscribe(listener: (state: RingState) => void): () => void {
+  isAvailable(): boolean {
+    return existsSync(this.binPath);
+  }
+
+  getState(): WindowManagerState {
+    return this.state;
+  }
+
+  subscribe(listener: (state: WindowManagerState) => void): () => void {
     this.listeners.add(listener);
     if (!this.started) {
       this.started = true;
-      if (existsSync(RING_BIN)) void this.connect();
+      if (this.isAvailable()) void this.connect();
     }
     listener(this.state);
     return () => {
@@ -176,10 +145,10 @@ class RingClient {
       this.reconnectTimer = undefined;
     }
     this.resetConnection();
-    this.state = { connected: false, workspaces: [], windows: [], mode: null, fullscreen: false };
+    this.state = EMPTY_WINDOW_MANAGER_STATE;
   }
 
-  private emit(patch: Partial<RingState>) {
+  private emit(patch: Partial<WindowManagerState>) {
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) {
       listener(this.state);
@@ -226,20 +195,24 @@ class RingClient {
       return;
     }
     if (type === GET_WORKSPACES && Array.isArray(data)) {
-      const workspaces: RingWorkspace[] = [];
+      const entries: { num: number; workspace: Workspace }[] = [];
       for (const item of data) {
         if (!item || typeof item !== "object" || typeof item.name !== "string") continue;
-        const num = typeof item.num === "number" ? item.num : Number.parseInt(item.name, 10);
-        workspaces.push({
-          name: item.name,
-          num: num >= 0 ? num : 999,
-          focused: Boolean(item.focused),
-          visible: Boolean(item.visible),
-          urgent: Boolean(item.urgent),
+        const parsedNum = typeof item.num === "number" ? item.num : Number.parseInt(item.name, 10);
+        const label = item.name === AGENT_WORKSPACE ? "A" : item.name.split(":")[0];
+        entries.push({
+          num: parsedNum >= 0 ? parsedNum : 999,
+          workspace: {
+            name: item.name,
+            label,
+            focused: Boolean(item.focused),
+            visible: Boolean(item.visible),
+            urgent: Boolean(item.urgent),
+          },
         });
       }
-      workspaces.sort((a, b) => a.num - b.num || a.name.localeCompare(b.name));
-      this.emit({ workspaces });
+      entries.sort((a, b) => a.num - b.num || a.workspace.name.localeCompare(b.workspace.name));
+      this.emit({ workspaces: entries.map((entry) => entry.workspace) });
     } else if (type === GET_BINDING_STATE && data && typeof data === "object" && "name" in data && typeof data.name === "string") {
       this.emit({ mode: data.name === "default" ? null : data.name });
     } else if (type === EVENT_MODE && data && typeof data === "object" && "change" in data && typeof data.change === "string") {
@@ -247,11 +220,7 @@ class RingClient {
     } else if (type === GET_TREE) {
       this.treePending = false;
       if (data && typeof data === "object") {
-        const root = data as TreeNode;
-        this.emit({
-          fullscreen: isFocusedWorkspaceFullscreen(root),
-          windows: collectWindows(root, ""),
-        });
+        this.emit({ fullscreen: isFocusedWorkspaceFullscreen(data as TreeNode) });
       }
       if (this.treeStale) {
         this.treeStale = false;
@@ -280,9 +249,9 @@ class RingClient {
   private scheduleReconnect() {
     this.resetConnection();
     if (this.state.connected) {
-      this.emit({ connected: false, workspaces: [], windows: [], mode: null, fullscreen: false });
+      this.emit(EMPTY_WINDOW_MANAGER_STATE);
     }
-    if (this.reconnectTimer || !existsSync(RING_BIN)) return;
+    if (this.reconnectTimer || !this.isAvailable()) return;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
       void this.connect();
@@ -291,7 +260,7 @@ class RingClient {
 
   private async connect() {
     const gen = ++this.connectGen;
-    const path = await resolveSocketPath();
+    const path = await this.socketPathResolver();
     if (gen !== this.connectGen) return;
     if (!path) {
       this.scheduleReconnect();
@@ -301,7 +270,7 @@ class RingClient {
       const sock = await Bun.connect({
         unix: path,
         socket: {
-          data: (_s, data) => this.onData(data),
+          data: (_socket: unknown, data: Buffer | Uint8Array) => this.onData(data),
           close: () => {
             if (gen === this.connectGen) this.scheduleReconnect();
           },
@@ -349,16 +318,10 @@ class RingClient {
     this.lastScrollMs = now;
     this.send(RUN_COMMAND, deltaY > 0 ? "workspace prev_on_output" : "workspace next_on_output");
   }
-
-  focusWindow(conId: number) {
-    if (conId > 0) this.send(RUN_COMMAND, `[con_id=${conId}] focus`);
-  }
 }
 
-export const ring = new RingClient();
-
-export function useRing(): RingState {
-  const [state, setState] = useState<RingState>(() => ring.state);
-  useEffect(() => ring.subscribe(setState), []);
-  return state;
+export function createRingConnector(options?: RingConnectorOptions): WindowManagerConnector {
+  return new RingConnector(options);
 }
+
+export const ringConnector: WindowManagerConnector = createRingConnector();

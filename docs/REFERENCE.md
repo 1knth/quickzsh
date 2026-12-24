@@ -77,6 +77,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | --- | --- | --- |
 | `Shell` | `children` | Root wrapper fragment |
 | `Widgets` | *(none)* | Mounts active files from `widgets/` |
+| `ProfileSwitcher` | `profiles`, `current`, `onSwitch`, `open?`, `onClose?` | Neutral visual profile picker (`useProfile(profiles)` handles persistence and per-profile CSS); customizable via `#profiles` in CSS |
 | `Row`, `Column` | Style props + `children` | Horizontal or vertical flex layout |
 | `Stack` | Style props + `children` | Overlapping children, centered |
 | `Box` | Style props + `children` | Single-child container (background, border, clip, fixed size). Use `Row`, `Column`, or `Stack` for multiple children |
@@ -161,11 +162,25 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 ### State and context
 
-`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, and `useInterval(callback, intervalMs)`.
+`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, `useInterval(callback, intervalMs)`, and `useProfile(profiles)` (persists active profile and applies its `css`).
 
 ### Control
 
 `useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
+
+### Window manager connectors
+
+`useWindowManager(id?)` connects bars and widgets to the active window manager without hardcoding one. By default it auto-detects the first available built-in connector (currently [ring-wm](https://github.com/1knth/ring-wm)) and stays completely inert with zero background polling when none is installed.
+
+| Export | Purpose |
+| --- | --- |
+| `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode }`. Optional actions safely no-op if unsupported. |
+| `setWindowManager(id \| null)` | Pin a specific connector id (e.g. `"ring"`), `"none"` to disable WM integration, or `null` to auto-detect. |
+| `registerWindowManager(connector)` | Register a custom `WindowManagerConnector` at runtime (or replace one by `id`). |
+| `unregisterWindowManager(id)` | Remove a registered connector by `id`. |
+| `getWindowManager(id?)` / `listWindowManagers()` | Inspect the active or registered connectors. |
+
+To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## CSS
 
@@ -185,7 +200,7 @@ Read by `Pill`, `Card`, `Ring`, `Bar`, and `Badge` from `:root`:
 | `--pill-px`, `--pill-py` | `12px`, `7px` | Pill horizontal and vertical padding |
 | `--card-pad` | `14px` | Card padding |
 
-Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getThemeNumber`.
+Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getThemeNumber`. Profiles can layer additional CSS on top of `style.css` via `setProfileCss(css)` (with `setBaseCss(css)` for component defaults below `style.css`).
 
 ### Supported selectors
 

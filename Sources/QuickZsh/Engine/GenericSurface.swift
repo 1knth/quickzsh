@@ -326,12 +326,12 @@ final class GenericSurfaceController {
             view.onEditDragEnd = { [weak self] in self?.finishEditDrag(slotIndex: index) }
             panel.contentView = view
             setPanelFrame(panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
-            panel.alphaValue = isVisible(on: displayID) ? 1 : 0
-            panel.orderFrontRegardless()
             view.update(node: root, spec: spec)
             if let enterPatch = spec.enter?.resolved {
                 view.playEnter(patch: enterPatch, config: SpringConfig.resolve(spec.spring) ?? .open)
             }
+            panel.alphaValue = isVisible(on: displayID) ? 1 : 0
+            panel.orderFrontRegardless()
 
             let slot = WindowSlot(panel: panel, view: view, displayID: displayID)
             applyInteractionState(to: slot)
@@ -520,6 +520,8 @@ private final class GenericSurfaceView: NSView {
     private var editGrabPoint: CGPoint?
     private let clock = DisplayClock()
     private let surfaceLayer = CALayer()
+    private let chromeView = FlippedContentView()
+    private let chromeLayer = CALayer()
     private let contentView = FlippedContentView()
     private let contentLayer = CALayer()
     private let editOutlineLayer = CAShapeLayer()
@@ -554,11 +556,18 @@ private final class GenericSurfaceView: NSView {
         self.tree = NodeLayerTree(scale: scale)
         super.init(frame: frameRect)
         surfaceLayer.isGeometryFlipped = true
-        surfaceLayer.cornerCurve = .continuous
         layer = surfaceLayer
         wantsLayer = true
 
-        contentView.frame = CGRect(origin: .zero, size: frameRect.size)
+        chromeView.frame = CGRect(origin: .zero, size: frameRect.size)
+        chromeView.autoresizingMask = [.width, .height]
+        chromeLayer.isGeometryFlipped = true
+        chromeLayer.cornerCurve = .continuous
+        chromeView.layer = chromeLayer
+        chromeView.wantsLayer = true
+        addSubview(chromeView)
+
+        contentView.frame = chromeView.bounds
         contentView.autoresizingMask = [.width, .height]
         contentLayer.isGeometryFlipped = true
         contentView.layer = contentLayer
@@ -572,7 +581,7 @@ private final class GenericSurfaceView: NSView {
         editOutlineLayer.isHidden = true
         contentLayer.addSublayer(editOutlineLayer)
 
-        addSubview(contentView)
+        chromeView.addSubview(contentView)
 
         tree.onNeedAnimation = { [weak self] in self?.startClock() }
         clock.onTick = { [weak self] dt in
@@ -664,6 +673,7 @@ private final class GenericSurfaceView: NSView {
             surfaceScaleSpring = nil
             surfaceOffsetXSpring = nil
             surfaceOffsetYSpring = nil
+            window?.invalidateShadow()
         }
         return active
     }
@@ -839,6 +849,11 @@ private final class GenericSurfaceView: NSView {
     func update(node: UINode?, spec: GenericSurfaceSpec) {
         let radius = CGFloat(spec.radius ?? (spec.fullscreen == true ? 0 : 12))
         let boundsChanged = lastAppliedBounds != bounds
+        if boundsChanged {
+            chromeView.frame = bounds
+            contentView.frame = chromeView.bounds
+        }
+
         let blurChanged = !surfaceStyleApplied
             || lastAppliedBlur != spec.blur
             || lastAppliedAppearance != spec.appearance
@@ -861,25 +876,24 @@ private final class GenericSurfaceView: NSView {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             if !surfaceStyleApplied || lastAppliedBackground != spec.background {
-                surfaceLayer.backgroundColor = spec.background.map { IslandPalette.parseCGColor($0) } ?? IslandPalette.clearCG
+                chromeLayer.backgroundColor = spec.background.map { IslandPalette.parseCGColor($0) } ?? IslandPalette.clearCG
                 lastAppliedBackground = spec.background
             }
             if !surfaceStyleApplied || lastAppliedBorderColor != spec.borderColor {
-                surfaceLayer.borderColor = spec.borderColor.map { IslandPalette.parseCGColor($0) }
+                chromeLayer.borderColor = spec.borderColor.map { IslandPalette.parseCGColor($0) }
                 lastAppliedBorderColor = spec.borderColor
             }
             let bw = spec.borderWidth ?? 0
             if !surfaceStyleApplied || lastAppliedBorderWidth != bw {
-                surfaceLayer.borderWidth = CGFloat(bw)
+                chromeLayer.borderWidth = CGFloat(bw)
                 lastAppliedBorderWidth = bw
             }
             if !surfaceStyleApplied || lastAppliedRadius != radius {
-                surfaceLayer.cornerRadius = radius
-                surfaceLayer.masksToBounds = radius > 0
+                chromeLayer.cornerRadius = radius
+                chromeLayer.masksToBounds = radius > 0
                 lastAppliedRadius = radius
             }
             if boundsChanged {
-                contentView.frame = bounds
                 lastAppliedBounds = bounds
             }
             CATransaction.commit()
@@ -892,7 +906,7 @@ private final class GenericSurfaceView: NSView {
     }
 
     private var visibleArea: CGRect {
-        let hasOwnBackground = blurView != nil || (surfaceLayer.backgroundColor?.alpha ?? 0) > 0
+        let hasOwnBackground = blurView != nil || (chromeLayer.backgroundColor?.alpha ?? 0) > 0
         let content = tree.visibleContentBounds().intersection(bounds)
         return hasOwnBackground || content.isEmpty ? bounds : content
     }
@@ -969,16 +983,16 @@ private final class GenericSurfaceView: NSView {
         if let existing = blurView {
             view = existing
         } else {
-            let v = NSVisualEffectView(frame: bounds)
+            let v = NSVisualEffectView(frame: chromeView.bounds)
             v.autoresizingMask = [.width, .height]
             v.blendingMode = .behindWindow
             v.state = .active
             v.wantsLayer = true
-            addSubview(v, positioned: .below, relativeTo: contentView)
+            chromeView.addSubview(v, positioned: .below, relativeTo: contentView)
             blurView = v
             view = v
         }
-        view.frame = bounds
+        view.frame = chromeView.bounds
         view.material = material
         view.appearance = NSAppearance(named: appearance == "light" ? .aqua : .darkAqua)
         view.layer?.cornerCurve = .continuous

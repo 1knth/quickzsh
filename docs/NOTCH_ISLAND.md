@@ -4,7 +4,7 @@ The notch island wraps the MacBook display notch with expandable tabs for music,
 
 ## Availability and ownership
 
-- `quickzsh init` copies `examples/components/NotchIsland.tsx` to `~/.config/quickzsh/components/NotchIsland.tsx` and mounts it inside the default `home`, `windows-10`, and `windows-11` profiles whenever the display has a hardware notch (`useScreen().hasNotch`).
+- `quickzsh init` copies `examples/components/NotchIsland.tsx` to `~/.config/quickzsh/components/NotchIsland.tsx` and mounts it inside the default `home` profile whenever the display has a hardware notch (`useScreen().hasNotch`).
 - On Macs without a notch, `<Island />` renders nothing by default (you can still mount `<NotchIsland>` manually or adapt `examples/components/NotchIsland.tsx`).
 - Your copy in `~/.config/quickzsh/components/NotchIsland.tsx` belongs to you—rebuilding or upgrading quickzsh never overwrites it.
 
@@ -60,26 +60,60 @@ Delete a tab's JSX element to remove it, or remove the entire `<NotchIsland>` bl
 
 ## Connecting Spotify (`MusicTab`)
 
-`MusicTab` uses the **Spotify Web API** rather than macOS MediaRemote, so it requires a Spotify Developer app and an OAuth refresh token.
+`MusicTab` uses the **Spotify Web API** rather than macOS MediaRemote, so it needs a Spotify Developer app and a one-time OAuth refresh token stored in `~/.config/quickzsh/.env` (see `.env.example` in the repo).
 
-1. Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
-2. Obtain a refresh token via Spotify's [Authorization Code flow](https://developer.spotify.com/documentation/web-api/tutorials/code-flow) with these scopes:
-   - `user-read-playback-state`
-   - `user-modify-playback-state`
-3. Save the credentials in `~/.config/quickzsh/.env`:
+### 1. Create a Spotify app
+
+1. Open the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) and click **Create app**.
+2. Add this exact **Redirect URI**: `http://127.0.0.1:8888/callback` (Spotify requires `127.0.0.1`, not `localhost`).
+3. Check **Web API**, save the app, then open **Settings** and copy your **Client ID** and **Client Secret**.
+
+### 2. Authorize your account once
+
+Run this in Terminal with your Client ID to open Spotify's consent page in your browser:
 
 ```bash
-CLIENT_ID=your_spotify_client_id
-CLIENT_SECRET=your_spotify_client_secret
-REFRESH_TOKEN=your_spotify_refresh_token
+CLIENT_ID="paste_your_client_id"
+open "https://accounts.spotify.com/authorize?client_id=${CLIENT_ID}&response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A8888%2Fcallback&scope=user-read-playback-state%20user-modify-playback-state"
 ```
 
-4. Run `quickzsh reload`.
+Click **Agree**. Your browser will redirect to `http://127.0.0.1:8888/callback?code=...` (an error page saying it can't connect is expected—nothing needs to listen on port 8888). Copy everything after `code=` from the browser's address bar.
+
+### 3. Exchange the code and save `~/.config/quickzsh/.env`
+
+In the same terminal window, paste your Client Secret and the code you copied:
+
+```bash
+CLIENT_SECRET="paste_your_client_secret"
+CODE="paste_code_from_browser_url"
+
+REFRESH_TOKEN=$(curl -sS -X POST https://accounts.spotify.com/api/token \
+  -u "${CLIENT_ID}:${CLIENT_SECRET}" \
+  -d grant_type=authorization_code \
+  -d "code=${CODE}" \
+  -d redirect_uri=http://127.0.0.1:8888/callback \
+  | bun -e 'const d = await Bun.stdin.json(); if (!d.refresh_token) { console.error(d); process.exit(1); } console.log(d.refresh_token);')
+
+cat > ~/.config/quickzsh/.env <<EOF
+CLIENT_ID=${CLIENT_ID}
+CLIENT_SECRET=${CLIENT_SECRET}
+REFRESH_TOKEN=${REFRESH_TOKEN}
+EOF
+chmod 600 ~/.config/quickzsh/.env
+```
+
+### 4. Reload
+
+```bash
+quickzsh reload
+```
+
+Start playing a track in Spotify and hover or click the notch island. `NotchIsland` checks `~/.config/quickzsh/.env` first, then `~/.config/.env`, or a custom path passed via `spotifyEnvPath`.
 
 ### Spotify and NotchIsland limitations
 
 - **No built-in OAuth login flow:** quickzsh does not open a browser or mint refresh tokens for you.
-- **Spotify Web API only:** Out of the box, `MusicTab` talks to Spotify's API (not Apple Music or browser media). Access tokens are cached in `$TMPDIR` per user.
+- **Spotify Web API only:** Out of the box, `MusicTab` talks to Spotify's API (not Apple Music or browser media). Playback controls (play/pause, skip, seek) require Spotify Premium per Spotify's API. Access tokens are cached in `$TMPDIR` per user.
 - **Menu bar suppression:** `NotchIsland` uses `suppressMenuBar` (`SkyLight.framework`) while hovering near the notch so macOS menu items don't bleed through the expanded pill; if a future macOS version changes that private symbol, the island still renders normally without hiding the menu bar behind it.
 - **Hardware notch sizing:** Geometry is computed from `useScreen()`'s `notchWidth`, `notchHeight`, and `notchCenterX` on the built-in display.
 

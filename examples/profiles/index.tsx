@@ -1,22 +1,8 @@
 /** @jsxImportSource quickzsh */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import { useScreen, Widgets, type ComponentFn } from "quickzsh";
+import { Box, Row, Spacer, Stack, useScreen, Widgets, type Profile } from "quickzsh";
 import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "../components/NotchIsland";
-import Hyprland from "./hyprland";
-import Noir from "./noir";
-import Windows10 from "./windows-10";
-import Windows11 from "./windows-11";
-
-export interface Profile {
-  id: string;
-  name: string;
-  summary: string;
-  components: ComponentFn[];
-  topSpace: number;
-  bottomSpace: number;
-}
+import { FloatBar } from "./FloatBar";
+import { HomeBar } from "./HomeBar";
 
 function Island() {
   const { hasNotch } = useScreen();
@@ -36,61 +22,126 @@ function Island() {
   );
 }
 
+export const HOME_PREVIEW = (
+  <Stack
+    width={216}
+    height={122}
+    gradient={["#1b2d2f", "#263f42"]}
+    gradientDirection="diagonal"
+  >
+    <Box
+      position="absolute"
+      top={0}
+      left={70}
+      width={76}
+      height={14}
+      radius={6}
+      background="#000000"
+      borderColor="#7fb8a055"
+      borderWidth={1}
+    />
+    <Row
+      position="absolute"
+      left={0}
+      bottom={0}
+      width={216}
+      height={18}
+      align="center"
+      paddingX={8}
+      background="#22383a"
+      borderColor="#ffffff24"
+      borderWidth={1}
+    >
+      <Box width={34} height={6} radius={3} background="#d5e8df88" />
+      <Spacer />
+      <Box width={64} height={6} radius={3} background="#d5e8dfb0" />
+    </Row>
+  </Stack>
+);
+
+export const FLOAT_PREVIEW = (
+  <Stack width={216} height={122} gradient={["#101319", "#1a1f2c"]} gradientDirection="diagonal">
+    <Box
+      position="absolute"
+      top={0}
+      left={76}
+      width={64}
+      height={12}
+      radius={5}
+      background="#000000"
+    />
+    <Row position="absolute" top={4} left={6} width={204} height={12} align="center">
+      <Box
+        width={54}
+        height={12}
+        radius={4}
+        background="#111318"
+        borderColor="#ffffff24"
+        borderWidth={1}
+      />
+      <Spacer />
+      <Box
+        width={68}
+        height={12}
+        radius={4}
+        background="#111318"
+        borderColor="#89b4fa44"
+        borderWidth={1}
+      />
+    </Row>
+  </Stack>
+);
+
 export const PROFILES: Profile[] = [
   {
     id: "home",
     name: "Home",
-    summary: "Island and widgets",
-    components: [Island, Widgets],
+    summary: "Notch island & bottom bar",
+    components: [Island, HomeBar, Widgets],
+    preview: HOME_PREVIEW,
+    topSpace: 0,
+    bottomSpace: 30,
+    css: `
+      :root {
+        --accent: #7fb8a0;
+        --glass: hud;
+        --border: #ffffff1f;
+        --radius: 14px;
+      }
+      #profiles {
+        background: #131b1cf2;
+        border-color: #ffffff26;
+      }
+      #profiles .ring {
+        border-color: #7fb8a0;
+      }
+    `,
+  },
+  {
+    id: "float",
+    name: "Float",
+    summary: "Flush notch-side top bar",
+    components: [FloatBar, Widgets],
+    preview: FLOAT_PREVIEW,
     topSpace: 0,
     bottomSpace: 0,
-  },
-  {
-    id: "windows-10",
-    name: "Windows 10",
-    summary: "Island and taskbar",
-    components: [Island, Windows10],
-    topSpace: 0,
-    bottomSpace: 40,
-  },
-  {
-    id: "windows-11",
-    name: "Windows 11",
-    summary: "Island and taskbar",
-    components: [Island, Windows11],
-    topSpace: 0,
-    bottomSpace: 48,
-  },
-  {
-    id: "hyprland",
-    name: "Hyprland",
-    summary: "Floating top bar",
-    components: [Hyprland],
-    topSpace: 44,
-    bottomSpace: 0,
-  },
-  {
-    id: "noir",
-    name: "Noir",
-    summary: "Black menu bar",
-    components: [Noir],
-    topSpace: 0,
-    bottomSpace: 0,
+    css: `
+      :root {
+        --accent: #89b4fa;
+        --glass: popover;
+        --border: #ffffff18;
+        --radius: 16px;
+      }
+      #profiles {
+        background: #111318f2;
+        border-color: #ffffff22;
+      }
+      #profiles .card {
+        background: #1a1e28;
+      }
+      #profiles .ring {
+        border-color: #89b4fa;
+      }
+    `,
   },
 ];
-
-const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
-const ACTIVE_FILE = join(STATE_DIR, "active-profile");
-
-export function loadProfile(filePath = ACTIVE_FILE): Profile {
-  let id = "";
-  try {
-    id = existsSync(filePath) ? readFileSync(filePath, "utf8").trim() : "";
-  } catch {}
-  return PROFILES.find((profile) => profile.id === id) ?? PROFILES[0];
-}
-
-export function saveProfile(profile: Profile, filePath = ACTIVE_FILE) {
-  mkdirSync(dirname(filePath), { recursive: true });
-  writeFileSync(filePath, profile.id);
-}
