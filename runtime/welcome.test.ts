@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { handleMessage, render, unmount, type RuntimeMessage, type UINode } from "./index";
@@ -14,10 +14,9 @@ let messages: RuntimeMessage[];
 beforeEach(() => {
   configDir = mkdtempSync(join(tmpdir(), "quickzsh-welcome-test-"));
   mkdirSync(join(configDir, "widgets"));
-  mkdirSync(join(configDir, "themes"));
   file = join(configDir, "widgets", "welcome.tsx");
   copyFileSync(join(import.meta.dir, "../examples/widgets/welcome.tsx"), file);
-  copyFileSync(join(import.meta.dir, "../examples/themes/taskbar.tsx"), join(configDir, "themes", "taskbar.tsx"));
+  cpSync(join(import.meta.dir, "../examples/themes"), join(configDir, "themes"), { recursive: true });
   messages = [];
 });
 
