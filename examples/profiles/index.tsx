@@ -1,5 +1,5 @@
 /** @jsxImportSource quickzsh */
-import { Box, getThemeVar, Row, Spacer, Stack, useScreen, Widgets, type Profile } from "quickzsh";
+import { Box, Row, Spacer, Stack, useScreen, Widgets, type Profile } from "quickzsh";
 import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "../components/NotchIsland";
 import { FloatBar } from "./FloatBar";
 import { HomeBar } from "./HomeBar";
@@ -7,14 +7,12 @@ import { HomeBar } from "./HomeBar";
 function Island() {
   const { hasNotch } = useScreen();
   if (!hasNotch) return null;
-  const accent = getThemeVar("--accent", "#7fb8a0");
   return (
     <NotchIsland
       id="island"
       defaultMode="music"
       weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
       timerPresets={[5, 15, 25]}
-      theme={{ accentColor: accent, rimColor: `${accent}38` }}
     >
       <MusicTab />
       <WeatherTab />
@@ -62,27 +60,31 @@ export const HOME_PREVIEW = (
 );
 
 export const FLOAT_PREVIEW = (
-  <Stack
-    width={216}
-    height={122}
-    gradient={["#11131c", "#1b1f30"]}
-    gradientDirection="diagonal"
-  >
-    <Row position="absolute" top={8} left={8} width={200} height={16} align="center">
+  <Stack width={216} height={122} gradient={["#101319", "#1a1f2c"]} gradientDirection="diagonal">
+    <Box
+      position="absolute"
+      top={0}
+      left={76}
+      width={64}
+      height={12}
+      radius={5}
+      background="#000000"
+    />
+    <Row position="absolute" top={4} left={6} width={204} height={12} align="center">
       <Box
-        width={48}
-        height={16}
-        radius={5}
-        background="#181a26"
-        borderColor="#89b4fa44"
+        width={54}
+        height={12}
+        radius={4}
+        background="#111318"
+        borderColor="#ffffff24"
         borderWidth={1}
       />
       <Spacer />
       <Box
         width={68}
-        height={16}
-        radius={5}
-        background="#181a26"
+        height={12}
+        radius={4}
+        background="#111318"
         borderColor="#89b4fa44"
         borderWidth={1}
       />
@@ -118,10 +120,10 @@ export const PROFILES: Profile[] = [
   {
     id: "float",
     name: "Float",
-    summary: "Flush top bar & CPU graph",
+    summary: "Flush notch-side top bar",
     components: [FloatBar, Widgets],
     preview: FLOAT_PREVIEW,
-    topSpace: 44,
+    topSpace: 0,
     bottomSpace: 0,
     css: `
       :root {
@@ -131,11 +133,11 @@ export const PROFILES: Profile[] = [
         --radius: 16px;
       }
       #profiles {
-        background: #161822f2;
-        border-color: #89b4fa38;
+        background: #111318f2;
+        border-color: #ffffff22;
       }
       #profiles .card {
-        background: #1e2230;
+        background: #1a1e28;
       }
       #profiles .ring {
         border-color: #89b4fa;

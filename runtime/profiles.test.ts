@@ -146,7 +146,7 @@ describe("profiles", () => {
       await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["toggle"], requestId: "open" });
       await flush();
       const reopened = lastCommit(messages)?.surfaces[0];
-      expect(reopened?.surface?.background).toBe("#161822f2");
+      expect(reopened?.surface?.background).toBe("#111318f2");
       await handleMessage({ type: "event", surfaceId: "profiles", handlerId: reopened!.surface!.onClickOutside! });
       await flush();
       expect(lastCommit(messages)?.surfaces).toHaveLength(0);
@@ -214,8 +214,11 @@ describe("profiles", () => {
     await flush();
     const floatBar = lastCommit(floatMessages)?.surfaces[0];
     expect(floatBar?.id).toBe("float-bar");
-    expect(floatBar?.root?.type).toBe("row");
-    const rowChildren = floatBar?.root?.children ?? [];
+    expect(floatBar?.surface?.y).toBe(0);
+    expect(floatBar?.surface?.level).toBe("above-menu");
+    expect(floatBar?.surface?.showInFullscreen).toBe(false);
+    expect(floatBar?.root?.type).toBe("stack");
+    const rowChildren = floatBar?.root?.children?.[0]?.children ?? [];
     expect(rowChildren.some((child) => child.type === "spacer")).toBe(true);
     expect(rowChildren.length).toBe(4);
 
