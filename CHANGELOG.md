@@ -8,6 +8,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - System-wide shortcuts through `useHotkeys`, and a `hotkey` prop on `<ProfileSwitcher>`, so the picker opens with `Alt+P` without a window manager.
+- Single-page onboarding guide in `docs/GETTING_STARTED.md` covering install, starter profiles, config layout, common customizations, hotkeys, WM connectors, and troubleshooting.
+- `quickzsh doctor` CLI command to verify macOS version, Bun, runtime bundle, PATH, config, running daemon, code signing, optional `ring-wm` detection, and optional Spotify `.env`.
+- One-step `./scripts/install.sh` onboarding: upfront prerequisite checks (`macOS 14+`, `swift`, `bun`), automatic first-run `quickzsh init` (`--no-init` to skip), `PATH` guidance, and next-steps summary.
 - Built-in neutral `<ProfileSwitcher>` and `useProfile` hook exported from `"quickzsh"`, with CSS-layered theming (`base < style.css < profile.css`) and active-profile persistence.
 - Two complete starter profiles in `examples/profiles/`: **Home** (notch island, teal bottom status bar, interactive Control Center, drop-in widgets) and **Float** (flush notch-side top modules with live CPU sparkline, Control Center, drop-in widgets).
 - Native window manager connector API (`useWindowManager`, `registerWindowManager`, `unregisterWindowManager`, `setWindowManager`, `getWindowManager`, `listWindowManagers`) with a built-in auto-detecting [ring-wm](https://github.com/1knth/ring-wm) connector (`runtime/wm/ring.ts`).

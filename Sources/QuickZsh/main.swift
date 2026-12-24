@@ -62,6 +62,7 @@ func printUsage() {
       quickzsh edit [on|off|reset [id]]         Toggle on-screen edit mode or reset positions
       quickzsh profile [id|list|toggle|...]     Switch shell profile or open the profile picker
       quickzsh status                           Show daemon and mounted surface status
+      quickzsh doctor                           Check environment, config, daemon, and integrations
       quickzsh list                             List active surfaces
       quickzsh ctl <surface> <cmd...>           Send a command to a mounted surface/component
       quickzsh logs [-f]                        Show daemon logs
@@ -137,7 +138,8 @@ func runInit(_ dirArg: String?) -> Int32 {
           "quickzsh": ["\(runtimeDir)/index.ts"],
           "quickzsh/jsx-runtime": ["\(runtimeDir)/jsx-runtime.ts"],
           "quickzsh/jsx-dev-runtime": ["\(runtimeDir)/jsx-runtime.ts"],
-          "quickzsh/components": ["\(runtimeDir)/components/index.ts"]
+          "quickzsh/components": ["\(runtimeDir)/components/index.ts"],
+          "quickzsh/wm": ["\(runtimeDir)/wm/index.ts"]
         }
       }
     }
@@ -258,6 +260,9 @@ func runInit(_ dirArg: String?) -> Int32 {
         } else {
             print("Kept existing \(cssPath)")
         }
+        print("")
+        print("Config ready in \(dir)")
+        print("Next: quickzsh reload | quickzsh profile | quickzsh new hello | quickzsh edit")
         return 0
     } catch {
         fputs("Failed to write config: \(error.localizedDescription)\n", stderr)
@@ -386,6 +391,135 @@ func runListWidgets() -> Int32 {
     return 0
 }
 
+func readCodesignAuthority(at appPath: String) -> String? {
+    let proc = Process()
+    let errPipe = Pipe()
+    proc.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+    proc.arguments = ["-dv", "--verbose=2", appPath]
+    proc.standardOutput = FileHandle.nullDevice
+    proc.standardError = errPipe
+    do {
+        try proc.run()
+    } catch {
+        return nil
+    }
+    let data = errPipe.fileHandleForReading.readDataToEndOfFile()
+    proc.waitUntilExit()
+    guard let text = String(data: data, encoding: .utf8) else { return nil }
+    for line in text.split(separator: "\n") {
+        if line.hasPrefix("Authority=") {
+            return String(line.dropFirst("Authority=".count))
+        }
+    }
+    return text.contains("Signature=adhoc") ? "ad-hoc" : nil
+}
+
+func readEnvKeys(at path: String) -> Set<String> {
+    guard let raw = try? String(contentsOfFile: path, encoding: .utf8) else { return [] }
+    var keys: Set<String> = []
+    for line in raw.split(separator: "\n") {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty || trimmed.hasPrefix("#") { continue }
+        guard let eq = trimmed.firstIndex(of: "=") else { continue }
+        let key = trimmed[..<eq].trimmingCharacters(in: .whitespaces)
+        let value = trimmed[trimmed.index(after: eq)...].trimmingCharacters(in: CharacterSet(charactersIn: " \"'"))
+        if !key.isEmpty && !value.isEmpty {
+            keys.insert(key)
+        }
+    }
+    return keys
+}
+
+func runDoctor() -> Int32 {
+    let fm = FileManager.default
+    let home = fm.homeDirectoryForCurrentUser.path
+    var failures = 0
+
+    let os = ProcessInfo.processInfo.operatingSystemVersion
+    let osText = "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"
+    if os.majorVersion >= 14 {
+        print("[ok]   macOS \(osText)")
+    } else {
+        print("[fail] macOS \(osText) (requires macOS 14+)")
+        failures += 1
+    }
+
+    let bunPath = RuntimeBridge.resolveBunPath()
+    if fm.isExecutableFile(atPath: bunPath) {
+        print("[ok]   bun: \(bunPath)")
+    } else {
+        print("[fail] bun not found — install with: curl -fsSL https://bun.sh/install | bash")
+        failures += 1
+    }
+
+    let runtimeDir = RuntimeBridge.resolveRuntimeDir()
+    if fm.fileExists(atPath: "\(runtimeDir)/runner.ts") {
+        print("[ok]   runtime: \(runtimeDir)")
+    } else {
+        print("[fail] runtime missing at \(runtimeDir) — reinstall with ./scripts/install.sh")
+        failures += 1
+    }
+
+    let binDir = "\(home)/.local/bin"
+    let binLink = "\(binDir)/quickzsh"
+    let pathEntries = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+    if fm.isExecutableFile(atPath: binLink) {
+        if pathEntries.contains(binDir) {
+            print("[ok]   cli: \(binLink) (on PATH)")
+        } else {
+            print("[warn] cli linked at \(binLink), but ~/.local/bin is not in PATH")
+        }
+    } else {
+        print("[warn] cli symlink not found at \(binLink) — run ./scripts/install.sh")
+    }
+
+    let configDir = resolveConfigDir()
+    let shellPath = "\(configDir)/shell.tsx"
+    if fm.fileExists(atPath: shellPath) {
+        print("[ok]   config: \(shellPath)")
+    } else {
+        print("[warn] no config at \(shellPath) — run: quickzsh init")
+    }
+
+    if let status = ControlServer.request(["status"]),
+       let firstLine = status.split(separator: "\n").first {
+        print("[ok]   daemon: \(firstLine)")
+    } else {
+        print("[warn] daemon is not running — run: quickzsh start (or inspect: quickzsh logs)")
+    }
+
+    let appPath = "/Applications/QuickZsh.app"
+    if fm.fileExists(atPath: appPath) {
+        if let authority = readCodesignAuthority(at: appPath) {
+            if authority == "ad-hoc" {
+                print("[info] signing: ad-hoc (macOS may re-prompt permissions after rebuilds)")
+            } else {
+                print("[ok]   signing: \(authority)")
+            }
+        } else {
+            print("[warn] signing: could not verify \(appPath)")
+        }
+    } else {
+        print("[info] app: running from source (\(appPath) not installed)")
+    }
+
+    if fm.fileExists(atPath: "/Applications/ring.app/Contents/MacOS/ring") {
+        print("[ok]   window manager: ring-wm detected")
+    } else {
+        print("[info] window manager: standalone mode (ring-wm not installed)")
+    }
+
+    let spotifyEnvCandidates = ["\(configDir)/.env", "\(home)/.config/.env"]
+    let spotifyKeys: Set<String> = ["CLIENT_ID", "CLIENT_SECRET", "REFRESH_TOKEN"]
+    if let matchedEnv = spotifyEnvCandidates.first(where: { spotifyKeys.isSubset(of: readEnvKeys(at: $0)) }) {
+        print("[ok]   spotify: credentials configured in \(matchedEnv)")
+    } else {
+        print("[info] spotify: optional (not configured; see docs/NOTCH_ISLAND.md)")
+    }
+
+    return failures == 0 ? 0 : 1
+}
+
 func runServiceCommand(_ subArgs: [String]) -> Int32 {
     guard let action = subArgs.first else {
         return ServiceManager.serviceStatus()
@@ -448,6 +582,8 @@ case "service":
     exit(runServiceCommand(Array(args.dropFirst())))
 case "status", "list", "reload":
     exit(ControlServer.send([cmd!]))
+case "doctor":
+    exit(runDoctor())
 case "edit":
     exit(ControlServer.send(args))
 case "profile", "profiles":
