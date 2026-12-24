@@ -115,5 +115,5 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 
 ## Testing & Verification Boundaries
 
-- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/profiles.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and profile switching/persistence (40 tests).
+- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/profiles.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and profile switching/persistence (41 tests).
 - **Manual:** Native AppKit/Core Animation rendering, multi-display percentage widths, edit-mode snapping, macOS Space transitions, and TCC permission prompts (`Bluetooth`, `Apple Events`) have no automated test harness and are verified on macOS hardware.

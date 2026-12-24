@@ -42,33 +42,17 @@ export const PROFILES: Profile[] = [
     icon: "macwindow",
     accent: "#34d399",
   },
-  {
-    id: "widgets",
-    name: "Widgets",
-    summary: "Widgets only",
-    components: [Widgets],
-    icon: "square.grid.2x2",
-    accent: "#38bdf8",
-  },
-  {
-    id: "focus",
-    name: "Focus",
-    summary: "Everything hidden",
-    components: [],
-    icon: "eye.slash",
-    accent: "#a78bfa",
-  },
 ];
 
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const ACTIVE_FILE = join(STATE_DIR, "active-profile");
 
-export function loadProfile(filePath = ACTIVE_FILE): Profile {
+export function loadProfile(filePath = ACTIVE_FILE, profiles = PROFILES): Profile {
   let id = "";
   try {
     id = existsSync(filePath) ? readFileSync(filePath, "utf8").trim() : "";
   } catch {}
-  return PROFILES.find((profile) => profile.id === id) ?? PROFILES[0];
+  return profiles.find((profile) => profile.id === id) ?? profiles[0];
 }
 
 export function saveProfile(profile: Profile, filePath = ACTIVE_FILE) {

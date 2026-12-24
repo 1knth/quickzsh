@@ -11,6 +11,12 @@ afterEach(unmount);
 
 const flush = () => Bun.sleep(0);
 
+const SAMPLE_PROFILES: Profile[] = [
+  ...PROFILES,
+  { id: "work", name: "Work", summary: "Focused setup", components: [], icon: "briefcase", accent: "#38bdf8" },
+  { id: "focus", name: "Focus", summary: "Everything hidden", components: [], icon: "eye.slash", accent: "#a78bfa" },
+];
+
 function lastCommit(messages: RuntimeMessage[]) {
   return messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }> | undefined;
 }
@@ -32,21 +38,26 @@ function findNode(node: UINode | undefined, predicate: (node: UINode) => boolean
 }
 
 describe("profiles", () => {
+  test("ships a single home example profile with notch island and widgets", () => {
+    expect(PROFILES.map((profile) => profile.id)).toEqual(["home"]);
+    expect(PROFILES[0]!.components.map((component) => component.name)).toEqual(["Island", "Widgets"]);
+  });
+
   test("loadProfile and saveProfile persist the active profile and handle missing or unknown ids", () => {
     const dir = mkdtempSync(join(tmpdir(), "quickzsh-profile-test-"));
     try {
       const file = join(dir, "nested", "active-profile");
-      expect(loadProfile(file).id).toBe("home");
+      expect(loadProfile(file, SAMPLE_PROFILES).id).toBe("home");
 
-      const focus = PROFILES.find((profile) => profile.id === "focus")!;
+      const focus = SAMPLE_PROFILES.find((profile) => profile.id === "focus")!;
       saveProfile(focus, file);
-      expect(loadProfile(file).id).toBe("focus");
+      expect(loadProfile(file, SAMPLE_PROFILES).id).toBe("focus");
 
-      writeFileSync(file, "  widgets\n");
-      expect(loadProfile(file).id).toBe("widgets");
+      writeFileSync(file, "  work\n");
+      expect(loadProfile(file, SAMPLE_PROFILES).id).toBe("work");
 
       writeFileSync(file, "does-not-exist");
-      expect(loadProfile(file).id).toBe("home");
+      expect(loadProfile(file, SAMPLE_PROFILES).id).toBe("home");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -57,8 +68,9 @@ describe("profiles", () => {
     const switched: string[] = [];
 
     function Harness() {
-      const [current, setCurrent] = useState<Profile>(PROFILES[0]!);
+      const [current, setCurrent] = useState<Profile>(SAMPLE_PROFILES[0]!);
       return jsx(ProfileSwitcher, {
+        profiles: SAMPLE_PROFILES,
         current,
         onSwitch: (next) => {
           switched.push(next.id);
@@ -74,7 +86,7 @@ describe("profiles", () => {
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["list"], requestId: "list" });
     await flush();
     expect(lastReply(messages, "list")?.output).toContain("* home — Home");
-    expect(lastReply(messages, "list")?.output).toContain("  widgets — Widgets");
+    expect(lastReply(messages, "list")?.output).toContain("  work — Work");
     expect(lastReply(messages, "list")?.output).toContain("  focus — Focus");
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "next-from-closed" });
@@ -83,8 +95,8 @@ describe("profiles", () => {
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["choose"], requestId: "choose-1" });
     await flush();
-    expect(lastReply(messages, "choose-1")?.output).toBe("widgets");
-    expect(switched).toEqual(["widgets"]);
+    expect(lastReply(messages, "choose-1")?.output).toBe("work");
+    expect(switched).toEqual(["work"]);
     expect(lastCommit(messages)?.surfaces).toHaveLength(0);
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["toggle"], requestId: "open" });
@@ -96,12 +108,12 @@ describe("profiles", () => {
     await handleMessage({ type: "event", surfaceId: "profiles", handlerId: openSurface!.surface!.onClickOutside! });
     await flush();
     expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-    expect(switched).toEqual(["widgets"]);
+    expect(switched).toEqual(["work"]);
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["focus"], requestId: "direct" });
     await flush();
     expect(lastReply(messages, "direct")?.output).toBe("focus");
-    expect(switched).toEqual(["widgets", "focus"]);
+    expect(switched).toEqual(["work", "focus"]);
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["open"], requestId: "reopen" });
     await flush();
@@ -109,7 +121,7 @@ describe("profiles", () => {
     expect(card).toBeDefined();
     await handleMessage({ type: "event", surfaceId: "profiles", handlerId: card!.onClick! });
     await flush();
-    expect(switched).toEqual(["widgets", "focus", "home"]);
+    expect(switched).toEqual(["work", "focus", "home"]);
     expect(lastCommit(messages)?.surfaces).toHaveLength(0);
   });
 

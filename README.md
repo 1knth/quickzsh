@@ -76,11 +76,11 @@ To reposition it visually, run `quickzsh edit`, drag the window (with snap guide
 
 ## Switch profiles
 
-Group components and widgets into named profiles in `~/.config/quickzsh/profiles/index.tsx` and switch between them at runtime (`home`, `widgets`, and `focus` ship by default):
+Group components and widgets into named profiles in `~/.config/quickzsh/profiles/index.tsx` and switch between them at runtime. `quickzsh init` ships with one example `home` profile (notch island and drop-in widgets)—add more entries to `PROFILES` to switch between layouts:
 
 ```bash
 quickzsh profile            # open or close the visual profile picker
-quickzsh profile focus      # switch directly by profile id
+quickzsh profile home       # switch directly by profile id
 quickzsh profile list       # list available profiles
 ```
 
@@ -102,7 +102,7 @@ The active profile persists in `~/Library/Application Support/quickzsh/active-pr
 - **Curated CSS subset:** `style.css` supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and CSS variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private macOS APIs for two optional behaviors:** Automatic hiding on full-screen Spaces and `suppressMenuBar` dynamically load private `SkyLight.framework` symbols at runtime. If a future macOS release removes or changes them, quickzsh stays running and degrades gracefully without those behaviors.
 - **Minimal LaunchAgent environment:** When started at login, quickzsh does not source your `.zshrc` or `.bash_profile`. Commands run via `useCommand` only see `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths—use full paths for anything else.
-- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profile switcher are covered by `bun test` (40 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
+- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profile switcher are covered by `bun test` (41 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
 
 ## Everyday commands
 
