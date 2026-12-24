@@ -85,7 +85,7 @@ To hide the icon, set `menuBarIcon` in `shell.tsx`:
 | `quickzsh theme` | Toggle the theme picker (`previous`, `next`, `choose`, `list`, or `<id>`) |
 | `quickzsh new hello` | Create a new live-reloading widget in `~/.config/quickzsh/widgets/hello.tsx` |
 | `quickzsh edit` | Enter visual drag mode with 7 pt snap guides (`quickzsh edit off` to lock) |
-| `quickzsh reload` | Reload `shell.tsx` and shared modules |
+| `quickzsh reload` | Reload everything, for example after changing `.env` |
 | `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, and Spotify `.env` |
 | `quickzsh logs -f` | Follow live runtime logs and stack traces |
 | `quickzsh stop` / `start` | Stop or start the background daemon |
@@ -98,17 +98,18 @@ Everything you edit lives in one folder:
 ~/.config/quickzsh/
 ├── shell.tsx                 # Root entry point (shows the active theme and the picker)
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
+├── tsconfig.json             # Lets your editor check your files
 ├── themes/                   # One file per theme
 │   ├── home.tsx
 │   ├── float.tsx
 │   ├── taskbar.tsx
 │   └── workspace-dock.tsx    # Only listed when ring-wm is installed
-├── widgets/                  # Drop any .tsx or .ts file here; saving shows it immediately
+├── widgets/                  # Drop any .tsx, .jsx or .ts file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
 └── .env                      # Optional Spotify credentials (never committed)
 ```
 
-Saving `style.css` or any file in `widgets/` updates your screen live without restarting. Editing `shell.tsx` or files in `themes/` reloads the Bun worker automatically.
+Saving `style.css` or any file in `widgets/` updates your screen live and keeps counters and open menus. Editing `shell.tsx` or files in `themes/` reloads everything automatically.
 
 ## 6. First customizations
 
@@ -229,7 +230,7 @@ weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
 
 ### Connect Spotify to the notch island
 
-The music tab works out of the box with Apple Music and local playback, and connects to Spotify when you add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
+The music tab shows what is playing in Spotify. It doesn't support Apple Music. It says "Nothing playing" until you add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
 
 ### Make and place your first widget
 
@@ -265,7 +266,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - Step left / right: `quickzsh theme previous` / `quickzsh theme next`
 - Confirm selection: `quickzsh theme choose`
 
-**Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and per-theme window gaps. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
+**Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and room for bottom bars. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## 8. Good to know
 
@@ -293,6 +294,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
 - `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
+- With ring-wm, that space comes from Ring's top and bottom gaps, so QuickZsh replaces the ones in your Ring config. To get yours back, quit QuickZsh and reload Ring's config.
 - Windows are hidden while an app is in full screen. Add `showInFullscreen` to keep one visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the main display, or `screen="all"` to show it on each.
 - Widgets can't be typed into. Use `useHotkeys` for shortcuts.
@@ -303,7 +305,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - **Nothing appears on screen:** Run `quickzsh logs -f` to see runtime errors, or `quickzsh reload` after editing config files.
 - **Your theme isn't the one showing:** If a theme fails to load, QuickZsh shows the `initial` theme from `shell.tsx` and a card naming the problem. Your theme returns once it is fixed.
 - **`Cannot find module 'quickzsh/parts'` after updating:** Your `tsconfig.json` is from an older version. Move it out of the config folder and run `quickzsh init` to make a new one.
-- **Widget threw an error:** QuickZsh keeps healthy widgets running and shows an error card in the bottom-right corner naming the file and line.
+- **Widget threw an error:** QuickZsh keeps healthy widgets running and shows an error card in the bottom-right corner naming the widget and the problem. Syntax errors include the line.
 - **macOS re-prompts for Bluetooth/Automation after rebuilds:** Create a self-signed code-signing certificate named `QuickZsh Local Signing` in Keychain Access (or set `QUICKZSH_SIGN_IDENTITY`) so `install.sh` preserves macOS permissions across rebuilds.
 
 ### Bring back the welcome guide
@@ -327,5 +329,5 @@ cp /Applications/QuickZsh.app/Contents/Resources/examples/themes/workspace-dock.
 
 - [Widgets](WIDGETS.md) — Deep dive into layout primitives, hooks, styling, animations, and overlays.
 - [Notch island](NOTCH_ISLAND.md) — Spotify API setup and custom island tabs.
-- [Reference](REFERENCE.md) — Every CLI flag, component prop, hook, CSS property, and WM connector export.
+- [Reference](REFERENCE.md) — CLI commands, component props, hooks, CSS properties, and WM connector exports.
 - [Architecture](ARCHITECTURE.md) — How the Bun runtime and Swift AppKit host work under the hood.

@@ -1,6 +1,6 @@
 # Widgets
 
-A widget is a `.tsx` (or `.ts`) file in `~/.config/quickzsh/widgets/` with a default export. Save the file and it appears on screen automatically.
+A widget is a `.tsx`, `.jsx` or `.ts` file in `~/.config/quickzsh/widgets/` with a default export. Save the file and it appears on screen automatically.
 
 ```bash
 quickzsh new hello
@@ -34,7 +34,7 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 
 | Path | Behavior |
 | --- | --- |
-| `widgets/<name>.tsx` or `.ts` | Auto-loaded as an active widget (`.test.ts` / `.test.tsx` and hidden files are ignored) |
+| `widgets/<name>.tsx`, `.jsx` or `.ts` | Auto-loaded as an active widget (test files and hidden files are ignored). A new setup includes the welcome guide, `welcome.tsx` |
 | `widgets/_helper.ts`, `widgets/subdir/*.tsx` | Ignored by the auto-loader; import them from your widgets |
 | `themes/` | One file per theme, or a folder with an `index.tsx` |
 | `style.css` | Global stylesheet applied to every window and node |
@@ -44,7 +44,7 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 ### How hot reload behaves
 
 - Editing **`style.css`** re-evaluates CSS and patches mounted windows in place without losing state.
-- Editing a **top-level file in `widgets/`** reloads only that widget (other widgets keep their state).
+- Editing a **top-level file in `widgets/`** reloads only that widget. It and the other widgets keep their state.
 - Editing **`shell.tsx`** remounts the tree; editing `themes/` or `widgets/_*`, or running **`quickzsh reload`**, restarts the Bun worker. In both cases in-memory React state (`useState`, `useRef`) resets, while dragged window positions stay saved on disk.
 
 ## Windows vs. content
@@ -55,7 +55,7 @@ Every widget renders one or more **windows** containing **content** nodes:
 | --- | --- |
 | `<Pill>` | Single-row glass container with default padding, border, radius, and shadow |
 | `<Card>` | Vertical glass container with optional `title`, `subtitle`, `icon`, and `accent` header |
-| `<Surface>` | Unstyled window (no padding, glass, or shadow until you add them)—ideal for full-width bars and custom popovers |
+| `<Surface>` | Unstyled window (no padding, glass, or shadow until you add them, but corners are rounded unless you set `radius={0}`)—ideal for full-width bars and custom popovers |
 | `<Overlay>` | Full-screen transparent window that lets clicks pass through by default |
 
 Content primitives: `Row`, `Column`, `Stack`, `Box`, `Spacer`, `Text`, `Marquee`, `Icon`, `Image`, `Button`, `Slider`, `Segmented`, `Equalizer`, `Badge`, `Ring`, `Bar`, `Circle`, `Path`, `Line`, plus your own functional components.
@@ -166,9 +166,9 @@ export default function Counter() {
 quickzsh ctl counter reset
 ```
 
-`useControl` handlers must respond within **1.5 seconds**. Any hotkey manager (Raycast, skhd, Karabiner, BetterTouchTool) can drive widgets through `quickzsh ctl`.
+`useControl` handlers must respond within **1.5 seconds**. For keyboard shortcuts, use [`useHotkeys`](REFERENCE.md#control), or have a hotkey manager such as Raycast or Karabiner run `quickzsh ctl`.
 
-**Limitation:** Because windows are non-activating panels, there are no text inputs and keyboard shortcuts such as `Escape` are not delivered to widgets.
+**Limitation:** Because windows are non-activating panels, there are no text inputs, and widgets don't receive key presses except the shortcuts they register with `useHotkeys`.
 
 ## Styling
 

@@ -10,7 +10,7 @@ The notch island wraps the MacBook display notch with expandable tabs for music,
 ## Interactions and CLI control
 
 - **Hover** over the notch to peek at the active tab.
-- **Click** to expand the full panel; click again (or move away depending on state) to collapse.
+- **Click** to expand the full panel; click again or move away to collapse.
 - **Switch tabs** using the segmented icon bar inside the panel.
 - **Off** collapses the island back into the notch footprint.
 
@@ -84,20 +84,26 @@ In the same terminal window, paste your Client Secret and the code you copied:
 CLIENT_SECRET="paste_your_client_secret"
 CODE="paste_code_from_browser_url"
 
-REFRESH_TOKEN=$(curl -sS -X POST https://accounts.spotify.com/api/token \
+RESPONSE=$(curl -sS -X POST https://accounts.spotify.com/api/token \
   -u "${CLIENT_ID}:${CLIENT_SECRET}" \
   -d grant_type=authorization_code \
   -d "code=${CODE}" \
-  -d redirect_uri=http://127.0.0.1:8888/callback \
-  | bun -e 'const d = await Bun.stdin.json(); if (!d.refresh_token) { console.error(d); process.exit(1); } console.log(d.refresh_token);')
+  -d redirect_uri=http://127.0.0.1:8888/callback)
 
-cat > ~/.config/quickzsh/.env <<EOF
+if REFRESH_TOKEN=$(plutil -extract refresh_token raw - <<< "$RESPONSE"); then
+  cat > ~/.config/quickzsh/.env <<EOF
 CLIENT_ID=${CLIENT_ID}
 CLIENT_SECRET=${CLIENT_SECRET}
 REFRESH_TOKEN=${REFRESH_TOKEN}
 EOF
-chmod 600 ~/.config/quickzsh/.env
+  chmod 600 ~/.config/quickzsh/.env
+  echo "Saved"
+else
+  echo "Spotify didn't accept it: $RESPONSE"
+fi
 ```
+
+Each code works once and expires quickly. If it wasn't accepted, repeat step 2 and try again.
 
 ### 4. Reload
 

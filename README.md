@@ -14,7 +14,7 @@ Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, 
 
 ## Features
 
-- **Instant hot reload:** Saving `style.css` or any file in `widgets/` patches mounted windows live without restarting or losing component state. Editing `shell.tsx` or shared modules restarts only the Bun worker, while saved dragged positions persist on disk.
+- **Instant hot reload:** Saving `style.css` or any file in `widgets/` patches mounted windows live without restarting or losing component state. Editing `shell.tsx`, a theme or a shared module reloads everything on screen, while dragged positions stay saved on disk.
 - **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
 - **Visual placement with snap guides:** Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
@@ -105,7 +105,7 @@ export default function Minimal() {
 
 **Placing it:** `anchor` picks an edge or corner, and `marginX`/`marginY` (default `16`) set the gap from it. For an exact spot use `x` and `y`, which count from the top-left of the screen. See [Choose where a window goes](docs/GETTING_STARTED.md#choose-where-a-window-goes).
 
-The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. If it grows, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete a theme's file to remove it.
+The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. Export `available` as `false` to leave a theme out, for example when an app it needs is missing. If it grows, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete a theme's file to remove it.
 
 ```bash
 quickzsh theme              # open or close the picker
@@ -116,7 +116,7 @@ quickzsh theme list         # list themes
 Change or remove the shortcut in `~/.config/quickzsh/shell.tsx`. Restyle the picker in `style.css` with `#themes`, `#themes .card`, `#themes .ring`, `#themes .name`, `#themes .summary` and `#themes .check`.
 
 > [!NOTE]
-> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm)):** `quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) (a separate macOS tiling window manager, **not bundled** with `quickzsh`) through its built-in `useWindowManager()` connector API. The themes, notch island, Control Center and theme picker work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and QuickZsh keeps windows above its bottom bars itself, which needs the Accessibility permission. When `ring-wm` is installed and running, workspaces, mode badges, fullscreen bar hiding, and per-theme window gaps activate automatically. Want another macOS window manager (AeroSpace, yabai, etc.)? Register one with `registerWindowManager()` or [open a PR to add a connector](CONTRIBUTING.md#adding-a-window-manager-connector).
+> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm)):** `quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) (a separate macOS tiling window manager, **not bundled** with `quickzsh`) through its built-in `useWindowManager()` connector API. The themes, notch island, Control Center and theme picker work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and QuickZsh keeps windows above its bottom bars itself, which needs the Accessibility permission. When `ring-wm` is installed and running, workspaces, mode badges and fullscreen bar hiding activate automatically, and QuickZsh sets Ring's top and bottom gaps to make room for a theme's bottom bar. Want another macOS window manager (AeroSpace, yabai, etc.)? Register one with `registerWindowManager()` or [open a PR to add a connector](CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## How it works
 
@@ -161,7 +161,7 @@ bun test
 
 `./scripts/dmg.sh` builds `build/QuickZsh-<version>.dmg`, which includes Bun, and a smaller `-without-bun` one. Both run on Apple Silicon and Intel. It needs the full Xcode app.
 
-To uninstall: `quickzsh stop && quickzsh service uninstall && rm -r /Applications/QuickZsh.app ~/.local/bin/quickzsh` (leaves `~/.config/quickzsh/` and `~/Library/Logs/quickzsh.log` untouched).
+To uninstall: `quickzsh stop && quickzsh service uninstall && rm -r /Applications/QuickZsh.app ~/.local/bin/quickzsh` (leaves your config in `~/.config/quickzsh/`, saved positions and choices in `~/Library/Application Support/quickzsh/`, and `~/Library/Logs/quickzsh.log`).
 
 ## License
 

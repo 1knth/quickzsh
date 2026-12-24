@@ -3,15 +3,15 @@
 `quickzsh` splits declarative UI authoring from native macOS rendering across two processes communicating over newline-delimited JSON (NDJSON) on stdin/stdout:
 
 1. **TSX Runtime (`runtime/`):** Zero-dependency JSX factory, React-style hook reconciler, lightweight CSS compiler, fluent builder, and `fs.watch` hot-reload runner executed by Bun.
-2. **Native Host (`Sources/QuickZsh/`):** Single-process AppKit accessory application (`NSApplication.ActivationPolicy.accessory`) built solely on Apple system frameworks (`AppKit`, `QuartzCore`, `CoreGraphics`, `CoreText`, `CoreVideo`, `CoreAudio`, `AudioToolbox`, `AVFoundation`, `IOKit`, `Network`), plus optional runtime `dlopen` lookups into `SkyLight.framework`.
+2. **Native Host (`Sources/QuickZsh/`):** Single-process AppKit accessory application (`NSApplication.ActivationPolicy.accessory`) built solely on Apple system frameworks (`AppKit`, `ApplicationServices`, `Carbon`, `QuartzCore`, `CoreGraphics`, `CoreText`, `CoreAudio`, `AudioToolbox`, `IOKit`, `Network`), plus optional runtime `dlopen` lookups into `SkyLight.framework`.
 
 ```text
 ~/.config/quickzsh/{shell.tsx, style.css, widgets/*.tsx}
         │  (Bun + custom jsx-runtime, CSS & hooks)
         ▼
   runtime/runner.ts  ◀── NDJSON stdin/stdout ──▶  RuntimeBridge (Swift)
-        │  commit / patch / subscribe / ctlReply / log / reloadRequest
-        │  event / system / ctl / reload / shutdown
+        │  commit / patch / subscribe / hotkeys / menuBar / window / ctlReply / log / reloadRequest
+        │  event / system / hotkey / ctl / reload / shutdown
         ▼                                               │
                                                    ShellHost (Swift)
                                               ┌─────────┴──────────┐
@@ -29,12 +29,13 @@
 | [`runtime/index.ts`](../runtime/index.ts) | Public package surface re-exporting primitives, kit components, builder, CSS helpers, hooks, and `<Widgets />`. |
 | [`runtime/jsx-runtime.ts`](../runtime/jsx-runtime.ts) | Zero-dependency JSX factory (`jsx`, `jsxs`, `Fragment`). |
 | [`runtime/protocol.ts`](../runtime/protocol.ts) | Shared TypeScript types for `UINode`, `GenericSurfaceSpec`, `SurfaceDescriptor`, `NodePatch`, OS snapshots, and `RuntimeMessage` / `HostMessage`. |
-| [`runtime/reconciler.ts`](../runtime/reconciler.ts) | Functional component reconciler, path-keyed hook state (`useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `createContext`, `useContext`, `useInterval`, `useClock`, `useFile`, `useCommand`, `useControl`, `useScreen`, `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`), dirty-subtree bailout, event handler registry, incremental `NodePatch` diffing, and NDJSON stdio transport. |
+| [`runtime/reconciler.ts`](../runtime/reconciler.ts) | Functional component reconciler, path-keyed hook state (`useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `createContext`, `useContext`, `useInterval`, `useClock`, `useFile`, `useCommand`, `useControl`, `useScreen`, `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`, `useWindows`, `useHotkeys`), dirty-subtree bailout, event handler registry, incremental `NodePatch` diffing, and NDJSON stdio transport. |
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
 | [`runtime/components/Themes.tsx`](../runtime/components/Themes.tsx) | `<Themes>`: shows the active theme from `themes/`, the picker, and remembers the choice. |
 | [`runtime/parts/`](../runtime/parts/index.ts) | Ready-made parts for themes: `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock`, `NotchIsland` and their menus. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in `ring-wm` connector (`ring.ts`). |
+| [`runtime/windows.ts`](../runtime/windows.ts) | Functions that focus, place and close other apps' windows, and hide or quit apps. |
 | [`runtime/css.ts`](../runtime/css.ts) | Custom CSS parser, `:root` variable resolver, specificity sorter, selector matcher (`#id`, `.class`, tag, descendant, `:hover`, `:active`), and declaration compiler. |
 | [`runtime/builder.ts`](../runtime/builder.ts) | Immutable chainable builder API (`pill`, `card`, `surface`, `overlay`, `row`, `col`, etc.) for non-JSX `.ts` widgets. |
 | [`runtime/widgets.tsx`](../runtime/widgets.tsx) | `<Widgets />`: mounts drop-in files from `widgets/`, frames bare content in a `<Pill>`, isolates throwing widgets, and renders inline error cards. |
@@ -44,10 +45,13 @@
 
 | File | Responsibility |
 | --- | --- |
-| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | CLI entrypoint (`start`, `stop`, `restart`, `run`, `reload`, `init`, `config`, `new`, `widgets`, `edit`, `theme`, `status`, `list`, `ctl`, `logs`, `service`), single-instance lock, fd cleanup (`close(3..<64)`), signal handlers, and `AppDelegate`. |
+| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | CLI entrypoint (`start`, `stop`, `restart`, `run`, `reload`, `init`, `config`, `new`, `widgets`, `edit`, `theme`, `status`, `doctor`, `list`, `ctl`, `logs`, `service`), single-instance lock, fd cleanup (`close(3..<64)`), signal handlers, and `AppDelegate`. |
+| [`Sources/QuickZsh/Core/FirstOpen.swift`](../Sources/QuickZsh/Core/FirstOpen.swift) | Setup when the app is opened from Finder: checks, starter config, the `quickzsh` command and the LaunchAgent. |
 | [`Sources/QuickZsh/Core/ServiceManager.swift`](../Sources/QuickZsh/Core/ServiceManager.swift) | Background daemon startup/shutdown, log viewer, and LaunchAgent (`com.quickzsh.agent`) installation with deterministic `PATH`. |
 | [`Sources/QuickZsh/Core/ControlServer.swift`](../Sources/QuickZsh/Core/ControlServer.swift) | Single-instance `flock` lock and non-blocking Unix domain socket (`$TMPDIR/quickzsh-$UID.sock`) for CLI IPC. |
 | [`Sources/QuickZsh/Core/MenuBarIcon.swift`](../Sources/QuickZsh/Core/MenuBarIcon.swift) | The menu bar icon and its menu. |
+| [`Sources/QuickZsh/Core/HotkeyCenter.swift`](../Sources/QuickZsh/Core/HotkeyCenter.swift) | System-wide shortcuts for `useHotkeys`. |
+| [`Sources/QuickZsh/Core/DockGuard.swift`](../Sources/QuickZsh/Core/DockGuard.swift) | Hides the Dock for `replacesDock` and puts its settings back. |
 | [`Sources/QuickZsh/Core/Spring.swift`](../Sources/QuickZsh/Core/Spring.swift) | `SpringConfig` (`CASpringAnimation` factory + RK4 `SpringValue`), `SpringColor`, and `CADisplayLink`-backed `DisplayClock`. |
 | [`Sources/QuickZsh/Core/Geometry.swift`](../Sources/QuickZsh/Core/Geometry.swift) | `NotchMetrics`, `IslandPalette` (tokens + hex/rgba parsing), `IslandFont`, and `PillShape` constant-topology cubic-Bezier path builder. |
 | [`Sources/QuickZsh/Core/Layers.swift`](../Sources/QuickZsh/Core/Layers.swift) | Core Animation primitives (`CrispTextLayer` with CoreText cluster ellipsis truncation, `MarqueeTextLayer`, `SymbolButtonLayer`, `PresetPillLayer`, `SegmentedLayer`, `EqualizerLayer`, `SliderLayer`). |
@@ -61,7 +65,8 @@
 | [`Sources/QuickZsh/Engine/GenericSurface.swift`](../Sources/QuickZsh/Engine/GenericSurface.swift) | Non-activating borderless `NSPanel` manager (`SurfacePanel`, multi-screen targeting, anchoring, percentage window widths, edit-mode dragging & position persistence, `"auto"` transparent click-through, `onClickOutside` global/local click monitors, fullscreen-space visibility sync). |
 | [`Sources/QuickZsh/Engine/RuntimeBridge.swift`](../Sources/QuickZsh/Engine/RuntimeBridge.swift) | Spawns and supervises the Bun worker (`--tsconfig-override`, exponential backoff restart up to 5 s, resets subscriptions on reload) and streams NDJSON messages. |
 | [`Sources/QuickZsh/Engine/ShellHost.swift`](../Sources/QuickZsh/Engine/ShellHost.swift) | Reconciles mounted surfaces across commits/patches, manages edit mode and error toasts, and routes `quickzsh ctl` commands with a 1.5 s reply timeout. |
-| [`Sources/QuickZsh/Services/SystemMonitor.swift`](../Sources/QuickZsh/Services/SystemMonitor.swift) | Lazy native OS/hardware monitors (`frontApp`, `battery`, `system`, `screen`, `disk`, `network`, `audio`, `appearance`). |
+| [`Sources/QuickZsh/Services/SystemMonitor.swift`](../Sources/QuickZsh/Services/SystemMonitor.swift) | Lazy native OS/hardware monitors (`frontApp`, `battery`, `system`, `screen`, `disk`, `network`, `audio`, `appearance`, `windows`). |
+| [`Sources/QuickZsh/Services/WindowMonitor.swift`](../Sources/QuickZsh/Services/WindowMonitor.swift) | Other apps' windows through Accessibility: the list for `useWindows()`, window and app actions, and keeping windows clear of `reserveSpace` bars. |
 
 ## Wire Protocol
 
@@ -72,12 +77,15 @@ Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
   - `patch`: Incremental `order`, `remove`, `replace`, and per-surface `NodePatch` operations applied directly against retained `NodeLayerTree` nodes when possible.
   - `subscribe`: Active `SystemMonitor` topics currently used by mounted hooks (cleared on worker reload so re-subscriptions push fresh snapshots immediately).
   - `menuBar`: Whether to show the menu bar icon, and the themes to list in its menu.
+  - `hotkeys`: The system-wide shortcuts to register.
+  - `window`: An action on another app or its window, such as focus, place or quit.
   - `ctlReply`: Response string for a `quickzsh ctl` request.
   - `log`: Structured runtime diagnostics forwarded to `stderr`; `level: "error"` also surfaces a bottom-right error toast.
   - `reloadRequest`: Requests a clean worker restart when shared helpers or `quickzsh reload` trigger a full reload.
 - **Host → Runtime (`HostMessage`):**
   - `event`: Native pointer/control callbacks (`onClick`, `onRightClick`, `onScroll`, `onHoverStart`, `onHoverEnd`, `onChange`, `onCommit`, `onClickOutside`) referenced by handler id.
   - `system`: Snapshot pushed by `SystemMonitor` for a subscribed topic.
+  - `hotkey`: A registered shortcut was pressed.
   - `ctl`: Control arguments routed to `useControl(surfaceId, handler)`.
   - `reload` / `shutdown`: Lifecycle signals.
 
@@ -86,7 +94,7 @@ Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
 `runtime/runner.ts` watches the config directory recursively with a 15 ms debounce:
 
 - **`style.css` only:** Recompiles the stylesheet in-process and forces a diff commit—all hook state survives.
-- **Top-level `widgets/*.tsx` / `.ts`:** Re-imports only the changed widget file with a cache-busting query string and reconciles—healthy widgets keep their state, and broken widgets retain their last working component alongside an inline error card.
+- **Top-level widget files:** Re-imports only the changed widget file with a cache-busting query string and reconciles—healthy widgets keep their state, and broken widgets retain their last working component alongside an inline error card.
 - **`shell.tsx`:** Unmounts and re-imports the entry module in-process (resetting hook state).
 - **Shared files (`themes/`, `widgets/_*`, subfolders) or `quickzsh reload`:** Sends `reloadRequest`, causing `RuntimeBridge` to tear down the worker, reset `SystemMonitor` subscriptions, and spawn a fresh Bun process.
 
@@ -115,10 +123,11 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 ## Window Geometry, Spaces & Private API Boundaries
 
 - **Non-activating panels:** Every surface runs in a `SurfacePanel` (`NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey = false`, `canBecomeMain = false`, and `[.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`), so widgets stay available across Spaces without interrupting focus or keyboard input in active apps.
-- **Screen targeting & sizing:** Surfaces support `"main"`, `"builtin"`, and `"all"` screens, named anchors, point/percentage `[x, y]` coordinates, percentage `width` (e.g., `"100%"`), and automatic re-anchoring on `NSApplication.didChangeScreenParametersNotification`.
+- **Screen targeting & sizing:** Surfaces support `"main"`, `"primary"`, `"builtin"`, and `"all"` screens, named anchors, point/percentage `[x, y]` coordinates, percentage `width` (e.g., `"100%"`), and automatic re-anchoring on `NSApplication.didChangeScreenParametersNotification`.
+- **Opening:** A window's `enter` scale and offset are critically damped, whatever its spring, because anything drawn past the panel's edge would be cut off.
 - **Private APIs:** `FullscreenSpace` and `MenuBarGuard` resolve private `SkyLight.framework` functions dynamically via `dlopen`/`dlsym`. Because lookup is dynamic and nil-guarded, missing symbols on future macOS versions degrade cleanly without crashing the host.
 
 ## Testing & Verification Boundaries
 
-- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching.
+- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching. `runtime/wm.test.ts` covers window manager connectors, and `runtime/welcome.test.ts` the welcome guide.
 - **Manual:** Native AppKit/Core Animation rendering, multi-display percentage widths, edit-mode snapping, macOS Space transitions, and TCC permission prompts (`Bluetooth`, `Apple Events`) have no automated test harness and are verified on macOS hardware.
