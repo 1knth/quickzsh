@@ -4,17 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FloatBar } from "../examples/profiles/FloatBar";
 import { HomeBar } from "../examples/profiles/HomeBar";
-import { loadProfile, PROFILES, saveProfile, type Profile } from "../examples/profiles";
-import { ProfileSwitcher } from "../examples/profiles/Switcher";
+import { PROFILES } from "../examples/profiles";
 import {
   getThemeVar,
   handleMessage,
+  loadProfile,
+  ProfileSwitcher,
   render,
+  saveProfile,
   setBaseCss,
   setProfileCss,
   setStylesheet,
   unmount,
-  useState,
+  useProfile,
+  type Profile,
   type RuntimeMessage,
   type UINode,
 } from "./index";
@@ -78,79 +81,87 @@ describe("profiles", () => {
     const dir = mkdtempSync(join(tmpdir(), "quickzsh-profile-test-"));
     try {
       const file = join(dir, "nested", "active-profile");
-      expect(loadProfile(file).id).toBe("home");
+      expect(loadProfile(PROFILES, file).id).toBe("home");
 
       const floatProfile = PROFILES.find((profile) => profile.id === "float")!;
       saveProfile(floatProfile, file);
-      expect(loadProfile(file).id).toBe("float");
+      expect(loadProfile(PROFILES, file).id).toBe("float");
 
       writeFileSync(file, "  home\n");
-      expect(loadProfile(file).id).toBe("home");
+      expect(loadProfile(PROFILES, file).id).toBe("home");
 
       writeFileSync(file, "does-not-exist");
-      expect(loadProfile(file).id).toBe("home");
+      expect(loadProfile(PROFILES, file).id).toBe("home");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-  test("ProfileSwitcher supports toggle, next/choose, direct switch, list, click-outside, and CSS styling", async () => {
+  test("built-in ProfileSwitcher and useProfile work out of the box with neutral defaults and CSS overrides", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-useprofile-test-"));
+    const activeFile = join(dir, "active-profile");
     const messages: RuntimeMessage[] = [];
     const switched: string[] = [];
 
-    setStylesheet("#profiles { border-radius: 18px; }");
-    setProfileCss(PROFILES[1]!.css ?? "");
+    try {
+      setStylesheet("#profiles { border-radius: 18px; }");
 
-    function Harness() {
-      const [current, setCurrent] = useState<Profile>(PROFILES[0]!);
-      return jsx(ProfileSwitcher, {
-        current,
-        onSwitch: (next) => {
-          switched.push(next.id);
-          setCurrent(next);
-        },
-      });
+      function Harness() {
+        const [current, switchTo] = useProfile(PROFILES, activeFile);
+        return jsx(ProfileSwitcher, {
+          profiles: PROFILES,
+          current,
+          onSwitch: (next) => {
+            switched.push(next.id);
+            switchTo(next);
+          },
+        });
+      }
+
+      render(jsx(Harness, {}), (message) => messages.push(message));
+      await flush();
+      expect(lastCommit(messages)?.surfaces).toHaveLength(0);
+      expect(getThemeVar("--accent", "")).toBe("#7fb8a0");
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["list"], requestId: "list" });
+      await flush();
+      expect(lastReply(messages, "list")?.output).toContain("* home — Home");
+      expect(lastReply(messages, "list")?.output).toContain("  float — Float");
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "next" });
+      await flush();
+      const picker = lastCommit(messages)?.surfaces[0];
+      expect(picker?.id).toBe("profiles");
+      expect(picker?.surface?.radius).toBe(18);
+      expect(picker?.surface?.background).toBe("#131b1cf2");
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["choose"], requestId: "choose" });
+      await flush();
+      expect(lastReply(messages, "choose")?.output).toBe("float");
+      expect(switched).toEqual(["float"]);
+      expect(getThemeVar("--accent", "")).toBe("#89b4fa");
+      expect(loadProfile(PROFILES, activeFile).id).toBe("float");
+      expect(lastCommit(messages)?.surfaces).toHaveLength(0);
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["toggle"], requestId: "open" });
+      await flush();
+      const reopened = lastCommit(messages)?.surfaces[0];
+      expect(reopened?.surface?.background).toBe("#161822f2");
+      await handleMessage({ type: "event", surfaceId: "profiles", handlerId: reopened!.surface!.onClickOutside! });
+      await flush();
+      expect(lastCommit(messages)?.surfaces).toHaveLength(0);
+      expect(switched).toEqual(["float"]);
+
+      await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["home"], requestId: "direct" });
+      await flush();
+      expect(lastReply(messages, "direct")?.output).toBe("home");
+      expect(switched).toEqual(["float", "home"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
-
-    render(jsx(Harness, {}), (message) => messages.push(message));
-    await flush();
-    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["list"], requestId: "list" });
-    await flush();
-    expect(lastReply(messages, "list")?.output).toContain("* home — Home");
-    expect(lastReply(messages, "list")?.output).toContain("  float — Float");
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "next" });
-    await flush();
-    const picker = lastCommit(messages)?.surfaces[0];
-    expect(picker?.id).toBe("profiles");
-    expect(picker?.surface?.radius).toBe(18);
-    expect(picker?.surface?.background).toBe("#161822f2");
-    const ringNode = findNode(picker?.root, (node) => node.type === "box" && node.borderColor === "#89b4fa");
-    expect(ringNode).toBeDefined();
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["choose"], requestId: "choose" });
-    await flush();
-    expect(lastReply(messages, "choose")?.output).toBe("float");
-    expect(switched).toEqual(["float"]);
-    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["toggle"], requestId: "open" });
-    await flush();
-    const reopened = lastCommit(messages)?.surfaces[0];
-    await handleMessage({ type: "event", surfaceId: "profiles", handlerId: reopened!.surface!.onClickOutside! });
-    await flush();
-    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-    expect(switched).toEqual(["float"]);
-
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["home"], requestId: "direct" });
-    await flush();
-    expect(lastReply(messages, "direct")?.output).toBe("home");
-    expect(switched).toEqual(["float", "home"]);
   });
 
-  test("ProfileSwitcher supports external open control and image preview paths", async () => {
+  test("neutral ProfileSwitcher renders clean defaults with zero profile CSS and supports external open control", async () => {
     const messages: RuntimeMessage[] = [];
     let closed = 0;
     const customProfiles: Profile[] = [
@@ -174,6 +185,8 @@ describe("profiles", () => {
 
     const surface = lastCommit(messages)?.surfaces[0];
     expect(surface?.id).toBe("profiles");
+    expect(surface?.surface?.background).toBe("#16181cf0");
+    expect(surface?.surface?.radius).toBe(24);
     expect(findNode(surface?.root, (node) => node.type === "image" && node.src === "/tmp/a.png")).toBeDefined();
     expect(findNode(surface?.root, (node) => node.type === "icon" && node.name === "sparkles")).toBeDefined();
 

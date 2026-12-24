@@ -1,33 +1,8 @@
 /** @jsxImportSource quickzsh */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { dirname, join } from "node:path";
-import {
-  Box,
-  getThemeVar,
-  Row,
-  Spacer,
-  Stack,
-  useScreen,
-  Widgets,
-  type Child,
-  type ComponentFn,
-} from "quickzsh";
+import { Box, getThemeVar, Row, Spacer, Stack, useScreen, Widgets, type Profile } from "quickzsh";
 import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "../components/NotchIsland";
 import { FloatBar } from "./FloatBar";
 import { HomeBar } from "./HomeBar";
-
-export interface Profile {
-  id: string;
-  name: string;
-  summary: string;
-  components: ComponentFn[];
-  css?: string;
-  icon?: string;
-  preview?: string | Child;
-  topSpace?: number;
-  bottomSpace?: number;
-}
 
 function Island() {
   const { hasNotch } = useScreen();
@@ -49,7 +24,7 @@ function Island() {
   );
 }
 
-const HOME_PREVIEW = (
+export const HOME_PREVIEW = (
   <Stack
     width={216}
     height={122}
@@ -86,7 +61,7 @@ const HOME_PREVIEW = (
   </Stack>
 );
 
-const FLOAT_PREVIEW = (
+export const FLOAT_PREVIEW = (
   <Stack
     width={216}
     height={122}
@@ -168,19 +143,3 @@ export const PROFILES: Profile[] = [
     `,
   },
 ];
-
-const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
-const ACTIVE_FILE = join(STATE_DIR, "active-profile");
-
-export function loadProfile(filePath = ACTIVE_FILE, profiles = PROFILES): Profile {
-  let id = "";
-  try {
-    id = existsSync(filePath) ? readFileSync(filePath, "utf8").trim() : "";
-  } catch {}
-  return profiles.find((profile) => profile.id === id) ?? profiles[0];
-}
-
-export function saveProfile(profile: Profile, filePath = ACTIVE_FILE) {
-  mkdirSync(dirname(filePath), { recursive: true });
-  writeFileSync(filePath, profile.id);
-}

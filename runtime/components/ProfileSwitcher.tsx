@@ -1,64 +1,98 @@
 /** @jsxImportSource quickzsh */
-import {
-  Box,
-  Column,
-  Icon,
-  Image,
-  Row,
-  setBaseCss,
-  Stack,
-  Surface,
-  Text,
-  useControl,
-  useEffect,
-  useState,
-} from "quickzsh";
-import { PROFILES, type Profile } from ".";
-import { ring, useRing } from "./ring";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { setBaseCss, setProfileCss } from "../css";
+import type { Child, ComponentFn } from "../jsx-runtime";
+import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
+import { useControl, useEffect, useState } from "../reconciler";
 
 const PADDING = 20;
 const GAP = 16;
 const CARD_WIDTH = 216;
 const PREVIEW_HEIGHT = 122;
 const OUTLINE = 5;
+const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
+const ACTIVE_FILE = join(STATE_DIR, "active-profile");
 
 const SWITCHER_BASE_CSS = `
 #profiles {
-  background: #131618f0;
-  border-color: #ffffff26;
+  background: #16181cf0;
+  border-color: #ffffff24;
   border-width: 1px;
   border-radius: 24px;
   blur: hud;
   shadow: true;
 }
 #profiles .card {
-  background: #1d2226;
+  background: #1e2128;
   border-color: #ffffff14;
   border-width: 1px;
   border-radius: 10px;
 }
 #profiles .ring {
-  border-color: #f0f4f0;
+  border-color: #f2f4f8;
   border-width: 2px;
   border-radius: 15px;
 }
 #profiles .name {
-  color: #f0f4f0;
+  color: #f2f4f8;
 }
 #profiles .summary {
-  color: #9eb0aa;
+  color: #9aa3b2;
 }
 #profiles .check {
-  color: var(--accent, #34d399);
+  color: var(--accent, #f2f4f8);
 }
 `;
 
-export interface ProfileSwitcherProps {
-  profiles?: Profile[];
-  current: Profile;
-  onSwitch: (profile: Profile) => void;
+export interface Profile {
+  id: string;
+  name: string;
+  summary: string;
+  components: ComponentFn[];
+  css?: string;
+  icon?: string;
+  preview?: string | Child;
+  topSpace?: number;
+  bottomSpace?: number;
+}
+
+export interface ProfileSwitcherProps<P extends Profile = Profile> {
+  profiles: P[];
+  current: P;
+  onSwitch: (profile: P) => void;
   open?: boolean;
   onClose?: () => void;
+}
+
+export function loadProfile<P extends Profile>(profiles: P[], filePath = ACTIVE_FILE): P {
+  let id = "";
+  try {
+    id = existsSync(filePath) ? readFileSync(filePath, "utf8").trim() : "";
+  } catch {}
+  return profiles.find((profile) => profile.id === id) ?? profiles[0]!;
+}
+
+export function saveProfile(profile: Profile, filePath = ACTIVE_FILE) {
+  mkdirSync(dirname(filePath), { recursive: true });
+  writeFileSync(filePath, profile.id);
+}
+
+export function useProfile<P extends Profile>(profiles: P[], filePath = ACTIVE_FILE): [P, (next: P) => void] {
+  const [profile, setProfile] = useState<P>(() => {
+    const initial = loadProfile(profiles, filePath);
+    setProfileCss(initial.css ?? "");
+    return initial;
+  });
+
+  const switchTo = (next: P) => {
+    saveProfile(next, filePath);
+    setProfileCss(next.css ?? "");
+    setProfile(next);
+  };
+
+  return [profile, switchTo];
 }
 
 function Card({
@@ -81,7 +115,7 @@ function Card({
       ) : (
         <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
           <Stack width={52} height={52} radius={16} background="#ffffff0f">
-            <Icon name={profile.icon ?? "rectangle.stack"} size={24} color="#f0f4f0" />
+            <Icon name={profile.icon ?? "rectangle.stack"} size={24} color="#f2f4f8" />
           </Stack>
         </Stack>
       )}
@@ -100,36 +134,33 @@ function Card({
   );
 }
 
-export function ProfileSwitcher({
-  profiles = PROFILES,
+export function ProfileSwitcher<P extends Profile>({
+  profiles,
   current,
   onSwitch,
   open: externalOpen = false,
   onClose,
-}: ProfileSwitcherProps) {
+}: ProfileSwitcherProps<P>) {
   setBaseCss(SWITCHER_BASE_CSS);
 
-  const ringMode = useRing().mode === "profiles";
-  const controlledOpen = externalOpen || ringMode;
   const currentIndex = Math.max(
     0,
     profiles.findIndex((profile) => profile.id === current.id),
   );
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(currentIndex);
-  const visible = open || controlledOpen;
+  const visible = open || externalOpen;
 
   useEffect(() => {
-    if (controlledOpen) setSelected(currentIndex);
-  }, [controlledOpen]);
+    if (externalOpen) setSelected(currentIndex);
+  }, [externalOpen]);
 
   const close = () => {
     setOpen(false);
-    if (ringMode) ring.leaveMode();
     onClose?.();
   };
 
-  const switchTo = (profile: Profile) => {
+  const switchTo = (profile: P) => {
     onSwitch(profile);
     close();
   };
@@ -172,7 +203,7 @@ export function ProfileSwitcher({
     }
     if (command === "choose") {
       if (!visible) return "picker is closed";
-      const chosen = profiles[selected];
+      const chosen = profiles[selected]!;
       switchTo(chosen);
       return chosen.id;
     }

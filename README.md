@@ -38,7 +38,7 @@ quickzsh reload
 ### What installation does
 
 - **`./scripts/install.sh`** builds a release binary, bundles `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and installs a per-user LaunchAgent (`~/Library/LaunchAgents/com.quickzsh.agent.plist`) so quickzsh starts now and at login. Pass `--no-service` to skip the login item.
-- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the visual profile switcher plus the **Home** and **Float** profiles with Control Center). Existing files are never overwritten.
+- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the **Home** and **Float** profile templates with Control Center, wired to the built-in `<ProfileSwitcher>`). Existing files are never overwritten.
 - If your terminal cannot find `quickzsh`, add `~/.local/bin` to your `PATH`.
 
 ### Code signing and macOS permissions
@@ -87,6 +87,7 @@ quickzsh profile float      # switch directly by profile id (home, float)
 quickzsh profile list       # list available profiles
 ```
 
+- **Built-in switcher:** `<ProfileSwitcher>` and `useProfile(PROFILES)` ship directly from `"quickzsh"` with a neutral dark-glass style out of the box—just pass your `PROFILES` template array.
 - **Styling profiles and the switcher:** Each profile can include its own `css` block (setting `:root` variables like `--accent`, `--glass`, `--radius`, and `#profiles` rules) and a `preview` image path or JSX card. You can also restyle the switcher globally in `~/.config/quickzsh/style.css` using `#profiles`, `#profiles .card`, `#profiles .ring`, `#profiles .name`, `#profiles .summary`, and `#profiles .check`.
 - **Persistence & hotkeys:** The active profile saves to `~/Library/Application Support/quickzsh/active-profile`. Bind `quickzsh profile toggle`, `previous`, `next`, and `choose` in any hotkey tool.
 - **Optional Ring integration:** Both profiles work standalone on any Mac. If Ring is installed and running, workspaces, binding-mode badges, fullscreen bar hiding, `mode "profiles"`, and per-profile window gaps activate automatically.

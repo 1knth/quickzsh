@@ -77,6 +77,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | --- | --- | --- |
 | `Shell` | `children` | Root wrapper fragment |
 | `Widgets` | *(none)* | Mounts active files from `widgets/` |
+| `ProfileSwitcher` | `profiles`, `current`, `onSwitch`, `open?`, `onClose?` | Neutral visual profile picker (`useProfile(profiles)` handles persistence and per-profile CSS); customizable via `#profiles` in CSS |
 | `Row`, `Column` | Style props + `children` | Horizontal or vertical flex layout |
 | `Stack` | Style props + `children` | Overlapping children, centered |
 | `Box` | Style props + `children` | Single-child container (background, border, clip, fixed size). Use `Row`, `Column`, or `Stack` for multiple children |
@@ -161,7 +162,7 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 ### State and context
 
-`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, and `useInterval(callback, intervalMs)`.
+`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, `useInterval(callback, intervalMs)`, and `useProfile(profiles)` (persists active profile and applies its `css`).
 
 ### Control
 
