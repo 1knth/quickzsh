@@ -295,7 +295,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
 - `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
 - With Ring 0.1, a bottom bar replaces the top and bottom gaps from your Ring config. [Update to Ring 0.2 or later](https://github.com/1knth/ring-wm/releases/latest) to keep your gaps.
-- Windows are hidden while an app is in full screen. Add `showInFullscreen` to keep one visible.
+- Windows hide and pass clicks through during both native macOS full-screen Spaces and window-manager full screen (such as Ring's). Add `showInFullscreen` to keep a window visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the display that has the menu bar in System Settings, or `screen="all"` to show it on every display.
 - Widgets can't be typed into. Use `useHotkeys` for shortcuts.
 
