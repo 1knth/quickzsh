@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - Keep the outer surface layer transparent during `enter` and `exit` transitions so pop-up and zoom animations scale cleanly without leaving a static dark box behind them, and apply initial enter state before ordering panels front.
+- Fade a surface's window shadow together with its content on `exit`, so closing `<ProfileSwitcher>` no longer leaves its outline on screen.
 - Render `<ProfileSwitcher>` selection rings above card thumbnails with spring focus transitions instead of sliding a ring behind the row.
 - Apply CSS registered during initial component render on the same commit.
 - Align the **Float** bar flush beside the MacBook notch at `y = 0` with `topSpace: 0` and immediately seed its CPU sparkline.
