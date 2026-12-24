@@ -17,7 +17,7 @@ Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, 
 - **Instant hot reload:** Saving `style.css` or any file in `widgets/` patches mounted windows live without restarting or losing component state. Editing `shell.tsx` or shared modules restarts only the Bun worker, while saved dragged positions persist on disk.
 - **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
-- **Visual placement with snap guides:** Run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
+- **Visual placement with snap guides:** Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
 - **CSS theming & live themes:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch whole layouts with `Alt+P` or `quickzsh theme`.
 - **Fault isolation:** A syntax or runtime error in one widget pops an error card in the bottom-right corner while keeping its last working render and all healthy widgets running.
 - **Non-activating & fullscreen-aware:** Clicks, sliders, and scroll handlers never steal focus from your active app, and standard widgets hide automatically on native macOS full-screen Spaces.
@@ -64,7 +64,7 @@ export default function Hello() {
 }
 ```
 
-Run `quickzsh edit` to drag it anywhere with snap guides, or delete the file to remove it.
+Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it anywhere with snap guides, or delete the file to remove it.
 
 ## Themes
 
