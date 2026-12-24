@@ -238,7 +238,7 @@ export function Taskbar({
         width="100%"
         height={height}
         radius={0}
-        level="status"
+        level={hideDock ? "status" : "floating"}
         background={colors.bar}
         rememberPosition={false}
         replacesDock={hideDock}

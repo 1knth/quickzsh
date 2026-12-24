@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Contributor guide (`CONTRIBUTING.md`) and pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) covering PR conventions and adding new window manager connectors.
 
 ### Fixed
+- The Dock opens above the Taskbar and takes clicks unless `hideDock` is on.
 - Clicking a child that has a `press` effect now triggers its parent's `onClick`.
 - Control-click works as a right-click.
 - Stop relaunching Ring every second while it is installed but not running.
