@@ -1,6 +1,6 @@
 # Widgets
 
-A widget is one file in `~/.config/quickzsh/widgets/` that exports a component. Save it and it appears on screen.
+A widget is a `.tsx` (or `.ts`) file in `~/.config/quickzsh/widgets/` with a default export. Save the file and it appears on screen automatically.
 
 ```bash
 quickzsh new hello
@@ -26,96 +26,78 @@ export default function Hello() {
 }
 ```
 
-The filename is the widget's id: `#hello` in CSS and `quickzsh edit reset hello` in the terminal.
+The filename without its extension becomes the widget's default `id` (`#hello` in `style.css` and `quickzsh edit reset hello` in the terminal).
 
-## Where files go
+## Config directory layout
 
-| File | What happens |
+`quickzsh init` creates `~/.config/quickzsh/` with:
+
+| Path | Behavior |
 | --- | --- |
-| `widgets/hello.tsx` | Appears on screen |
-| `widgets/_helper.ts`, `widgets/anything/*.tsx` | Ignored until a widget imports it |
-| `components/Thing.tsx` | Ignored until a widget or `shell.tsx` imports it |
-| `style.css` | Styles everything |
-| `shell.tsx` | The root. `<Widgets />` in it loads the `widgets/` folder |
+| `widgets/<name>.tsx` or `.ts` | Auto-loaded as an active widget (`.test.ts` / `.test.tsx` and hidden files are ignored) |
+| `widgets/_helper.ts`, `widgets/subdir/*.tsx` | Ignored by the auto-loader; import them from your widgets |
+| `components/*.tsx` | Shared components (including `NotchIsland.tsx` on notched Macs) |
+| `style.css` | Global stylesheet applied to every window and node |
+| `shell.tsx` | Root entry point; `<Widgets />` mounts everything from `widgets/` |
+| `tsconfig.json` | Points your editor's TypeScript language server at the installed runtime types |
 
-## Windows and content
+### How hot reload behaves
 
-A **window** is what sits on your screen. **Content** goes inside a window.
+- Editing **`style.css`** re-evaluates CSS and patches mounted windows in place without losing state.
+- Editing a **top-level file in `widgets/`** reloads only that widget (other widgets keep their state).
+- Editing **`shell.tsx`** remounts the tree; editing helpers in `components/` or `widgets/_*`, or running **`quickzsh reload`**, restarts the Bun worker. In both cases in-memory React state (`useState`, `useRef`) resets, while dragged window positions stay saved on disk.
 
-| Window | Use it for |
+## Windows vs. content
+
+Every widget renders one or more **windows** containing **content** nodes:
+
+| Window | Purpose |
 | --- | --- |
-| `<Pill>` | One row of content |
-| `<Card>` | A column of content, with an optional `title` and `icon` |
-| `<Surface>` | A bare window you style yourself, such as a bar |
-| `<Overlay>` | Drawing across the whole screen |
+| `<Pill>` | Single-row glass container with default padding, border, radius, and shadow |
+| `<Card>` | Vertical glass container with optional `title`, `subtitle`, `icon`, and `accent` header |
+| `<Surface>` | Unstyled window (no padding, glass, or shadow until you add them)—ideal for full-width bars and custom popovers |
+| `<Overlay>` | Full-screen transparent window that lets clicks pass through by default |
 
-Content is `Row`, `Column`, `Stack`, `Box`, `Spacer`, `Text`, `Marquee`, `Icon`, `Image`, `Button`, `Slider`, `Segmented`, `Equalizer`, `Badge`, `Ring`, `Bar`, `Circle`, `Path`, `Line`, and your own components.
+Content primitives: `Row`, `Column`, `Stack`, `Box`, `Spacer`, `Text`, `Marquee`, `Icon`, `Image`, `Button`, `Slider`, `Segmented`, `Equalizer`, `Badge`, `Ring`, `Bar`, `Circle`, `Path`, `Line`, plus your own functional components.
 
-A widget that returns only content gets a `<Pill>` around it, so this works too:
+If a widget returns plain content (or a string) without a window, quickzsh wraps it in a `<Pill>` automatically:
 
 ```tsx
 export default () => "hello";
 ```
 
-## Placing a widget
+### Sizing and text truncation
 
-`at` is where a window starts: `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, `notch`, or `[x, y]` from the top left of the screen in points or percent (`at={[40, "50%"]}`). `marginX` and `marginY` set the distance from the edge.
+- Windows auto-size to their content by default.
+- Set fixed `width` / `height` in points, or pass a percentage string to `width` on a window—for example `<Surface at="top" width="100%" height={32}>` for a full-width status bar. Percentage widths apply to windows only, not child nodes or CSS `width`.
+- Single-line `Text` (`maxLines={1}`, the default) that exceeds its container width truncates with `…`. Use `maxLines={2}` (or higher) to wrap, or `<Marquee>` to scroll horizontally.
+- `Box` is designed for **one child** (for backgrounds, borders, clipping, or fixed sizing). Use `Row`, `Column`, or `Stack` whenever a container holds multiple children.
+- There are no scrollable containers—`overflow: hidden` / `clip` clips without scrolling.
 
-To move it by hand:
+## Placing and dragging widgets
 
-1. Run `quickzsh edit`. Everything you can move gets a dashed outline, and the one under your pointer turns solid.
-2. Drag it. It snaps to the middle and edges of the screen, to other windows, and to the outline that marks its original spot. The position is saved.
-3. Click the banner at the bottom, or run `quickzsh edit off`. Everything is locked in place again.
+Set `at` on any window to choose its home position:
 
-`quickzsh edit reset [id]` forgets dragged positions. Changing `at`, `marginX` or `marginY` in the code also forgets the dragged position.
+- Named anchors: `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, `notch`.
+- Coordinates from the top-left of the screen in points or percent: `at={[40, "50%"]}`.
+- `marginX` and `marginY` (default `16`) inset anchored windows from the visible screen edge (respecting the menu bar and Dock).
 
-Two props change this for one window: `draggable` lets you drag it at any time, and `rememberPosition={false}` keeps it where the code puts it, even in edit mode. An `<Overlay>` can't be dragged; move its shapes with `x` and `y`.
+### Moving windows visually
 
-Two widgets with the same `at` start on top of each other. Move one in edit mode or give it a different `at`.
+1. Run `quickzsh edit`. Movable windows get a dashed outline; hovering turns the window under your pointer solid.
+2. Drag any window. It snaps within 7 pt to screen edges, screen centers, other quickzsh windows, and its dashed home outline.
+3. Click **Done** on the bottom banner or run `quickzsh edit off` to lock windows back in place.
 
-## When something is wrong
+Saved positions persist across reloads and restarts. Reset them with `quickzsh edit reset <id>` (or `quickzsh edit reset` for all windows). Changing `at`, `marginX`, or `marginY` in code also invalidates the saved position for that window.
 
-A card in the bottom right names the file and the problem, and stays until you fix it. After a typo, the last working version of the widget stays on screen as well. `quickzsh logs -f` has the full error.
+- Set `draggable` on a window to allow dragging outside edit mode.
+- Set `rememberPosition={false}` to lock a window to its code position even during edit mode.
+- `<Overlay>` cannot be dragged; position its children with `x` and `y`.
+- Two widgets with the same `at` overlap until you move one or give them different anchors.
 
-| Problem | Fix |
-| --- | --- |
-| "Hooks can only be called while a component renders" | A hook such as `useClock()` is outside the function. Write `export default () => pill(useClock().time)`, not `export default pill(useClock().time)` |
-| "needs an `export default`" | Put `export default` in front of the component to show |
-| The widget doesn't appear | Check `quickzsh widgets`. Names starting with `_` are ignored |
-| It won't move in edit mode | It has `rememberPosition={false}`, or it is an `<Overlay>` |
-| It disappears over full-screen apps | Add `showInFullscreen` |
-| A command works in the terminal but not in a widget | Use the full path to the program |
-| Changes don't show up | Run `quickzsh reload`, then `quickzsh restart` |
+## Live data hooks
 
-Opening `~/.config/quickzsh` in an editor with TypeScript support autocompletes positions, colors and props, and underlines typos before you save.
-
-## Styling
-
-Use props for one widget and `style.css` for everything:
-
-```css
-:root {
-  --accent: #38bdf8;
-  --glass: hud;
-  --radius: 16px;
-  --border: #ffffff1c;
-}
-
-#hello {
-  padding: 8px 16px;
-  color: var(--accent);
-}
-
-#hello text {
-  font-size: 14px;
-}
-```
-
-[Reference](REFERENCE.md#css) lists the theme variables, selectors and properties you can use.
-
-## Live data
-
-Call a hook and the widget updates by itself:
+Built-in OS monitors are lazy—native listeners only start while at least one mounted widget calls the corresponding hook, and stop as soon as none do:
 
 ```tsx
 import { Card, Ring, Row, useBattery, useSystemStats } from "quickzsh";
@@ -135,11 +117,11 @@ export default function Stats() {
 }
 ```
 
-There are hooks for the clock, battery, CPU and memory, disk, network, audio, front app, screen and appearance. [Reference](REFERENCE.md#hooks) lists what each one returns.
+Most hooks are event-driven (battery, audio, network, front app, screen, appearance); `useSystemStats` polls every 2 seconds and `useDisk` polls every 15 seconds. All current readings are pushed immediately on load and after `quickzsh reload`. See [Reference — Hooks](REFERENCE.md#hooks) for every field.
 
-## Showing the output of a command
+## Running commands and reading files
 
-`useCommand` runs a shell command and gives you its output. The second value is how often to run it again, in milliseconds:
+`useCommand(command, intervalMs?)` runs a command via `sh -c` and returns `{ stdout, stderr, exitCode, loading, refresh }`. Omit `intervalMs` to run once on mount:
 
 ```tsx
 import { Icon, Pill, useCommand } from "quickzsh";
@@ -155,13 +137,13 @@ export default function Uptime() {
 }
 ```
 
-When quickzsh starts at login it doesn't read your shell profile. It finds commands in Homebrew's `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin` and the system folders. Use a full path for anything else.
+**Important when running at login:** The LaunchAgent does not load `.zshrc` or `.bash_profile`. Its `PATH` is fixed to `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, `/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`. Use absolute paths for binaries outside those directories, and avoid commands that require interactive prompts.
 
-`useFile("~/notes/today.txt")` does the same for a file and updates when the file changes.
+`useFile("~/notes/today.txt")` reads a file and re-renders automatically when the file changes.
 
-## Clicks and commands
+## Interactivity, popovers, and CLI control
 
-`useState` remembers a value, `onClick` changes it, and `useControl` lets the terminal change it too:
+Widgets never steal keyboard focus from the active app. They respond to pointer events (`onClick`, `onRightClick`, `onScroll`, `onHoverStart`, `onHoverEnd`), controls (`Button`, `Slider`, `Segmented`), outside clicks (`onClickOutside` on windows—ideal for closing popovers), and terminal commands via `useControl`:
 
 ```tsx
 import { Button, Pill, useControl, useState } from "quickzsh";
@@ -184,16 +166,44 @@ export default function Counter() {
 quickzsh ctl counter reset
 ```
 
-Any hotkey app that can run a shell command can control a widget this way. State resets when quickzsh reloads or restarts.
+`useControl` handlers must respond within **1.5 seconds**. Any hotkey manager (Raycast, skhd, Karabiner, BetterTouchTool) can drive widgets through `quickzsh ctl`.
+
+**Limitation:** Because windows are non-activating panels, there are no text inputs and keyboard shortcuts such as `Escape` are not delivered to widgets.
+
+## Styling
+
+Use JSX props for one-off styles and `~/.config/quickzsh/style.css` for shared themes:
+
+```css
+:root {
+  --accent: #38bdf8;
+  --glass: hud;
+  --radius: 16px;
+  --border: #ffffff1c;
+}
+
+#hello {
+  padding: 8px 16px;
+  color: var(--accent);
+}
+
+#hello text {
+  font-size: 14px;
+}
+```
+
+Props always override matching CSS rules. Note that `style.css` implements a curated subset of CSS (no `@media`, `@keyframes`, Grid, or `calc()`), and the named color token `accent` in JSX props is a fixed green separate from `--accent`—use `getThemeVar("--accent", "#34d399")` in TSX or `var(--accent)` in CSS. See [Reference — CSS](REFERENCE.md#css).
 
 ## Animation
 
-- **`enter` / `exit`:** `"fade"`, `"pop"`, `"zoom"`, `"slide-up"`, `"slide-down"`, `"slide-left"`, `"slide-right"`, or `{ opacity, scale, rotate, x, y }`.
-- **`hover` / `press`:** `{ scale, background, ... }`, or `:hover` and `:active` in CSS.
-- **`spring`:** `"open"`, `"close"`, `"snappy"`, `"crisp"`, `"soft"`, `"bouncy"`, `"gentle"`, `"wobbly"`, `"none"`, `{ duration, bounce }`, or `{ stiffness, damping }`. `delay` staggers it.
-- **`animate`:** `"pulse"`, `"breathe"`, `"spin"`, `"float"`, `"wiggle"`, with an optional `animateDuration`.
+Layout geometry (`width`, `height`, `x`, `y`, `radius`), `opacity`, `scale`, `rotation`, and `earRadius` animate natively in WindowServer via `CASpringAnimation`.
 
-## Drawing on the screen
+- **`enter` / `exit`:** `"fade"`, `"pop"`, `"zoom"`, `"slide-up"`, `"slide-down"`, `"slide-left"`, `"slide-right"`, or `{ opacity, scale, rotate, x, y }`.
+- **`hover` / `press`:** `{ scale, background, borderColor, opacity, radius, rotate, x, y }`, or `:hover` and `:active` in CSS.
+- **`spring`:** `"open"`, `"close"`, `"snappy"`, `"crisp"`, `"soft"`, `"bouncy"`, `"gentle"`, `"wobbly"`, `"none"`, `{ duration, bounce }`, or `{ stiffness, damping }`. Use `delay` (seconds) to stagger.
+- **`animate`:** Continuous ambient loops: `"pulse"`, `"breathe"`, `"spin"`, `"float"`, `"wiggle"`, with optional `animateDuration` (seconds).
+
+## Drawing on screen (`Overlay`)
 
 ```tsx
 import { Line, Overlay, Path, Ring } from "quickzsh";
@@ -207,12 +217,29 @@ export default () => (
 );
 ```
 
-## Without JSX
+`<Overlay>` defaults to `clickThrough={true}`. Set `clickThrough="auto"` if you put clickable controls inside an overlay so transparent areas still pass clicks through to apps behind it.
 
-Every component has a chainable function, for plain `.ts` files (`quickzsh new hello --ts`):
+## Plain TypeScript without JSX
+
+Pass `--ts` to `quickzsh new` to use the chainable builder API:
 
 ```ts
 import { icon, pill, useClock } from "quickzsh";
 
 export default () => pill(icon("sparkles").color("#34d399"), useClock().time).at("top-right");
 ```
+
+## Errors and troubleshooting
+
+When a widget throws during load or render, quickzsh displays an error card in the bottom-right corner naming the file and error, while keeping healthy widgets—and the last working version of the broken widget—visible. Run `quickzsh logs -f` for full stack traces.
+
+| Symptom | Cause & fix |
+| --- | --- |
+| `"Hooks can only be called while a component renders"` | A hook (e.g. `useClock()`) ran at module top level. Wrap it in a function: `export default () => pill(useClock().time)`. |
+| `"needs an 'export default'"` | Add `export default` before the component function. |
+| Widget doesn't appear | Check `quickzsh widgets`. Files starting with `_` or `.`, `.test.ts(x)`, and files inside subfolders are ignored. |
+| Window won't drag in edit mode | It has `rememberPosition={false}` or is an `<Overlay>`. |
+| Window vanishes in full-screen apps | Default behavior for normal/floating windows. Add `showInFullscreen` to keep it visible. |
+| Command works in terminal but fails in widget | LaunchAgent uses a minimal `PATH` and doesn't read `.zshrc`. Use the binary's full path. |
+| Repeated Bluetooth or Automation prompts | App is ad-hoc signed. Create a `QuickZsh Local Signing` certificate (or set `QUICKZSH_SIGN_IDENTITY`) and re-run `./scripts/install.sh`. |
+| Changes don't appear | Run `quickzsh reload`, then `quickzsh restart`, and inspect `quickzsh logs`. |

@@ -1,217 +1,234 @@
 # Reference
 
-Sizes are in points, angles in degrees and times in seconds unless a table says otherwise. For a guided introduction, start with [Widgets](WIDGETS.md).
+Unless noted otherwise, sizes are in points, angles are in degrees, and durations/delays are in seconds. For a walkthrough, start with [Widgets](WIDGETS.md).
 
-- [Commands](#commands)
+- [CLI commands](#cli-commands)
 - [Windows](#windows)
-- [Content](#content)
+- [Content components](#content-components)
 - [Style props](#style-props)
 - [Colors](#colors)
 - [Hooks](#hooks)
 - [CSS](#css)
-- [Chainable functions](#chainable-functions)
+- [Chainable builder API](#chainable-builder-api)
 - [Environment variables](#environment-variables)
+- [Limitations](#limitations)
 
-## Commands
+## CLI commands
 
 | Command | What it does |
 | --- | --- |
-| `quickzsh start [shell.tsx]` | Start in the background |
-| `quickzsh stop` | Stop |
+| `quickzsh start [shell.tsx]` | Start the daemon in the background (uses LaunchAgent if installed and no entry is passed) |
+| `quickzsh stop` (alias `quit`) | Stop the daemon (boots out the LaunchAgent if loaded) |
 | `quickzsh restart [shell.tsx]` | Stop, then start |
-| `quickzsh run [shell.tsx]` | Run in this terminal until you press Control-C |
-| `quickzsh reload` | Reload the config |
-| `quickzsh init [dir]` | Create a starter config, keeping existing files |
-| `quickzsh config` | Print the config folder |
-| `quickzsh new <name>` | Create `widgets/<name>.tsx`. `--ts` creates a file without JSX; `--overlay` creates a full-screen drawing |
-| `quickzsh widgets` | List widget files as `active`, `disabled` (starts with `_`) or `empty` |
-| `quickzsh edit [on\|off]` | Turn dragging on or off |
-| `quickzsh edit reset [id]` | Forget one dragged position, or all of them |
-| `quickzsh status` | Show the process, the config file and every window |
-| `quickzsh list` | List windows |
-| `quickzsh ctl <id> <command...>` | Send a command to a [`useControl`](#control) handler |
-| `quickzsh logs [-f]` | Show the last 80 log lines; `-f` keeps following |
-| `quickzsh service install [shell.tsx]` | Start at login |
-| `quickzsh service uninstall` | Stop starting at login |
-| `quickzsh service status` | Show whether the login item is installed and running |
+| `quickzsh run [shell.tsx]` | Run in the foreground until Control-C |
+| `quickzsh reload` | Restart the Bun TSX worker and reload config |
+| `quickzsh init [dir]` | Create a starter config without overwriting existing files |
+| `quickzsh config` | Print the resolved config directory |
+| `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (or `.ts` with `--ts`) |
+| `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
+| `quickzsh edit [on\|off]` | Toggle visual drag-to-place mode |
+| `quickzsh edit reset [id]` | Forget saved position for one window, or all windows |
+| `quickzsh status` | Print daemon PID, config path, edit state, and mounted windows |
+| `quickzsh list` | List mounted window ids |
+| `quickzsh ctl <id> <command...>` | Send arguments to a [`useControl`](#control) handler (or `<id> reset-position` for a surface) |
+| `quickzsh logs [-f\|--follow]` | Show the last 80 lines of `~/Library/Logs/quickzsh.log` (`-f` follows) |
+| `quickzsh service install [shell.tsx]` | Install and start `~/Library/LaunchAgents/com.quickzsh.agent.plist` |
+| `quickzsh service uninstall` | Stop and remove the LaunchAgent |
+| `quickzsh service status` | Report whether the LaunchAgent is installed and running |
 
-The log is `~/Library/Logs/quickzsh.log`.
+Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) behaves like `quickzsh run`.
 
 ## Windows
 
-`Pill`, `Card`, `Surface` and `Overlay` accept these props:
+`Pill`, `Card`, `Surface`, and `Overlay` accept these window props:
 
 | Prop | Default | Meaning |
 | --- | --- | --- |
-| `id` | The widget's filename | Name used by CSS, `ctl` and `edit reset` |
-| `at` | `"top-right"` | A named position or `[x, y]` |
-| `marginX`, `marginY` | `16` | Distance from the screen edge |
-| `width`, `height` | Fits the content | Fixed size. `width` also takes a share of the screen, such as `"100%"` |
-| `screen` | `"main"` | `"main"`, `"builtin"` or `"all"` |
-| `level` | `"floating"` | Stacking order, from lowest: `"desktop"`, `"normal"`, `"floating"`, `"popover"`, `"status"`, `"above-menu"`, `"menu"`, `"overlay"` |
-| `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible over full-screen apps |
-| `clickThrough` | `false` | `true` lets all clicks pass through; `"auto"` only passes clicks on transparent areas |
-| `onClickOutside` | | Runs when you click anywhere outside the window |
+| `id` | Widget filename | Identifier for CSS `#id`, `quickzsh ctl`, and `quickzsh edit reset` |
+| `at` | `"top-right"` (or `"top-left"` if `x`/`y` set) | Anchor (`top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right`, `notch`) or `[x, y]` in points or `"50%"` |
+| `anchor`, `x`, `y` | | Lower-level equivalents of `at` |
+| `marginX`, `marginY` | `16` | Inset from the visible screen edge for named anchors |
+| `width`, `height` | Fits content | Fixed size in points; `width` also accepts a screen percentage such as `"100%"` |
+| `screen` | `"main"` | `"main"`, `"builtin"`, or `"all"` |
+| `level` | `"floating"` (`"overlay"` for `Overlay`) | Stacking order, lowest to highest: `"desktop"`, `"normal"`, `"floating"`, `"popover"`, `"status"`, `"above-menu"`, `"menu"`, `"overlay"` |
+| `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible on native macOS full-screen Spaces |
+| `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
+| `onClickOutside` | | Called when the user clicks anywhere outside the window |
 | `draggable` | `false` | Allow dragging outside edit mode |
-| `rememberPosition` | `true` | `false` stops the window moving in edit mode |
-| `glass` | | `true`, `false` or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
-| `appearance` | | Force `"dark"` or `"light"` |
-| `shadow` | | Show a window shadow |
-| `suppressMenuBar` | `false` | Hide the macOS menu bar behind the window |
+| `rememberPosition` | `true` | `false` prevents dragging in edit mode and ignores saved positions |
+| `glass` / `blur` | | `true` (`"hud"`), `false` (off), or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
+| `appearance` | System | Force `"dark"` or `"light"` |
+| `shadow` | `true` when glass is set | Window drop shadow |
+| `suppressMenuBar` | `false` | Temporarily fade the macOS menu bar while hovering the window's top zone |
 
-They also accept `padding`, `gap`, `align`, `justify`, `background`, `gradient`, `radius`, `borderColor`, `borderWidth`, `opacity`, `spring`, `enter` and `exit` from [Style props](#style-props).
+Windows also accept layout and visual props (`padding`, `gap`, `align`, `justify`, `background`, `gradient`, `gradientDirection`, `radius`, `borderColor`, `borderWidth`, `opacity`, `spring`, `enter`, `exit`, plus shorthands `p`, `px`, `py`, `w`, `h`, `bg`, `r`, `class`).
 
-- **`Pill`** and **`Card`** add glass, a border, a shadow, padding and rounded corners. They also accept text styles, `hover`, `press`, `animate` and mouse events.
-- **`Card`** adds `title`, `subtitle`, `icon` and `accent`.
-- **`Surface`** has no padding or glass until you add it.
-- **`Overlay`** covers the screen and lets clicks through. Set `clickThrough="auto"` if it contains buttons.
+- **`Pill`** and **`Card`** apply theme defaults (`--glass`, `--border`, `--radius`, `--gap`, `--pill-px`/`--pill-py` or `--card-pad`), shadow, text inheritance, `hover`, `press`, `animate`, `delay`, and mouse handlers.
+- **`Card`** adds header props: `title`, `subtitle`, `icon`, and `accent`.
+- **`Surface`** is bare until you style it.
+- **`Overlay`** spans the full screen (`fullscreen: true`), uses `level="overlay"`, and passes clicks through by default; set `clickThrough="auto"` if it has interactive children.
 
-If one widget file returns several windows without an `id`, the first uses the filename and the rest add `-2`, `-3` and so on.
+When a single widget file returns multiple windows without explicit `id`s, the first uses the filename and the rest get `-2`, `-3`, and so on.
 
-## Content
+## Content components
 
-| Component | Props |
-| --- | --- |
-| `Row`, `Column` | Children side by side or stacked vertically |
-| `Stack` | Children on top of each other, centered |
-| `Box` | One child with a background, border or fixed size. Use `Row`, `Column` or `Stack` for several children |
-| `Spacer` | Fills the free space, or takes a fixed `width` or `height` |
-| `Text` | `size`, `weight`, `color`, `font`, `letterSpacing`, `textAlign`, `maxLines`, `tabular` (digits of equal width), `monospace` |
-| `Marquee` | Same as `Text`; scrolls when the text doesn't fit |
-| `Icon` | `name` (an [SF Symbols](https://developer.apple.com/sf-symbols/) name), `size`, `weight`, `color` |
-| `Image` | `src` (a web address or file path; `~/` works), `width`, `height`. Default size 48 × 48 |
-| `Button` | `label` or text inside it, `icon`, `onClick`, `active`, `tint`, `size`, `diameter` |
-| `Slider` | `value` from 0 to 1, `onChange` while dragging, `onCommit` on release, `fillColor`, `trackColor`, `baseHeight`, `hoverHeight`, `knobSize`, `showKnobOnHover` |
-| `Segmented` | `icons`, `value` (the selected index), `onChange(index)`, `fillColor`, `tint` |
-| `Equalizer` | `playing`, `color` |
-| `Badge` | `icon`, `color`, and content |
-| `Ring` | `value` from 0 to 1, `size`, `color`, `trackColor`, `strokeWidth`, `label`, `labelSize` |
-| `Bar` | `value` from 0 to 1, `width`, `height`, `color`, `trackColor` |
-| `Circle` | `size`, `fill`, `stroke`, `strokeWidth`, `progress` from 0 to 1, `trackColor`, `dash` |
-| `Path` | `d` (SVG path data), `viewBox`, `size`, `fill`, `stroke`, `strokeWidth`, `lineCap`, `lineJoin`, `dash`, `strokeStart`, `strokeEnd` |
-| `Line` | `x1`, `y1`, `x2`, `y2`, `stroke`, `strokeWidth`, `lineCap`, `dash` |
+| Component | Props | Notes |
+| --- | --- | --- |
+| `Shell` | `children` | Root wrapper fragment |
+| `Widgets` | *(none)* | Mounts active files from `widgets/` |
+| `Row`, `Column` | Style props + `children` | Horizontal or vertical flex layout |
+| `Stack` | Style props + `children` | Overlapping children, centered |
+| `Box` | Style props + `children` | Single-child container (background, border, clip, fixed size). Use `Row`, `Column`, or `Stack` for multiple children |
+| `Spacer` | `width`, `height`, `flex` | Expands to fill free space, or reserves fixed space |
+| `Text` | `text` or children, `size`, `weight`, `color`, `font`, `letterSpacing`, `textAlign`, `maxLines`, `tabular`, `monospace` | `maxLines` defaults to `1`; overflowing single-line text truncates with `…` |
+| `Marquee` | Same as `Text` | Scrolls continuously when text exceeds its available width |
+| `Icon` | `name`, `size`, `weight`, `color` | Renders an [SF Symbols](https://developer.apple.com/sf-symbols/) glyph |
+| `Image` | `src`, `width`, `height` | Loads remote URLs or local paths (`~/` supported) asynchronously; default size 48 × 48 |
+| `Button` | `label` or children, `icon`, `onClick`, `active`, `tint`, `size`, `diameter` | Pill button when labeled, circular icon button when icon-only |
+| `Slider` | `value` (`0..1`), `onChange`, `onCommit`, `fillColor`, `trackColor`, `baseHeight`, `hoverHeight`, `knobSize`, `showKnobOnHover` | Smooth interactive scrub bar |
+| `Segmented` | `icons`, `value` (index), `onChange(index)`, `fillColor`, `tint` | Sliding icon switcher |
+| `Equalizer` | `playing`, `color` | Animated audio level bars |
+| `Badge` | `icon`, `color`, `children` | Compact tinted pill tag |
+| `Ring` | `value` (`0..1`), `size`, `stroke`/`color`, `trackColor`, `strokeWidth`, `label`, `labelSize` | Circular progress gauge |
+| `Bar` | `value` (`0..1`), `width`, `height`, `color`, `trackColor` | Horizontal progress bar |
+| `Circle` | `size`, `fill`, `stroke`, `strokeWidth`, `lineCap`, `progress` (`0..1`), `trackColor`, `dash` | Vector circle / arc |
+| `Path` | `d`, `viewBox`, `size`, `fill`, `stroke`, `strokeWidth`, `lineCap`, `lineJoin`, `dash`, `strokeStart`, `strokeEnd` | SVG path (`M/L/H/V/C/S/Q/T/Z`) |
+| `Line` | `x1`, `y1`, `x2`, `y2`, `stroke`, `strokeWidth`, `lineCap`, `dash` | Vector line segment |
 
-Font weights are `"ultralight"`, `"thin"`, `"light"`, `"regular"`, `"medium"`, `"semibold"`, `"bold"` and `"heavy"`.
+Font weights: `"ultralight"`, `"thin"`, `"light"`, `"regular"`, `"medium"`, `"semibold"`, `"bold"`, `"heavy"`.
 
 ## Style props
 
-All content components accept these.
+All content components accept:
 
 | Group | Props |
 | --- | --- |
 | Size | `width`, `height`, `minWidth`, `maxWidth`, `minHeight`, `maxHeight`, `flex` |
 | Spacing | `padding`, `paddingX`, `paddingY`, `paddingTop`, `paddingRight`, `paddingBottom`, `paddingLeft`, `gap` |
 | Alignment | `align`: `"start"`, `"center"`, `"end"`, `"stretch"`. `justify`: `"start"`, `"center"`, `"end"`, `"between"`, `"around"` |
-| Exact position | `x`, `y`; or `position="absolute"` with `top`, `right`, `bottom`, `left` |
-| Look | `background`, `gradient` (a list of colors), `gradientDirection`, `borderColor`, `borderWidth`, `radius`, `earRadius` (curved top corners like the notch), `opacity`, `scale`, `rotation`, `clip` |
+| Positioning | `x`, `y`; or `position="absolute"` with `top`, `right`, `bottom`, `left` |
+| Appearance | `background`, `gradient` (`string[]`), `gradientDirection` (`"vertical"`, `"horizontal"`, `"diagonal"`), `borderColor`, `borderWidth`, `radius`, `earRadius` (concave top flares), `opacity`, `scale`, `rotation`, `clip` |
 | Shadow | `shadow`, `shadowColor`, `shadowRadius`, `shadowOpacity`, `shadowOffsetY` |
-| Motion | `spring`, `delay`, `enter`, `exit`, `hover`, `press`, `animate`, `animateDuration`. See [Animation](WIDGETS.md#animation) |
-| Mouse | `onClick`, `onRightClick`, `onScroll(deltaY)`, `onHoverStart`, `onHoverEnd`, `cursor` |
-| Names | `id`, `className` |
+| Motion | `spring`, `delay`, `enter`, `exit`, `hover`, `press`, `animate`, `animateDuration` |
+| Pointer | `onClick`, `onRightClick`, `onScroll(deltaY)`, `onHoverStart`, `onHoverEnd`, `cursor` (`"auto"`, `"default"`, `"pointer"`) |
+| Identity | `id`, `className` |
 
-Short forms: `p`, `px`, `py`, `w`, `h`, `bg`, `r` and `class`.
+Shorthands: `p`, `px`, `py`, `w`, `h`, `bg`, `r`, `class`.
 
 ## Colors
 
-Use `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgba(r, g, b, a)` or one of these names:
+Colors accept `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgba(r, g, b, a)`, or built-in palette tokens:
 
-| Name | Color |
+| Token | Meaning |
 | --- | --- |
-| `primary`, `dim`, `faint` | Off-white at full, 56% and 30% strength |
-| `surface`, `track`, `rim` | White at 10%, 18% and 11%, for backgrounds, tracks and borders |
-| `ink` | Near-black, for text on light backgrounds |
-| `notch`, `black`, `white`, `clear` | As named |
-| `accent` | A fixed green |
+| `primary`, `dim`, `faint` | Off-white at 100%, 56%, and 30% opacity |
+| `surface`, `track`, `rim` | White at 10%, 18%, and 11% opacity |
+| `ink` | Near-black for text on light surfaces |
+| `notch`, `black`, `white`, `clear` | Literal colors |
+| `accent` | Fixed green token (independent of CSS `--accent`) |
 
-The name `accent` doesn't follow `--accent` in `style.css`. To use your theme color, write `var(--accent)` in CSS or `getThemeVar("--accent")` in a component.
+To use your `--accent` variable from `style.css` inside TSX, call `getThemeVar("--accent", "#34d399")`.
 
 ## Hooks
 
-Call hooks inside a component, never at the top level of a file.
+Call hooks only at the top level of a component function.
 
-### Live data
+### Live OS and hardware data
+
+Native monitors activate lazily when subscribed and emit current values immediately on startup and reload.
+
+| Hook | Update source | Returns |
+| --- | --- | --- |
+| `useClock(intervalMs = 1000)` | Timer in Bun | `time`, `timeWithSeconds`, `weekday`, `date`, `now` (`Date`) |
+| `useBattery()` | IOKit power source & Low Power notifications | `percent`, `charging`, `pluggedIn`, `lowPowerMode`, `hasBattery` |
+| `useSystemStats()` | 2 s timer | `cpu` (`0..100`), `memoryPercent` (`0..100`), `memoryUsedGB`, `memoryTotalGB` |
+| `useDisk()` | 15 s timer | `freeGB`, `usedGB`, `totalGB`, `usedPercent`, `path` |
+| `useNetwork()` | `NWPathMonitor` events | `connected`, `interfaceType`, `interfaceName`, `ip`, `isExpensive`, `isConstrained` |
+| `useAudio()` | Core Audio property listeners | `volume` (`0..100`), `muted`, `deviceName` |
+| `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
+| `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
+| `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
+
+`Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
+
+### Files and shell commands
 
 | Hook | Returns |
 | --- | --- |
-| `useClock(intervalMs = 1000)` | `time`, `timeWithSeconds`, `weekday`, `date`, `now` (a `Date`) |
-| `useBattery()` | `percent`, `charging`, `pluggedIn`, `lowPowerMode`, `hasBattery` |
-| `useSystemStats()` | `cpu` and `memoryPercent` from 0 to 100, `memoryUsedGB`, `memoryTotalGB` |
-| `useDisk()` | `freeGB`, `usedGB`, `totalGB`, `usedPercent`, `path` |
-| `useNetwork()` | `connected`, `interfaceType`, `interfaceName`, `ip`, `isExpensive`, `isConstrained` |
-| `useAudio()` | `volume` from 0 to 100, `muted`, `deviceName` |
-| `useFrontApp()` | `name`, `bundleId` |
-| `useAppearance()` | `dark`, `accentColor` |
-| `useScreen()` | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
+| `useFile(path)` | `{ content, exists, error }` — watches the file and re-renders on edits (`~/` supported) |
+| `useCommand(command, intervalMs?)` | `{ stdout, stderr, exitCode, loading, refresh }` — runs once if `intervalMs` is omitted |
 
-`Ring` and `Bar` expect 0 to 1, so divide percentages by 100: `<Ring value={cpu / 100} />`.
+### State and context
 
-### Files and commands
-
-| Hook | Returns |
-| --- | --- |
-| `useFile(path)` | `content`, `exists`, `error`. Updates when the file changes |
-| `useCommand(command, intervalMs?)` | `stdout`, `stderr`, `exitCode`, `loading`, `refresh()`. Runs once if you leave out the interval |
-
-### State
-
-`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext` and `useContext` work as in React. `useInterval(callback, intervalMs)` repeats a function.
+`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, and `useInterval(callback, intervalMs)`.
 
 ### Control
 
-`useControl(id, handler)` receives the words after `quickzsh ctl <id>` as a list. Text you return is printed in the terminal. Handlers must reply within 1.5 seconds.
+`useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
 
 ## CSS
 
-`~/.config/quickzsh/style.css` applies to everything. Props set in a component override it.
+`~/.config/quickzsh/style.css` is parsed by quickzsh's own lightweight CSS engine (not a browser). Explicit JSX props override CSS.
 
 ### Theme variables
 
-`Pill`, `Card`, `Ring`, `Bar` and `Badge` read these from `:root`:
+Read by `Pill`, `Card`, `Ring`, `Bar`, and `Badge` from `:root`:
 
 | Variable | Default | Used for |
 | --- | --- | --- |
-| `--accent` | `#34d399` | Rings, bars, badges and card icons |
-| `--glass` | `hud` | Background material |
-| `--border` | `#ffffff1c` | Border color |
-| `--radius` | `16px` | Corner radius |
-| `--gap` | `8px` | Space between children |
-| `--pill-px`, `--pill-py` | `12px`, `7px` | Pill padding |
+| `--accent` | `#34d399` | Rings, bars, badges, and card icons |
+| `--glass` | `hud` | Default glass material |
+| `--border` | `#ffffff1c` | Default border color |
+| `--radius` | `16px` | Default corner radius |
+| `--gap` | `8px` | Default child gap |
+| `--pill-px`, `--pill-py` | `12px`, `7px` | Pill horizontal and vertical padding |
 | `--card-pad` | `14px` | Card padding |
 
-You can add your own variables and read them with `var(--name, fallback)`.
+Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getThemeNumber`.
 
-### Selectors
+### Supported selectors
 
-`#id`, `.class`, tags (`surface`, `pill`, `card`, `badge`, `row`, `column`, `box`, `text`, `icon`, `button`, `circle`, `path`, `line`), nested selectors such as `#hello text`, and `:hover` and `:active`.
+`#id`, `.class`, tag names (`surface`, `pill`, `card`, `badge`, `row`, `column`, `stack`, `box`, `text`, `marquee`, `icon`, `button`, `slider`, `segmented`, `equalizer`, `image`, `circle`, `path`, `line`), descendant chains (e.g., `#hello text`), and `:hover` / `:active` (limited to visual patch keys: `opacity`, `scale`, `rotation`, `offsetX`/`offsetY`, `background`, `borderColor`, `radius`).
 
-### Properties
+### Supported properties
 
 | Group | Properties |
 | --- | --- |
-| Size | `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height`, `flex` |
-| Spacing | `padding` (1, 2 or 4 values), `padding-top` and the other sides, `padding-x`, `padding-y`, `gap` |
-| Alignment | `align-items`, `justify-content` |
-| Position in a window | `position`, `top`, `right`, `bottom`, `left`, `x`, `y` |
-| Look | `background`, `linear-gradient(...)`, `border`, `border-color`, `border-width`, `border-radius`, `opacity`, `overflow`, `box-shadow`, `backdrop-filter`, `transform`, `fill`, `stroke`, `stroke-width` |
+| Size | `width`, `height`, `min-width`, `max-width`, `min-height`, `max-height`, `flex` (points/px only; `%` is supported on `x` and `y`, not CSS `width`) |
+| Spacing | `padding` (1, 2, or 4 values), `padding-top`/`right`/`bottom`/`left`, `padding-x`, `padding-y`, `gap` |
+| Alignment | `align-items` / `align`, `justify-content` / `justify` |
+| Position | `position`, `top`, `right`, `bottom`, `left`, `x`, `y` |
+| Look | `background` / `background-color`, `linear-gradient(...)`, `border`, `border-color`, `border-width`, `border-radius` / `radius`, `opacity`, `overflow` (`hidden`/`clip` only), `box-shadow` / `shadow` (boolean toggle), `backdrop-filter` / `blur`, `transform` (`scale`, `rotate`, `translate`, `translateX`, `translateY`), `fill`, `stroke`, `stroke-width` |
 | Text | `color`, `font-size`, `font-weight`, `font-family`, `letter-spacing`, `text-align` |
 | Motion | `spring`, `enter`, `exit`, `delay`, `animate`, `animate-duration` |
-| Windows | `anchor`, `screen`, `margin-x`, `margin-y`, `level`, `show-in-fullscreen`, `click-through`, `draggable`, `remember-position`, `appearance` |
+| Windows | `anchor`, `screen`, `margin-x`, `margin-y`, `level`, `fullscreen`, `show-in-fullscreen`, `click-through`, `draggable`, `remember-position`, `appearance` |
 
-`box-shadow` only turns the shadow on or off. `backdrop-filter: blur(...)` always uses the `hud` material; write a material name to choose another.
+Note: `backdrop-filter: blur(...)` always selects the `hud` material; pass a material name (e.g., `backdrop-filter: popover;` or `blur: sidebar;`) to choose another.
 
-## Chainable functions
+## Chainable builder API
 
-For files without JSX: `pill`, `card`, `surface`, `overlay`, `row`, `col`, `stack`, `box`, `spacer`, `text`, `marquee`, `icon`, `btn`, `iconBtn`, `ring`, `bar`, `badge`, `circle`, `path`, `line`, `img`, `equalizer`, `slider` and `fragment`.
+For `.ts` files without JSX: `pill`, `card`, `surface`, `overlay`, `row`, `col`, `stack`, `box`, `spacer`, `text`, `marquee`, `icon`, `btn`, `iconBtn`, `ring`, `bar`, `badge`, `circle`, `path`, `line`, `img`, `equalizer`, `slider`, and `fragment`.
 
-Most props are methods with the same name. The main differences are `cls` for `className`, `bg` for `background`, `pad` for `padding`, `margin` for `marginX` and `marginY`, `rotate` for `rotation`, and `keyed` for `key`.
+Most methods match prop names. Shorter aliases include `cls` (`className`), `bg` (`background`), `pad` (`padding`), `margin(x, y?)` (`marginX`/`marginY`), `w`/`h`/`minW`/`maxW`/`minH`/`maxH`, `rotate` (`rotation`), `onHover(start?, end?)`, and `keyed` (`key`).
 
 ## Environment variables
 
-| Variable | Use |
+| Variable | Purpose |
 | --- | --- |
-| `QUICKZSH_CONFIG` | Path to a different `shell.tsx` |
-| `QUICKZSH_BUN` | Path to `bun` if it isn't found |
-| `QUICKZSH_RUNTIME` | Path to a different `runtime/` folder |
-| `QUICKZSH_SIGN_IDENTITY` | Code signing identity for `install.sh` |
+| `QUICKZSH_CONFIG` | Path to a custom `shell.tsx` |
+| `QUICKZSH_BUN` | Explicit path to the `bun` executable |
+| `QUICKZSH_RUNTIME` | Path to a custom `runtime/` directory |
+| `QUICKZSH_SIGN_IDENTITY` | Code-signing identity used by `scripts/install.sh` |
 
-The login item doesn't see variables from your terminal. To use another config there, run `quickzsh service install path/to/shell.tsx`.
+The LaunchAgent does not inherit terminal environment variables. Pass an explicit path to `quickzsh service install /path/to/shell.tsx` to pin a non-default config at login.
+
+## Limitations
+
+- **macOS 14+ only**; no Linux or Windows support.
+- **No keyboard focus or text inputs:** Windows are non-activating panels (`canBecomeKey = false`), so key presses (including `Escape`) are not delivered to widgets.
+- **No scrollable containers:** `overflow: hidden` clips only; there is no scroll view.
+- **Percentage `width` is window-only:** `"100%"` works on `Surface`/`Pill`/`Card` `width` props, not on child nodes or CSS `width`.
+- **Private SkyLight APIs:** Fullscreen-space visibility detection and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully if macOS changes them.
+- **Ad-hoc signing resets TCC permissions:** Sign with a persistent local certificate (`QuickZsh Local Signing` or `QUICKZSH_SIGN_IDENTITY`) to keep Bluetooth and Automation approvals across rebuilds.
+- **In-memory state resets on full reload:** Editing `shell.tsx`, shared helpers, or running `quickzsh reload` restarts the Bun worker; only dragged window positions persist on disk.
+- **`ctl` timeout:** `quickzsh ctl` commands time out after 1.5 seconds.
