@@ -31,7 +31,7 @@ Run `quickzsh doctor` anytime to confirm everything is healthy.
 ### Install from a DMG
 
 1. Install [Bun](https://bun.sh) if you don't have it.
-2. Open the DMG and drag QuickZsh to Applications.
+2. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest), open it and drag QuickZsh to Applications.
 3. Open QuickZsh from Applications.
 
 macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.

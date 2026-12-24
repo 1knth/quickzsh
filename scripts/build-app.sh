@@ -17,11 +17,12 @@ BIN_PATH="$(swift build -c release "$@" --show-bin-path)"
 mkdir -p "${APP_STAGE}/Contents/MacOS" "${APP_STAGE}/Contents/Resources/runtime" "${APP_STAGE}/Contents/Resources/examples"
 
 cp "${BIN_PATH}/quickzsh" "${APP_STAGE}/Contents/MacOS/quickzsh"
+strip -S "${APP_STAGE}/Contents/MacOS/quickzsh"
 chmod 755 "${APP_STAGE}/Contents/MacOS/quickzsh"
 
 rsync -a --exclude '*.test.ts' "${ROOT_DIR}/runtime/" "${APP_STAGE}/Contents/Resources/runtime/"
 rsync -a "${ROOT_DIR}/examples/" "${APP_STAGE}/Contents/Resources/examples/"
-cp "${ROOT_DIR}/assets/QuickZsh.icns" "${APP_STAGE}/Contents/Resources/QuickZsh.icns"
+cp "${ROOT_DIR}/assets/QuickZsh.icns" "${ROOT_DIR}/LICENSE" "${APP_STAGE}/Contents/Resources/"
 
 cat > "${APP_STAGE}/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -45,7 +46,7 @@ cat > "${APP_STAGE}/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.0</string>
+  <string>0.3.0</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>LSMinimumSystemVersion</key>
