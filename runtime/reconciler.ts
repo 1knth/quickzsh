@@ -103,6 +103,7 @@ const hotkeyHandlers = new Map<string, () => void>();
 let lastSentHotkeys = "";
 let menuBar = { menuBarIcon: true, themes: [] as MenuBarTheme[] };
 let lastSentMenuBar = "";
+let lastSentFullscreen = false;
 const componentIds = new WeakMap<ComponentFn, number>();
 const visited = new Set<string>();
 const visitedProviders = new Set<string>();
@@ -395,6 +396,12 @@ export function useHotkeys(bindings: Record<string, () => void>) {
 
 export function setMenuBar(changes: Partial<typeof menuBar>) {
   menuBar = { ...menuBar, ...changes };
+}
+
+export function setWindowManagerFullscreen(fullscreen: boolean) {
+  if (!root || fullscreen === lastSentFullscreen) return;
+  lastSentFullscreen = fullscreen;
+  root.send({ type: "fullscreen", fullscreen });
 }
 
 function syncMenuBar() {
@@ -1324,6 +1331,8 @@ export function renderTree(vnode: VNode) {
 export function unmount() {
   if (lastSentHotkeys) root?.send({ type: "hotkeys", hotkeys: [] });
   lastSentHotkeys = "";
+  if (lastSentFullscreen) root?.send({ type: "fullscreen", fullscreen: false });
+  lastSentFullscreen = false;
   menuBar = { menuBarIcon: true, themes: [] };
   lastSentMenuBar = "";
   root = null;

@@ -14,6 +14,7 @@ import {
   type TextAlign,
 } from "./protocol";
 import { setMenuBar } from "./reconciler";
+import { useFullscreenSync } from "./wm";
 
 export type TextContent = string | number | boolean | null | undefined | TextContent[];
 export type AtPosition = Anchor | [CoordValue, CoordValue];
@@ -320,7 +321,7 @@ function textPrimitive(type: NodeType) {
   });
 }
 
-export const Shell = stateless(function Shell({
+export function Shell({
   children,
   menuBarIcon = true,
 }: {
@@ -328,8 +329,9 @@ export const Shell = stateless(function Shell({
   menuBarIcon?: boolean;
 }): VNode {
   setMenuBar({ menuBarIcon });
+  useFullscreenSync();
   return jsx(Fragment, { children });
-});
+}
 
 export const Surface = stateless(function Surface(props: SurfaceProps): VNode {
   return jsx("surface", normalizeSurfaceProps(props));

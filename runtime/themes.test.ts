@@ -454,4 +454,44 @@ describe("taskbar", () => {
     await handleMessage({ type: "event", handlerId: quit.onClick });
     expect(messages).toContainEqual({ type: "window", action: "quit", pid: 42 });
   });
+
+  test("reports window manager fullscreen to the host without unmounting the bar", async () => {
+    const listeners = new Set<(state: WindowManagerState) => void>();
+    const base = { ...EMPTY_WINDOW_MANAGER_STATE, connected: true };
+    const publish = (state: WindowManagerState) => listeners.forEach((listener) => listener(state));
+    registerWindowManager({
+      id: "test-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => base,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        listener(base);
+        return () => listeners.delete(listener);
+      },
+      focusWorkspace: () => {},
+    });
+    setWindowManager("test-wm");
+    try {
+      const messages: RuntimeMessage[] = [];
+      render(jsx(Taskbar, { hideDock: true }), (message) => messages.push(message));
+      await flush();
+      expect(lastCommit(messages)!.surfaces.map((surface) => surface.id)).toEqual(["taskbar"]);
+
+      publish({ ...base, fullscreen: true });
+      await flush();
+      expect(messages.filter((message) => message.type === "fullscreen")).toEqual([{ type: "fullscreen", fullscreen: true }]);
+      expect(lastCommit(messages)!.surfaces[0]!.surface!.replacesDock).toBe(true);
+
+      publish({ ...base, fullscreen: false });
+      await flush();
+      expect(messages.filter((message) => message.type === "fullscreen")).toEqual([
+        { type: "fullscreen", fullscreen: true },
+        { type: "fullscreen", fullscreen: false },
+      ]);
+    } finally {
+      unmount();
+      unregisterWindowManager("test-wm");
+    }
+  });
 });

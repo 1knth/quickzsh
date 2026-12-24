@@ -15,6 +15,7 @@ final class RuntimeBridge {
     var onWindowCommand: ((WindowCommand) -> Void)?
     var onHotkeys: ((Set<String>) -> Void)?
     var onMenuBar: ((Bool, [MenuBarTheme]) -> Void)?
+    var onFullscreen: ((Bool) -> Void)?
 
     private var process: Process?
     private var stdinPipe: Pipe?
@@ -103,6 +104,7 @@ final class RuntimeBridge {
         let gen = workerGen
         onSubscribe?([])
         onHotkeys?([])
+        onFullscreen?(false)
 
         if let oldProc, oldProc.isRunning {
             writeQueue.async { [encoder] in
@@ -251,6 +253,8 @@ final class RuntimeBridge {
             onHotkeys?(Set(msg.hotkeys ?? []))
         case "menuBar":
             onMenuBar?(msg.menuBarIcon ?? true, msg.themes ?? [])
+        case "fullscreen":
+            onFullscreen?(msg.fullscreen ?? false)
         case "window":
             if let command = msg.windowCommand {
                 onWindowCommand?(command)

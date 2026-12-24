@@ -1,4 +1,4 @@
-import { useEffect, useState } from "../reconciler";
+import { setWindowManagerFullscreen, useEffect, useState } from "../reconciler";
 import { ringConnector } from "./ring";
 import {
   EMPTY_WINDOW_MANAGER_STATE,
@@ -9,9 +9,49 @@ import {
 
 const connectors: WindowManagerConnector[] = [ringConnector];
 const registryListeners = new Set<() => void>();
+const connectorSubs = new Map<
+  WindowManagerConnector,
+  { listeners: Set<(state: WindowManagerState) => void>; unsub: () => void }
+>();
 let preferredId: string | null = null;
 
+function subscribeConnector(
+  connector: WindowManagerConnector,
+  listener: (state: WindowManagerState) => void,
+): () => void {
+  let entry = connectorSubs.get(connector);
+  if (!entry) {
+    const listeners = new Set<(state: WindowManagerState) => void>();
+    const unsub = connector.subscribe((state) => {
+      if (connector === getWindowManager()) {
+        setWindowManagerFullscreen(state.fullscreen);
+      }
+      for (const notify of listeners) notify(state);
+    });
+    entry = { listeners, unsub };
+    connectorSubs.set(connector, entry);
+  }
+  entry.listeners.add(listener);
+  const current = connector.getState();
+  if (connector === getWindowManager()) {
+    setWindowManagerFullscreen(current.fullscreen);
+  }
+  listener(current);
+  return () => {
+    entry.listeners.delete(listener);
+    if (entry.listeners.size === 0 && connectorSubs.get(connector) === entry) {
+      connectorSubs.delete(connector);
+      entry.unsub();
+      if (!getWindowManager() || connector === getWindowManager()) {
+        setWindowManagerFullscreen(false);
+      }
+    }
+  };
+}
+
 function notifyRegistry() {
+  const active = getWindowManager();
+  setWindowManagerFullscreen(active ? active.getState().fullscreen : false);
   for (const listener of registryListeners) {
     listener();
   }
@@ -54,6 +94,24 @@ export function getWindowManager(id?: string): WindowManagerConnector | null {
   return connectors.find((connector) => connector.isAvailable()) ?? null;
 }
 
+export function useFullscreenSync() {
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    const sync = () => {
+      unsubscribe?.();
+      const connector = getWindowManager();
+      unsubscribe = connector ? subscribeConnector(connector, () => {}) : undefined;
+      if (!connector) setWindowManagerFullscreen(false);
+    };
+    sync();
+    registryListeners.add(sync);
+    return () => {
+      registryListeners.delete(sync);
+      unsubscribe?.();
+    };
+  }, []);
+}
+
 export function useWindowManager(id?: string): WindowManagerSnapshot {
   const [, setVersion] = useState(0);
 
@@ -73,7 +131,7 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
       setState(EMPTY_WINDOW_MANAGER_STATE);
       return;
     }
-    return connector.subscribe(setState);
+    return subscribeConnector(connector, setState);
   }, [connector]);
 
   return {
