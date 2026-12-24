@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - The welcome guide's layout step is done only after Edit Layout is turned off, and tells you to turn it off.
+- The outline and shadow of the theme picker, and of other windows that animate in, appear and grow with the window instead of lagging behind it.
 
 ## 0.3.1 - 2026-12-24
 

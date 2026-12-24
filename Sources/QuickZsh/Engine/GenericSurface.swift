@@ -672,12 +672,12 @@ private final class GenericSurfaceView: NSView {
             offsetY: surfaceOffsetYSpring?.value ?? 0
         )
         CATransaction.commit()
+        window?.invalidateShadow()
         if !active && exitCompletion == nil {
             surfaceOpacitySpring = nil
             surfaceScaleSpring = nil
             surfaceOffsetXSpring = nil
             surfaceOffsetYSpring = nil
-            window?.invalidateShadow()
         }
         return active
     }
