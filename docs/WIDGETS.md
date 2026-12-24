@@ -44,7 +44,7 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 ### How hot reload behaves
 
 - Editing **`style.css`** re-evaluates CSS and patches mounted windows in place without losing state.
-- Editing a **top-level file in `widgets/`** reloads only that widget. It and the other widgets keep their state.
+- Editing a **top-level file in `widgets/`** reloads only that widget. No widget loses its state.
 - Editing **`shell.tsx`** remounts the tree; editing `themes/` or `widgets/_*`, or running **`quickzsh reload`**, restarts the Bun worker. In both cases in-memory React state (`useState`, `useRef`) resets, while dragged window positions stay saved on disk.
 
 ## Windows vs. content

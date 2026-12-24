@@ -124,7 +124,7 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 
 - **Non-activating panels:** Every surface runs in a `SurfacePanel` (`NSPanel` with `[.borderless, .nonactivatingPanel]`, `canBecomeKey = false`, `canBecomeMain = false`, and `[.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`), so widgets stay available across Spaces without interrupting focus or keyboard input in active apps.
 - **Screen targeting & sizing:** Surfaces support `"main"`, `"primary"`, `"builtin"`, and `"all"` screens, named anchors, point/percentage `[x, y]` coordinates, percentage `width` (e.g., `"100%"`), and automatic re-anchoring on `NSApplication.didChangeScreenParametersNotification`.
-- **Opening:** A window's `enter` scale and offset are critically damped, whatever its spring, because anything drawn past the panel's edge would be cut off.
+- **Opening:** Windows reach their final size and position without bouncing past them, whatever `spring` they use. macOS can't draw outside a window, so a bounce would cut off its edges.
 - **Private APIs:** `FullscreenSpace` and `MenuBarGuard` resolve private `SkyLight.framework` functions dynamically via `dlopen`/`dlsym`. Because lookup is dynamic and nil-guarded, missing symbols on future macOS versions degrade cleanly without crashing the host.
 
 ## Testing & Verification Boundaries

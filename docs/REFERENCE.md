@@ -58,7 +58,7 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
 | `onClickOutside` | | Called when the user clicks anywhere outside the window |
 | `draggable` | `false` | Allow dragging outside edit mode |
-| `radius` | `12` (`--radius` for `Pill` and `Card`, `0` for `Overlay`) | Corner radius |
+| `radius` | `12` | Corner radius. `Pill` and `Card` use `--radius` instead, and `Overlay` uses `0` |
 | `reserveSpace` | `false` | Shorten windows that would sit under this bottom bar (needs Accessibility) |
 | `replacesDock` | `false` | Hide the Dock while this window is on screen; restarts the Dock |
 | `rememberPosition` | `true` | `false` prevents dragging in edit mode and ignores saved positions |
@@ -159,13 +159,15 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 `Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
 
-`useWindows()` lists running apps. Their `windows` (`id`, `title`, `focused`, `minimized`, `fullscreen`) stay empty until QuickZsh has the Accessibility permission and `trusted` is `true`. Act on them with:
+`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. The list is empty until you give QuickZsh the Accessibility permission; `trusted` is `true` once you have.
+
+These functions control other apps and their windows. `windowId` is a window's `id`, and `pid` is an app's `pid`:
 
 | Function | What it does |
 | --- | --- |
 | `requestWindowAccess()` | Ask macOS for the Accessibility permission |
-| `controlWindow(windowId, action)` | `"focus"`, `"minimize"`, `"close"`, `"fullscreen"` (toggles) or `"next-display"` |
-| `placeWindow(windowId, [x, y, width, height])` | Move and resize a window, as fractions (`0` to `1`) of the usable part of its display |
+| `controlWindow(windowId, action)` | `"focus"`, `"minimize"`, `"close"`, `"fullscreen"` (enters or leaves full screen) or `"next-display"` |
+| `placeWindow(windowId, [x, y, width, height])` | Move and resize a window. The numbers go from `0` to `1`, as a share of the display without the menu bar and Dock: `[0, 0, 0.5, 1]` is the left half |
 | `controlApp(pid, action)` | `"hide"`, `"unhide"`, `"quit"` or `"force-quit"` |
 
 ### Files and shell commands
@@ -202,7 +204,7 @@ To contribute a built-in connector for another macOS window manager, see [CONTRI
 
 ## Ready-made parts
 
-Import these from `"quickzsh/parts"`. `colors` takes any of the colors listed in the matching starter theme.
+Import these from `"quickzsh/parts"`. For the names you can use in `colors`, see the starter theme with the same bar, such as `themes/taskbar.tsx`.
 
 | Part | Props |
 | --- | --- |
@@ -249,7 +251,7 @@ Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getTheme
 | Motion | `spring`, `enter`, `exit`, `delay`, `animate`, `animate-duration` |
 | Windows | `anchor`, `screen`, `margin-x`, `margin-y`, `level`, `fullscreen`, `show-in-fullscreen`, `click-through`, `draggable`, `remember-position`, `appearance` |
 
-`click-through` is only `true` or `false` in CSS; use the `clickThrough="auto"` prop for transparent areas.
+In CSS, `click-through` can only be `true` or `false`. For `"auto"`, use the `clickThrough` prop.
 
 Note: `backdrop-filter: blur(...)` always selects the `hud` material; pass a material name (e.g., `backdrop-filter: popover;` or `blur: sidebar;`) to choose another.
 

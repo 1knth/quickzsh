@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `useWindowManager()` reports each workspace's windows, the current layout and its shortcuts, and can focus a window, set the layout and toggle full screen.
 
 ### Changed
-- Bars are ready for a ring-wm `reserve` command that leaves your own Ring gaps alone. No ring-wm release has it yet, so for now QuickZsh still sets the top and bottom gaps.
+- QuickZsh can now use ring-wm's upcoming `reserve` command, which keeps windows clear of a bar without changing your Ring gaps. No ring-wm release includes it yet. Until one does, a bottom bar still replaces the top and bottom gaps from your Ring config.
 
 ## 0.3.2 - 2026-12-24
 

@@ -109,7 +109,7 @@ Everything you edit lives in one folder:
 └── .env                      # Optional Spotify credentials (never committed)
 ```
 
-Saving `style.css` or any file in `widgets/` updates your screen live and keeps counters and open menus. Editing `shell.tsx` or files in `themes/` reloads everything automatically.
+Saving `style.css` or a widget updates the screen without resetting anything. Saving `shell.tsx` or a theme restarts every widget, so counters and open menus reset.
 
 ## 6. First customizations
 
@@ -163,7 +163,7 @@ export default function Mine() {
 
 `quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock` and `NotchIsland`. The starter themes list every color you can change.
 
-A theme can also export a `summary`, a `preview` and `css`, all optional. Export `available` as `false` to leave a theme out, for example when an app it needs is missing. If it grows, make it a folder: `themes/mybar/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
+A theme can also export a `summary`, a `preview` and `css`, all optional. To hide a theme when an app it needs is missing, export `available` as `false`. To split a theme into several files, make it a folder: `themes/mybar/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
 
 ### Choose where a window goes
 
@@ -230,7 +230,7 @@ weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
 
 ### Connect Spotify to the notch island
 
-The music tab shows what is playing in Spotify. It doesn't support Apple Music. It says "Nothing playing" until you add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
+The music tab works with Spotify only, not Apple Music. To connect it, add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
 
 ### Make and place your first widget
 
@@ -266,7 +266,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - Step left / right: `quickzsh theme previous` / `quickzsh theme next`
 - Confirm selection: `quickzsh theme choose`
 
-**Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and room for bottom bars. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
+**Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and keeping windows clear of bottom bars. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## 8. Good to know
 
@@ -294,7 +294,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
 - `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
-- With ring-wm, that space comes from Ring's top and bottom gaps, so QuickZsh replaces the ones in your Ring config. To get yours back, quit QuickZsh and reload Ring's config.
+- With ring-wm, a bottom bar replaces the top and bottom gaps from your Ring config. To get your gaps back, quit QuickZsh, then reload Ring's config.
 - Windows are hidden while an app is in full screen. Add `showInFullscreen` to keep one visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the main display, or `screen="all"` to show it on each.
 - Widgets can't be typed into. Use `useHotkeys` for shortcuts.

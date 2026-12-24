@@ -99,11 +99,11 @@ EOF
   chmod 600 ~/.config/quickzsh/.env
   echo "Saved"
 else
-  echo "Spotify didn't accept it: $RESPONSE"
+  echo "Spotify rejected the request: $RESPONSE"
 fi
 ```
 
-Each code works once and expires quickly. If it wasn't accepted, repeat step 2 and try again.
+`Saved` means it worked. If Spotify rejected the request, check your Client Secret, then repeat step 2 to get a new code. Each code works only once and expires quickly.
 
 ### 4. Reload
 
