@@ -10,7 +10,7 @@ Write native macOS status bars, notch islands, and desktop widgets in React-styl
 | **Gruvbox vertical bar** | **Rosé Pine bar and dashboard** |
 | ![Gruvbox vertical bar with workspaces, gauges and a clock on macOS, beside its TSX source in Ghostty](docs/images/gruvbox.webp) | ![Rosé Pine top bar with an open dashboard on macOS, beside its TSX source in Ghostty](docs/images/rose-pine.webp) |
 
-Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpapers, windows, clock, workspaces, open apps and system readings are staged for the screenshots. These four are examples of what you can build. The themes that come with quickzsh are listed under [Themes](#themes).
+These are real quickzsh bars, drawn by the app from the TSX shown beside them. The desktops around them were set up for the pictures, with sample values for things like the clock, battery and CPU. You can build any of these yourself, or start from the [themes that come with quickzsh](#themes).
 
 ## Features
 
