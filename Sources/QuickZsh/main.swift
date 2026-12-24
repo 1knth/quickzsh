@@ -529,6 +529,8 @@ case "theme", "themes", "profile", "profiles":
 case "ctl":
     let sub = Array(args.dropFirst())
     exit(ControlServer.send(["ctl"] + sub))
+case nil where getppid() == 1:
+    exit(FirstOpen.run())
 case "run", nil:
     runDaemon(explicitEntry: (cmd == "run" && args.count > 1) ? args[1] : nil)
 default:

@@ -28,6 +28,16 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
 Run `quickzsh doctor` anytime to confirm everything is healthy.
 
+### Install from a DMG
+
+1. Install [Bun](https://bun.sh) if you don't have it.
+2. Open the DMG and drag QuickZsh to Applications.
+3. Open QuickZsh from Applications.
+
+macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
+
+Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon or window of its own, so the bars appearing is the sign that it worked. To update, run `quickzsh stop`, replace the app in Applications and open it again.
+
 ## 3. What's on screen right now
 
 QuickZsh starts with three themes:
