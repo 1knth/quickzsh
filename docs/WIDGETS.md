@@ -1,6 +1,6 @@
 # Widgets
 
-A widget is a `.tsx`, `.jsx` or `.ts` file in `~/.config/quickzsh/widgets/` with a default export. Save the file and it appears on screen automatically.
+A widget is a `.tsx`, `.jsx`, `.ts` or `.js` file in `~/.config/quickzsh/widgets/` with a default export. Save the file and it appears on screen automatically.
 
 ```bash
 quickzsh new hello
@@ -34,7 +34,7 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 
 | Path | Behavior |
 | --- | --- |
-| `widgets/<name>.tsx`, `.jsx` or `.ts` | Auto-loaded as an active widget (test files and hidden files are ignored). A new setup includes the welcome guide, `welcome.tsx` |
+| `widgets/<name>.tsx`, `.jsx`, `.ts` or `.js` | Auto-loaded as an active widget (test files and hidden files are ignored). A new setup includes the welcome guide, `welcome.tsx` |
 | `widgets/_helper.ts`, `widgets/subdir/*.tsx` | Ignored by the auto-loader; import them from your widgets |
 | `themes/` | One file per theme, or a folder with an `index.tsx` |
 | `style.css` | Global stylesheet applied to every window and node |
@@ -44,8 +44,8 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 ### How hot reload behaves
 
 - Editing **`style.css`** re-evaluates CSS and patches mounted windows in place without losing state.
-- Editing a **top-level file in `widgets/`** reloads only that widget. No widget loses its state.
-- Editing **`shell.tsx`** remounts the tree; editing `themes/` or `widgets/_*`, or running **`quickzsh reload`**, restarts the Bun worker. In both cases in-memory React state (`useState`, `useRef`) resets, while dragged window positions stay saved on disk.
+- Editing a **top-level file in `widgets/`** restarts only that widget, so its state resets. Other widgets keep theirs.
+- Editing **`shell.tsx`** remounts the tree; editing `themes/` or `widgets/_*`, or running **`quickzsh reload`**, restarts the Bun worker. In both cases every widget's state (`useState`, `useRef`) resets. Dragged window positions, the chosen theme and taskbar pins stay saved on disk.
 
 ## Windows vs. content
 
@@ -231,7 +231,7 @@ export default () => pill(icon("sparkles").color("#34d399"), useClock().time).at
 
 ## Errors and troubleshooting
 
-When a widget throws during load or render, quickzsh displays an error card in the bottom-right corner naming the file and error, while keeping healthy widgets—and the last working version of the broken widget—visible. Run `quickzsh logs -f` for full stack traces.
+When a widget has an error, quickzsh shows a card in the bottom-right corner with the widget's name and the error, and the other widgets keep running. If the file can't load, for example because of a syntax error, the widget's last working version stays on screen. If the widget crashes while running, only the card shows. Run `quickzsh logs -f` for full stack traces.
 
 | Symptom | Cause & fix |
 | --- | --- |

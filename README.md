@@ -14,12 +14,12 @@ Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, 
 
 ## Features
 
-- **Instant hot reload:** Saving `style.css` or a widget updates the screen without resetting anything. Editing `shell.tsx`, a theme or a shared module restarts every widget, so counters and open menus reset. Window positions are kept.
+- **Instant hot reload:** Saving `style.css` updates the screen without resetting anything. Saving a widget restarts only that widget, so its counters and open menus reset. Saving `shell.tsx`, a theme or a shared module restarts every widget. Window positions are kept.
 - **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
 - **Visual placement with snap guides:** Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
 - **CSS theming & live themes:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch whole layouts with `Alt+P` or `quickzsh theme`.
-- **Fault isolation:** A syntax or runtime error in one widget pops an error card in the bottom-right corner while keeping its last working render and all healthy widgets running.
+- **Fault isolation:** If one widget has an error, the others keep running and a card in the bottom-right corner shows the problem. After a syntax error, the widget's last working version stays on screen too.
 - **Non-activating & fullscreen-aware:** Clicks, sliders, and scroll handlers never steal focus from your active app, and standard widgets hide automatically on native macOS full-screen Spaces.
 
 ## Install
@@ -105,7 +105,7 @@ export default function Minimal() {
 
 **Placing it:** `anchor` picks an edge or corner, and `marginX`/`marginY` (default `16`) set the gap from it. For an exact spot use `x` and `y`, which count from the top-left of the screen. See [Choose where a window goes](docs/GETTING_STARTED.md#choose-where-a-window-goes).
 
-The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. To hide a theme when an app it needs is missing, export `available` as `false`. To split a theme into several files, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete a theme's file to remove it.
+The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. To hide a theme when an app it needs is missing, export `available` as `false`. To split a theme into several files, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
 
 ```bash
 quickzsh theme              # open or close the picker
@@ -130,7 +130,7 @@ Two lightweight processes communicate over newline-delimited JSON on stdin/stdou
 These are the limits of quickzsh itself. For everyday surprises with files, bars, the Dock and displays, see [Good to know](docs/GETTING_STARTED.md#8-good-to-know).
 
 - **macOS 14+ only** (AppKit, Core Animation, Core Audio, IOKit, Network).
-- **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so keystrokes (including `Escape`) don't reach widgets—drive keyboard actions through `quickzsh ctl` or system-wide shortcuts with `useHotkeys`.
+- **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so key presses don't reach widgets, except shortcuts registered with `useHotkeys`. Other apps can trigger widget actions with `quickzsh ctl`.
 - **No scrollable containers:** `overflow: hidden` clips only; overflowing single-line `Text` truncates with `…` (use `Marquee` for scrolling text).
 - **Curated CSS subset:** Supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and `:root` variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private `SkyLight.framework` symbols for two optional behaviors:** Fullscreen-Space hiding and `suppressMenuBar` resolve private symbols dynamically and degrade cleanly if Apple changes them.

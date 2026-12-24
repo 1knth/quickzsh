@@ -104,12 +104,12 @@ Everything you edit lives in one folder:
 │   ├── float.tsx
 │   ├── taskbar.tsx
 │   └── workspace-dock.tsx    # Only listed when ring-wm is installed
-├── widgets/                  # Drop any .tsx, .jsx or .ts file here; saving shows it immediately
+├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
 └── .env                      # Optional Spotify credentials (never committed)
 ```
 
-Saving `style.css` or a widget updates the screen without resetting anything. Saving `shell.tsx` or a theme restarts every widget, so counters and open menus reset.
+Saving `style.css` updates the screen without resetting anything. Saving a widget restarts only that widget, so its counters and open menus reset. Saving `shell.tsx` or a theme restarts every widget.
 
 ## 6. First customizations
 
@@ -296,7 +296,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
 - With ring-wm, a bottom bar replaces the top and bottom gaps from your Ring config. To get your gaps back, quit QuickZsh, then reload Ring's config.
 - Windows are hidden while an app is in full screen. Add `showInFullscreen` to keep one visible.
-- With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the main display, or `screen="all"` to show it on each.
+- With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the display that has the menu bar in System Settings, or `screen="all"` to show it on every display.
 - Widgets can't be typed into. Use `useHotkeys` for shortcuts.
 
 ## 9. Troubleshooting

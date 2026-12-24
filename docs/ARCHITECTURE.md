@@ -94,7 +94,7 @@ Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
 `runtime/runner.ts` watches the config directory recursively with a 15 ms debounce:
 
 - **`style.css` only:** Recompiles the stylesheet in-process and forces a diff commit—all hook state survives.
-- **Top-level widget files:** Re-imports only the changed widget file with a cache-busting query string and reconciles—healthy widgets keep their state, and broken widgets retain their last working component alongside an inline error card.
+- **Top-level widget files:** Re-imports only the changed widget file with a cache-busting query string and reconciles. That widget's state resets and the others keep theirs. If the file can't load, its last working component stays on screen beside an error card.
 - **`shell.tsx`:** Unmounts and re-imports the entry module in-process (resetting hook state).
 - **Shared files (`themes/`, `widgets/_*`, subfolders) or `quickzsh reload`:** Sends `reloadRequest`, causing `RuntimeBridge` to tear down the worker, reset `SystemMonitor` subscriptions, and spawn a fresh Bun process.
 

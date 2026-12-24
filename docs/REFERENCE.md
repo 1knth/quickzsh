@@ -63,7 +63,7 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `replacesDock` | `false` | Hide the Dock while this window is on screen; restarts the Dock |
 | `rememberPosition` | `true` | `false` prevents dragging in edit mode and ignores saved positions |
 | `glass` / `blur` | | `true` (`"hud"`), `false` (off), or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
-| `appearance` | System | Force `"dark"` or `"light"` |
+| `appearance` | `"dark"` | `"dark"` or `"light"` tint for the window's `glass` or `blur`. It doesn't follow the system setting |
 | `shadow` | `true` when glass is set | Window drop shadow |
 | `suppressMenuBar` | `false` | Temporarily fade the macOS menu bar while hovering the window's top zone |
 
@@ -159,7 +159,7 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 `Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
 
-`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. The list is empty until you give QuickZsh the Accessibility permission; `trusted` is `true` once you have.
+`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you give QuickZsh the Accessibility permission, `trusted` is `false` and every `windows` list is empty.
 
 These functions control other apps and their windows. `windowId` is a window's `id`, and `pid` is an app's `pid`:
 
@@ -280,5 +280,5 @@ The LaunchAgent does not inherit terminal environment variables. Pass an explici
 - **Percentage `width` is window-only:** `"100%"` works on `Surface`/`Pill`/`Card` `width` props, not on child nodes or CSS `width`.
 - **Private SkyLight APIs:** Fullscreen-space visibility detection and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully if macOS changes them.
 - **Ad-hoc signing resets TCC permissions:** Sign with a persistent local certificate (`QuickZsh Local Signing` or `QUICKZSH_SIGN_IDENTITY`) to keep Bluetooth and Automation approvals across rebuilds.
-- **In-memory state resets on full reload:** Editing `shell.tsx`, a theme or a shared helper, or running `quickzsh reload`, resets `useState` and `useRef`; dragged window positions and the chosen theme stay saved on disk.
+- **State resets on reload:** Saving a widget resets that widget's `useState` and `useRef`. Saving `shell.tsx`, a theme or a shared helper, or running `quickzsh reload`, resets them for every widget. Dragged window positions, the chosen theme and taskbar pins stay saved on disk.
 - **`ctl` timeout:** `quickzsh ctl` commands time out after 1.5 seconds.
