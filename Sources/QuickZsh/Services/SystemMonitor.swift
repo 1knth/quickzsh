@@ -63,7 +63,7 @@ final class SystemMonitor {
         if removed.contains("network") { stopNetwork() }
         if removed.contains("audio") { stopAudio() }
         if removed.contains("appearance") { stopAppearance() }
-        if removed.contains("windows") { windowMonitor.stop() }
+        if removed.contains("windows") { windowMonitor.publishesUpdates = false }
 
         if added.contains("frontApp") { startFrontApp() }
         if added.contains("battery") { startBattery() }
@@ -73,7 +73,7 @@ final class SystemMonitor {
         if added.contains("network") { startNetwork() }
         if added.contains("audio") { startAudio() }
         if added.contains("appearance") { startAppearance() }
-        if added.contains("windows") { windowMonitor.start() }
+        if added.contains("windows") { windowMonitor.publishesUpdates = true }
     }
 
     func stop() {
@@ -86,7 +86,8 @@ final class SystemMonitor {
         stopNetwork()
         stopAudio()
         stopAppearance()
-        windowMonitor.stop()
+        windowMonitor.publishesUpdates = false
+        windowMonitor.reservedBottom = ReservedBottom()
     }
 
     private func startFrontApp() {

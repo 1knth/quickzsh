@@ -177,7 +177,7 @@ final class GenericSurfaceController {
         if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
             guard let self, !self.slots.contains(where: { $0.panel === event.window }) else { return event }
             self.fireClickOutside()
-            return event.type == .leftMouseDown ? nil : event
+            return event.type == .leftMouseDown && !event.modifierFlags.contains(.control) ? nil : event
         }) {
             clickOutsideMonitors.append(local)
         }
@@ -1044,6 +1044,10 @@ private final class GenericSurfaceView: NSView {
     override func mouseDown(with event: NSEvent) {
         if isEditing {
             editGrabPoint = event.locationInWindow
+            return
+        }
+        if event.modifierFlags.contains(.control) {
+            rightMouseDown(with: event)
             return
         }
         if !tree.handleMouseDown(at: convert(event.locationInWindow, from: nil)) {

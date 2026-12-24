@@ -112,6 +112,7 @@ describe("window manager connectors", () => {
         { name: "1", label: "1", focused: true, visible: true, urgent: false },
         { name: "code", label: "code", focused: false, visible: false, urgent: false },
       ],
+      tabs: [],
       mode: null,
       fullscreen: false,
     });
@@ -153,6 +154,7 @@ describe("window manager connectors", () => {
     custom.push({
       connected: true,
       workspaces: [{ name: "code", label: "code", focused: true, visible: true, urgent: false }],
+      tabs: [],
       mode: "resize",
       fullscreen: false,
     });
@@ -201,7 +203,7 @@ describe("window manager connectors", () => {
                 ]),
               );
             } else if (type === GET_BINDING_STATE) {
-              socket.write(encodeFrame(GET_BINDING_STATE, { name: "profiles" }));
+              socket.write(encodeFrame(GET_BINDING_STATE, { name: "resize" }));
             } else if (type === GET_TREE) {
               socket.write(
                 encodeFrame(GET_TREE, {
@@ -209,7 +211,12 @@ describe("window manager connectors", () => {
                   nodes: [
                     {
                       type: "workspace",
-                      nodes: [{ type: "con", focused: true, fullscreen_mode: 1 }],
+                      layout: "tabbed",
+                      focus: [12, 11],
+                      nodes: [
+                        { id: 11, type: "con", name: "Inbox", window: 1, window_properties: { class: "Mail" }, urgent: true },
+                        { id: 12, type: "con", name: "Draft", window: 2, window_properties: { class: "Notes" }, focused: true, fullscreen_mode: 1 },
+                      ],
                     },
                   ],
                 }),
@@ -223,9 +230,13 @@ describe("window manager connectors", () => {
     });
 
     try {
+      let lookups = 0;
       const connector = createRingConnector({
         binPath: fakeBin,
-        resolveSocketPath: async () => socketPath,
+        resolveSocketPath: async () => {
+          lookups += 1;
+          return socketPath;
+        },
       });
       expect(connector.isAvailable()).toBe(true);
       connector.setSpace?.(0, 30);
@@ -246,11 +257,16 @@ describe("window manager connectors", () => {
         ["2:web", "2", true, false],
         ["agent", "A", false, false],
       ]);
-      expect(latest.mode).toBe("profiles");
+      expect(latest.mode).toBe("resize");
       expect(latest.fullscreen).toBe(true);
+      expect(latest.tabs).toEqual([
+        { id: 11, title: "Inbox", app: "Mail", active: false, urgent: true },
+        { id: 12, title: "Draft", app: "Notes", active: true, urgent: false },
+      ]);
 
       connector.focusWorkspace('dev "1"');
-      connector.cycleWorkspace(-1);
+      connector.cycleWorkspace?.(-1);
+      connector.focusTab?.(11);
       connector.leaveMode?.();
       await Bun.sleep(20);
 
@@ -258,8 +274,15 @@ describe("window manager connectors", () => {
       expect(commands).toContain('workspace "dev \\"1\\""');
       expect(commands).toContain("workspace next_on_output");
       expect(commands).toContain('mode "default"');
+      expect(commands).toContain("[con_id=11] focus");
+
+      server.stop(true);
+      await Bun.sleep(900);
+      expect(latest.connected).toBe(false);
+      expect(lookups).toBe(1);
 
       unsub();
+      await Bun.sleep(0);
       expect(connector.getState()).toEqual(EMPTY_WINDOW_MANAGER_STATE);
     } finally {
       server.stop(true);

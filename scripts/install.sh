@@ -172,7 +172,7 @@ fi
 cat <<'NEXT'
 
 Next steps:
-  quickzsh profile          Toggle the visual profile switcher (Home / Float)
+  quickzsh theme            Open the theme picker (or press Alt+P)
   quickzsh new hello        Create your first live-reloading widget
   quickzsh edit             Drag any widget into place with snap guides
   quickzsh doctor           Verify your setup, daemon, and optional integrations

@@ -799,7 +799,7 @@ final class NodeLayerTree {
                 onEvent?(handler, Double(idx))
             }
         } else if clickHit(point) === entry {
-            fire(entry.node.onClick)
+            fire(clickHandler(for: entry))
         }
         if let btn = entry.layer as? SymbolButtonLayer {
             btn.isPressed = false
@@ -811,6 +811,10 @@ final class NodeLayerTree {
         }
         updateInteractiveSprings(for: entry)
         return true
+    }
+
+    private func clickHandler(for entry: Entry) -> String? {
+        entry.node.onClick ?? entry.parent.flatMap(clickHandler)
     }
 
     private func activePatch(for entry: Entry) -> VisualPatch? {

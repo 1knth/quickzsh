@@ -791,13 +791,13 @@ function matchesChain(parts: SimpleSelector[], target: CssElementInfo, ancestors
 
 let baseCss = "";
 let userCss = "";
-let profileCss = "";
+let themeCss = "";
 let activeSheet: CompiledStylesheet = EMPTY_SHEET;
 let cssVersion = 0;
 
 function recompileSheet() {
   cssVersion++;
-  const combined = [baseCss, userCss, profileCss].filter((part) => part.trim().length > 0).join("\n");
+  const combined = [baseCss, userCss, themeCss].filter((part) => part.trim().length > 0).join("\n");
   activeSheet = combined ? compileStylesheet(parseStylesheet(combined)) : EMPTY_SHEET;
 }
 
@@ -820,9 +820,9 @@ export function setStylesheet(css: string) {
   recompileSheet();
 }
 
-export function setProfileCss(css: string) {
-  if (css === profileCss) return;
-  profileCss = css;
+export function setThemeCss(css: string) {
+  if (css === themeCss) return;
+  themeCss = css;
   recompileSheet();
 }
 

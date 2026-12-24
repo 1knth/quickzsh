@@ -15,20 +15,20 @@ import {
   useAudio,
   useBattery,
   useClock,
+  useContext,
   useNetwork,
+  useReservedBottom,
   useRef,
   useScreen,
   useState,
-  useWindowManager,
   type WindowSnapshot,
 } from "quickzsh";
+import type { BarColors } from "./colors";
 import { ControlCenter } from "./ControlCenter";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 import { openPath, useTaskbarApps, type TaskbarApp } from "./taskbar-apps";
-import { AppMenu, StartMenu, WindowList } from "./TaskbarPopups";
-import { ALERT, BACKGROUND, DIM, HIDE_DOCK, HOVER, LINE, PANEL, SELECTED, TEXT } from "./taskbar-theme";
+import { AppMenu, StartMenu, TaskbarColors, WindowList } from "./TaskbarPopups";
 
-export const BAR_HEIGHT = 44;
 const EDGE = 6;
 const START_WIDTH = 44;
 const MAX_BUTTON_WIDTH = 46;
@@ -50,6 +50,7 @@ function currentWindow(windows: WindowSnapshot[]): WindowSnapshot | undefined {
 function AppButton({
   app,
   width,
+  height,
   accent,
   highlighted,
   onClick,
@@ -59,6 +60,7 @@ function AppButton({
 }: {
   app: TaskbarApp;
   width: number;
+  height: number;
   accent: string;
   highlighted: boolean;
   onClick: () => void;
@@ -66,6 +68,7 @@ function AppButton({
   onHoverStart: () => void;
   onHoverEnd: () => void;
 }) {
+  const colors = useContext(TaskbarColors);
   const { running } = app;
   const active = running?.active ?? false;
   const windowCount = running?.windows.length ?? 0;
@@ -75,7 +78,7 @@ function AppButton({
   return (
     <Stack
       width={width}
-      height={BAR_HEIGHT}
+      height={height}
       onClick={onClick}
       onRightClick={onRightClick}
       onHoverStart={onHoverStart}
@@ -83,10 +86,10 @@ function AppButton({
     >
       <Stack
         width={width - 4}
-        height={36}
+        height={height - 8}
         radius={8}
-        background={active || highlighted ? SELECTED : "clear"}
-        hover={{ background: active || highlighted ? SELECTED : HOVER }}
+        background={active || highlighted ? colors.selected : "clear"}
+        hover={{ background: active || highlighted ? colors.selected : colors.hover }}
         press={{ scale: 0.94 }}
       >
         <Image src={app.path} width={iconSize} height={iconSize} opacity={tucked ? 0.5 : 1} />
@@ -95,7 +98,7 @@ function AppButton({
         <Box
           position="absolute"
           x={(width - markerWidth) / 2}
-          y={BAR_HEIGHT - 4}
+          y={height - 4}
           width={markerWidth}
           height={3}
           radius={1.5}
@@ -107,7 +110,18 @@ function AppButton({
   );
 }
 
-function Tray({ accent, open, onClick }: { accent: string; open: boolean; onClick: () => void }) {
+function Tray({
+  height,
+  accent,
+  open,
+  onClick,
+}: {
+  height: number;
+  accent: string;
+  open: boolean;
+  onClick: () => void;
+}) {
+  const colors = useContext(TaskbarColors);
   const audio = useAudio();
   const battery = useBattery();
   const network = useNetwork();
@@ -115,35 +129,35 @@ function Tray({ accent, open, onClick }: { accent: string; open: boolean; onClic
   const lowBattery = battery.percent <= 15 && !battery.charging;
   return (
     <Row
-      height={36}
+      height={height - 8}
       align="center"
       gap={11}
       paddingX={10}
       radius={8}
-      background={open ? SELECTED : "clear"}
-      hover={{ background: open ? SELECTED : HOVER }}
+      background={open ? colors.selected : "clear"}
+      hover={{ background: open ? colors.selected : colors.hover }}
       onClick={onClick}
     >
-      <Icon name={network.connected ? "wifi" : "wifi.slash"} size={13} color={network.connected ? TEXT : ALERT} />
-      <Icon name={speakerIcon(audio.volume, audio.muted)} size={13} color={TEXT} />
+      <Icon name={network.connected ? "wifi" : "wifi.slash"} size={13} color={network.connected ? colors.text : colors.warning} />
+      <Icon name={speakerIcon(audio.volume, audio.muted)} size={13} color={colors.text} />
       {battery.hasBattery && (
         <Row align="center" gap={5}>
           <Icon
             name={batteryIcon(battery.percent, battery.charging)}
             width={22}
             size={13}
-            color={lowBattery ? ALERT : battery.charging ? accent : TEXT}
+            color={lowBattery ? colors.warning : battery.charging ? accent : colors.text}
           />
-          <Text size={12} color={lowBattery ? ALERT : TEXT} tabular>
+          <Text size={12} color={lowBattery ? colors.warning : colors.text} tabular>
             {`${battery.percent}%`}
           </Text>
         </Row>
       )}
       <Column align="end" gap={1}>
-        <Text size={12} weight="semibold" color={TEXT} tabular>
+        <Text size={12} weight="semibold" color={colors.text} tabular>
           {shortTime(now)}
         </Text>
-        <Text size={11} color={DIM} tabular>
+        <Text size={11} color={colors.mutedText} tabular>
           {shortDate(now)}
         </Text>
       </Column>
@@ -151,11 +165,19 @@ function Tray({ accent, open, onClick }: { accent: string; open: boolean; onClic
   );
 }
 
-export function Taskbar() {
+export function Taskbar({
+  height,
+  hideDock,
+  colors,
+}: {
+  height: number;
+  hideDock: boolean;
+  colors: BarColors;
+}) {
   const { trusted, apps, togglePin } = useTaskbarApps();
   const { accentColor } = useAppearance();
   const { displays, width: fallbackWidth } = useScreen();
-  const wm = useWindowManager();
+  const keepWindowsClear = useReservedBottom(height);
   const [popup, setPopup] = useState<Popup | null>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -205,7 +227,7 @@ export function Taskbar() {
   };
 
   return (
-    <>
+    <TaskbarColors.Provider value={colors}>
       <Surface
         id="taskbar"
         anchor="bottom-left"
@@ -213,26 +235,26 @@ export function Taskbar() {
         marginX={0}
         marginY={0}
         width="100%"
-        height={BAR_HEIGHT}
+        height={height}
         radius={0}
         level="status"
-        background={BACKGROUND}
+        background={colors.bar}
         rememberPosition={false}
-        replacesDock={HIDE_DOCK}
-        reserveSpace={!wm.connected}
+        replacesDock={hideDock}
+        reserveSpace={keepWindowsClear}
       >
-        <Stack height={BAR_HEIGHT} align="stretch" justify="start">
-          <Box height={1} background={LINE} />
-          <Row height={BAR_HEIGHT} align="center" paddingLeft={EDGE}>
+        <Stack height={height} align="stretch" justify="start">
+          <Box height={1} background={colors.lines} />
+          <Row height={height} align="center" paddingLeft={EDGE}>
             <Stack
               width={START_WIDTH - 4}
-              height={36}
+              height={height - 8}
               radius={8}
-              background={popup?.kind === "start" ? SELECTED : "clear"}
-              hover={{ background: SELECTED }}
+              background={popup?.kind === "start" ? colors.selected : "clear"}
+              hover={{ background: colors.selected }}
               onClick={() => show(popup?.kind === "start" ? null : { kind: "start" })}
             >
-              <Icon name="square.grid.2x2.fill" size={17} color={TEXT} />
+              <Icon name="square.grid.2x2.fill" size={17} color={colors.text} />
             </Stack>
             <Spacer width={4} flex={0} />
             {apps.map((app) => (
@@ -240,6 +262,7 @@ export function Taskbar() {
                 key={app.path}
                 app={app}
                 width={buttonWidth}
+                height={height}
                 accent={accentColor}
                 highlighted={popupApp === app}
                 onClick={() => clickApp(app)}
@@ -256,24 +279,25 @@ export function Taskbar() {
                 gap={6}
                 paddingX={10}
                 radius={8}
-                background={SELECTED}
+                background={colors.selected}
                 onClick={requestWindowAccess}
               >
                 <Icon name="macwindow.badge.plus" size={12} color={accentColor} />
-                <Text size={12} weight="medium" color={TEXT}>
+                <Text size={12} weight="medium" color={colors.text}>
                   Allow window control
                 </Text>
               </Row>
             )}
             <Tray
+              height={height}
               accent={accentColor}
               open={popup?.kind === "tray"}
               onClick={() => show(popup?.kind === "tray" ? null : { kind: "tray" })}
             />
             <Stack
               width={14}
-              height={BAR_HEIGHT}
-              hover={{ background: HOVER }}
+              height={height}
+              hover={{ background: colors.hover }}
               onClick={() => openPath("-a", "Mission Control", "--args", "1")}
             >
               <Box width={1} height={18} background="#ffffff40" />
@@ -286,7 +310,7 @@ export function Taskbar() {
           app={popupApp}
           center={popupCenter}
           screenWidth={screenWidth}
-          marginY={BAR_HEIGHT + 6}
+          marginY={height + 6}
           accent={accentColor}
           onHoverStart={() => clearTimeout(hoverTimer.current)}
           onHoverEnd={closeSoon}
@@ -303,28 +327,22 @@ export function Taskbar() {
           }
           center={popupCenter}
           screenWidth={screenWidth}
-          marginY={BAR_HEIGHT + 6}
+          marginY={height + 6}
           hasSecondDisplay={displays.length > 1}
           onTogglePin={() => togglePin(popupApp)}
           onClose={() => show(null)}
         />
       )}
-      {popup?.kind === "start" && <StartMenu marginY={BAR_HEIGHT + 6} onClose={() => show(null)} />}
+      {popup?.kind === "start" && <StartMenu marginY={height + 6} onClose={() => show(null)} />}
       {popup?.kind === "tray" && (
         <ControlCenter
           at="bottom-right"
           screen="primary"
-          marginY={BAR_HEIGHT + 6}
-          palette={{
-            background: PANEL,
-            borderColor: LINE,
-            accent: accentColor,
-            badge: accentColor,
-            onBadge: "#ffffff",
-          }}
+          marginY={height + 6}
+          colors={{ ...colors, accent: accentColor, badge: accentColor, badgeText: "#ffffff" }}
           onClose={() => show(null)}
         />
       )}
-    </>
+    </TaskbarColors.Provider>
   );
 }

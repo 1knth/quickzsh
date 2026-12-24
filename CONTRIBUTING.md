@@ -21,15 +21,15 @@ If you changed Swift host code or files under `runtime/`, rebuild and install lo
 
 ## Adding a window manager connector
 
-`quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) through `runtime/wm/` and exposes a window-manager-agnostic `useWindowManager()` hook to profiles and widgets. Adding support for another macOS window manager (such as AeroSpace or yabai) is a small, self-contained PR:
+`quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) through `runtime/wm/` and exposes a window-manager-agnostic `useWindowManager()` hook to themes and widgets. Adding support for another macOS window manager (such as AeroSpace or yabai) is a small, self-contained PR:
 
 1. **Create `runtime/wm/<name>.ts`** implementing `WindowManagerConnector` from `runtime/wm/types.ts`:
    - `id`: lowercase identifier (e.g. `"aerospace"`, `"yabai"`).
    - `name`: display name (e.g. `"AeroSpace"`, `"yabai"`).
    - `isAvailable()`: fast synchronous check (such as checking for the WM binary). Must never spawn processes or start timers.
-   - `getState()` / `subscribe(listener)`: return `{ connected, workspaces, mode, fullscreen }` and push updates while subscribed.
+   - `getState()` / `subscribe(listener)`: return `{ connected, workspaces, tabs, mode, fullscreen }` and push updates while subscribed.
    - `focusWorkspace(name)`: switch to the given workspace.
-   - Optional methods (omit if the WM doesn't support them): `cycleWorkspace(deltaY)`, `setSpace(top, bottom)`, `leaveMode()`.
+   - Optional methods (omit if the WM doesn't support them): `cycleWorkspace(deltaY)`, `setSpace(top, bottom)`, `leaveMode()`, `focusTab(id)`, `cycleTab(deltaY)`.
 2. **Register it in `runtime/wm/index.ts`** in the `connectors` array and re-export the connector.
 3. **Add tests in `runtime/wm.test.ts`** covering:
    - Staying completely inert when `isAvailable()` is `false` (no sockets, timers, or spawned processes).

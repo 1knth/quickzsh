@@ -5,6 +5,7 @@ import {
   Column,
   controlApp,
   controlWindow,
+  createContext,
   Icon,
   Image,
   placeWindow,
@@ -12,13 +13,16 @@ import {
   Stack,
   Surface,
   Text,
+  useContext,
   type Child,
   type WindowFrame,
   type WindowSnapshot,
 } from "quickzsh";
+import type { BarColors } from "./colors";
 import { openSettings } from "./system";
 import { openPath, type TaskbarApp } from "./taskbar-apps";
-import { ALERT, DIM, HOVER, LINE, PANEL, SELECTED, TEXT } from "./taskbar-theme";
+
+export const TaskbarColors = createContext<BarColors>(null!);
 
 const LIST_WIDTH = 300;
 const MENU_WIDTH = 232;
@@ -51,6 +55,7 @@ function Panel({
   onClose?: () => void;
   children?: Child;
 }) {
+  const colors = useContext(TaskbarColors);
   return (
     <Surface
       id={id}
@@ -61,8 +66,8 @@ function Panel({
       width={width}
       level="status"
       radius={12}
-      background={PANEL}
-      borderColor={LINE}
+      background={colors.menus}
+      borderColor={colors.lines}
       borderWidth={1}
       shadow
       rememberPosition={false}
@@ -81,7 +86,7 @@ function centeredLeft(center: number, width: number, screenWidth: number): numbe
 function MenuRow({
   icon,
   label,
-  color = TEXT,
+  color,
   onClick,
 }: {
   icon: string;
@@ -89,10 +94,11 @@ function MenuRow({
   color?: string;
   onClick: () => void;
 }) {
+  const colors = useContext(TaskbarColors);
   return (
-    <Row height={30} align="center" gap={10} paddingX={9} radius={7} hover={{ background: HOVER }} onClick={onClick}>
-      <Icon name={icon} width={18} size={13} color={color} />
-      <Text size={12.5} color={color} maxWidth={170}>
+    <Row height={30} align="center" gap={10} paddingX={9} radius={7} hover={{ background: colors.hover }} onClick={onClick}>
+      <Icon name={icon} width={18} size={13} color={color ?? colors.text} />
+      <Text size={12.5} color={color ?? colors.text} maxWidth={170}>
         {label}
       </Text>
     </Row>
@@ -100,13 +106,15 @@ function MenuRow({
 }
 
 function Divider() {
-  return <Box height={1} background={LINE} />;
+  const colors = useContext(TaskbarColors);
+  return <Box height={1} background={colors.lines} />;
 }
 
 function WindowButton({ icon, onClick }: { icon: string; onClick: () => void }) {
+  const colors = useContext(TaskbarColors);
   return (
-    <Stack width={26} height={26} radius={6} hover={{ background: SELECTED }} onClick={onClick}>
-      <Icon name={icon} size={10.5} weight="semibold" color={DIM} />
+    <Stack width={26} height={26} radius={6} hover={{ background: colors.selected }} onClick={onClick}>
+      <Icon name={icon} size={10.5} weight="semibold" color={colors.mutedText} />
     </Stack>
   );
 }
@@ -132,13 +140,14 @@ export function WindowList({
   onMenu: (windowId: number) => void;
   onClose: () => void;
 }) {
+  const colors = useContext(TaskbarColors);
   const windows = app.running?.windows ?? [];
   const width = windows.length > 0 ? LIST_WIDTH : Math.min(LIST_WIDTH, app.name.length * 8 + 30);
   return (
     <Panel id="taskbar-windows" x={centeredLeft(center, width, screenWidth)} marginY={marginY} width={width}>
       <Column padding={6} gap={2} align="stretch" onHoverStart={onHoverStart} onHoverEnd={onHoverEnd}>
         <Row height={22} align="center" justify={windows.length > 0 ? "start" : "center"} paddingX={8}>
-          <Text size={12} weight="semibold" color={windows.length > 0 ? DIM : TEXT} maxWidth={250}>
+          <Text size={12} weight="semibold" color={windows.length > 0 ? colors.mutedText : colors.text} maxWidth={250}>
             {app.name}
           </Text>
         </Row>
@@ -153,8 +162,8 @@ export function WindowList({
               paddingLeft={8}
               paddingRight={4}
               radius={8}
-              background={focused ? HOVER : "clear"}
-              hover={{ background: SELECTED }}
+              background={focused ? colors.hover : "clear"}
+              hover={{ background: colors.selected }}
               onClick={() => {
                 controlWindow(window.id, "focus");
                 onClose();
@@ -163,7 +172,7 @@ export function WindowList({
             >
               <Box width={3} height={14} radius={1.5} background={focused ? accent : "clear"} />
               <Row flex={1} paddingLeft={6}>
-                <Text size={12.5} color={window.minimized ? DIM : TEXT} maxWidth={176}>
+                <Text size={12.5} color={window.minimized ? colors.mutedText : colors.text} maxWidth={176}>
                   {window.title || app.name}
                 </Text>
               </Row>
@@ -178,7 +187,7 @@ export function WindowList({
         })}
         {windows.length > MAX_LISTED_WINDOWS && (
           <Row height={22} align="center" paddingX={8}>
-            <Text size={11.5} color={DIM}>
+            <Text size={11.5} color={colors.mutedText}>
               {`${windows.length - MAX_LISTED_WINDOWS} more`}
             </Text>
           </Row>
@@ -189,6 +198,7 @@ export function WindowList({
 }
 
 function LayoutPicker({ onPick }: { onPick: (frame: WindowFrame) => void }) {
+  const colors = useContext(TaskbarColors);
   const rows = [LAYOUTS.slice(0, 4), LAYOUTS.slice(4)];
   return (
     <Column gap={4} align="stretch">
@@ -200,11 +210,11 @@ function LayoutPicker({ onPick }: { onPick: (frame: WindowFrame) => void }) {
               width={52}
               height={36}
               radius={7}
-              background={HOVER}
-              hover={{ background: SELECTED }}
+              background={colors.hover}
+              hover={{ background: colors.selected }}
               onClick={() => onPick(frame)}
             >
-              <Icon name={icon} size={18} color={TEXT} />
+              <Icon name={icon} size={18} color={colors.text} />
             </Stack>
           ))}
         </Row>
@@ -232,6 +242,7 @@ export function AppMenu({
   onTogglePin: () => void;
   onClose: () => void;
 }) {
+  const colors = useContext(TaskbarColors);
   const { running } = app;
   const windows = running?.windows ?? [];
   const choose = (action: () => void) => () => {
@@ -254,7 +265,7 @@ export function AppMenu({
       <Column padding={6} gap={3} align="stretch">
         <Row height={28} align="center" gap={8} paddingX={8}>
           <Image src={app.path} width={18} height={18} />
-          <Text size={12.5} weight="semibold" color={TEXT} maxWidth={176}>
+          <Text size={12.5} weight="semibold" color={colors.text} maxWidth={176}>
             {window?.title || app.name}
           </Text>
         </Row>
@@ -311,7 +322,7 @@ export function AppMenu({
             <MenuRow
               icon="exclamationmark.octagon"
               label="Force quit"
-              color={ALERT}
+              color={colors.warning}
               onClick={choose(() => controlApp(running.pid, "force-quit"))}
             />
           </Column>

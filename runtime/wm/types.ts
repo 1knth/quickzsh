@@ -6,9 +6,18 @@ export interface Workspace {
   urgent: boolean;
 }
 
+export interface WindowTab {
+  id: number;
+  title: string;
+  app: string;
+  active: boolean;
+  urgent: boolean;
+}
+
 export interface WindowManagerState {
   connected: boolean;
   workspaces: Workspace[];
+  tabs: WindowTab[];
   mode: string | null;
   fullscreen: boolean;
 }
@@ -18,6 +27,8 @@ export interface WindowManagerActions {
   cycleWorkspace(deltaY: number): void;
   setSpace(top: number, bottom: number): void;
   leaveMode(): void;
+  focusTab(id: number): void;
+  cycleTab(deltaY: number): void;
 }
 
 export interface WindowManagerSnapshot extends WindowManagerState, WindowManagerActions {
@@ -35,11 +46,14 @@ export interface WindowManagerConnector {
   cycleWorkspace?(deltaY: number): void;
   setSpace?(top: number, bottom: number): void;
   leaveMode?(): void;
+  focusTab?(id: number): void;
+  cycleTab?(deltaY: number): void;
 }
 
 export const EMPTY_WINDOW_MANAGER_STATE: WindowManagerState = {
   connected: false,
   workspaces: [],
+  tabs: [],
   mode: null,
   fullscreen: false,
 };

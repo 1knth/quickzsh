@@ -60,7 +60,7 @@ func printUsage() {
       quickzsh new <name> [--overlay|--ts]      Create a drop-in widget in widgets/<name>.tsx
       quickzsh widgets                          List drop-in widgets in the config directory
       quickzsh edit [on|off|reset [id]]         Toggle on-screen edit mode or reset positions
-      quickzsh profile [id|list|toggle|...]     Switch shell profile or open the profile picker
+      quickzsh theme [id|list|toggle|...]       Switch theme or open the theme picker
       quickzsh status                           Show daemon and mounted surface status
       quickzsh doctor                           Check environment, config, daemon, and integrations
       quickzsh list                             List active surfaces
@@ -149,57 +149,19 @@ func runInit(_ dirArg: String?) -> Int32 {
         .deletingLastPathComponent()
         .appendingPathComponent("examples")
         .path
-    let notchTemplate = "\(examplesDir)/components/NotchIsland.tsx"
-    let profilesTemplate = "\(examplesDir)/profiles"
+    let componentsTemplate = "\(examplesDir)/components"
+    let themesTemplate = "\(examplesDir)/themes"
     let shellTemplate = "\(examplesDir)/shell.tsx"
-    let hasNotchTemplate = fm.fileExists(atPath: notchTemplate)
-    let scaffoldProfiles = hasNotchTemplate
-        && fm.fileExists(atPath: profilesTemplate)
-        && fm.fileExists(atPath: shellTemplate)
-    let scaffoldNotch = hasNotchTemplate && (scaffoldProfiles || NotchMetrics.current().hasNotch)
+    let hasTemplates = [componentsTemplate, themesTemplate, shellTemplate].allSatisfy(fm.fileExists(atPath:))
+    let fallbackStarter = """
+    import { Shell, Widgets, render } from "quickzsh";
 
-    let fallbackStarter: String
-    if scaffoldNotch {
-        fallbackStarter = """
-        import { Shell, Widgets, render } from "quickzsh";
-        import { NotchIsland, MusicTab, WeatherTab, TimerTab, OffTab } from "./components/NotchIsland";
-
-        function MyShell() {
-          return (
-            <Shell>
-              <NotchIsland
-                id="island"
-                defaultMode="music"
-                weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
-                timerPresets={[5, 15, 25]}
-              >
-                <MusicTab />
-                <WeatherTab />
-                <TimerTab />
-                <OffTab />
-              </NotchIsland>
-              <Widgets />
-            </Shell>
-          );
-        }
-
-        render(<MyShell />);
-        """
-    } else {
-        fallbackStarter = """
-        import { Shell, Widgets, render } from "quickzsh";
-
-        function MyShell() {
-          return (
-            <Shell>
-              <Widgets />
-            </Shell>
-          );
-        }
-
-        render(<MyShell />);
-        """
-    }
+    render(
+      <Shell>
+        <Widgets />
+      </Shell>,
+    );
+    """
 
     let starterCSS = """
     :root {
@@ -224,28 +186,20 @@ func runInit(_ dirArg: String?) -> Int32 {
         } else {
             print("Kept existing \(tsconfigPath)")
         }
-        if scaffoldNotch {
-            let componentsDir = "\(dir)/components"
-            let userNotchPath = "\(componentsDir)/NotchIsland.tsx"
-            try fm.createDirectory(atPath: componentsDir, withIntermediateDirectories: true)
-            if !fm.fileExists(atPath: userNotchPath) {
-                try fm.copyItem(atPath: notchTemplate, toPath: userNotchPath)
-                print("Created \(userNotchPath)")
+        let componentsPath = "\(dir)/components"
+        let themesPath = "\(dir)/themes"
+        if hasTemplates {
+            let copied = try copyMissingFiles(from: componentsTemplate, to: componentsPath)
+            print(copied > 0 ? "Created \(componentsPath) (\(copied) files)" : "Kept existing \(componentsPath)")
+            if fm.fileExists(atPath: themesPath) {
+                print("Kept existing \(themesPath)")
             } else {
-                print("Kept existing \(userNotchPath)")
-            }
-        }
-        if scaffoldProfiles {
-            let profilesDest = "\(dir)/profiles"
-            let copied = try copyMissingFiles(from: profilesTemplate, to: profilesDest)
-            if copied > 0 {
-                print("Created \(profilesDest) (\(copied) files)")
-            } else {
-                print("Kept existing \(profilesDest)")
+                try fm.copyItem(atPath: themesTemplate, toPath: themesPath)
+                print("Created \(themesPath)")
             }
         }
         if !fm.fileExists(atPath: shellPath) {
-            if scaffoldProfiles {
+            if hasTemplates {
                 try fm.copyItem(atPath: shellTemplate, toPath: shellPath)
             } else {
                 try (fallbackStarter + "\n").write(toFile: shellPath, atomically: true, encoding: .utf8)
@@ -262,7 +216,7 @@ func runInit(_ dirArg: String?) -> Int32 {
         }
         print("")
         print("Config ready in \(dir)")
-        print("Next: quickzsh reload | quickzsh profile | quickzsh new hello | quickzsh edit")
+        print("Next: quickzsh reload | quickzsh theme | quickzsh new hello | quickzsh edit")
         return 0
     } catch {
         fputs("Failed to write config: \(error.localizedDescription)\n", stderr)
@@ -586,9 +540,9 @@ case "doctor":
     exit(runDoctor())
 case "edit":
     exit(ControlServer.send(args))
-case "profile", "profiles":
+case "theme", "themes", "profile", "profiles":
     let sub = Array(args.dropFirst())
-    exit(ControlServer.send(["ctl", "profiles"] + (sub.isEmpty ? ["toggle"] : sub)))
+    exit(ControlServer.send(["ctl", "themes"] + (sub.isEmpty ? ["toggle"] : sub)))
 case "ctl":
     let sub = Array(args.dropFirst())
     exit(ControlServer.send(["ctl"] + sub))

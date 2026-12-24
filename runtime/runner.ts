@@ -3,6 +3,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { setStylesheet } from "./css";
 import type { HostMessage } from "./protocol";
 import { forceCommit, handleMessage, sendToHost, unmount } from "./reconciler";
+import { setThemes, type LoadedTheme } from "./components/Themes";
 import { setWidgets, type LoadedWidget } from "./widgets";
 
 const RELOAD_DEBOUNCE_MS = 15;
@@ -21,6 +22,7 @@ const entry = realpathSync(resolvedArgument);
 const entryDirectory = dirname(entry);
 const entryFilename = basename(entry);
 const widgetsDir = join(entryDirectory, "widgets");
+const themesDir = join(entryDirectory, "themes");
 const cssPath = join(entryDirectory, "style.css");
 
 console.log = console.info = console.debug = console.error;
@@ -38,7 +40,7 @@ function logError(error: unknown) {
 let reloadSeq = 0;
 const widgetCache = new Map<string, { mtimeMs: number; widget: LoadedWidget }>();
 
-function isActiveWidgetFile(file: string): boolean {
+function isActiveFile(file: string): boolean {
   return !file.startsWith(".") && !file.startsWith("_") && /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file);
 }
 
@@ -67,7 +69,7 @@ async function loadWidgets(changedFiles?: Set<string>): Promise<LoadedWidget[]> 
     return [];
   }
 
-  const files = readdirSync(widgetsDir).filter(isActiveWidgetFile).sort();
+  const files = readdirSync(widgetsDir).filter(isActiveFile).sort();
   const currentSet = new Set(files);
   for (const cachedFile of widgetCache.keys()) {
     if (!currentSet.has(cachedFile)) widgetCache.delete(cachedFile);
@@ -100,6 +102,25 @@ async function loadWidgets(changedFiles?: Set<string>): Promise<LoadedWidget[]> 
   return loaded;
 }
 
+async function importTheme(file: string): Promise<LoadedTheme> {
+  const id = basename(file, extname(file));
+  try {
+    const theme = (await import(join(themesDir, file))).default;
+    if (!theme?.name || !Array.isArray(theme.components)) {
+      return { id, problem: `${file} needs an "export default" with a name and a list of components.` };
+    }
+    return { id, theme };
+  } catch (error) {
+    sendToHost({ type: "log", level: "warn", message: `Theme '${file}' failed to load: ${Bun.inspect(error)}` });
+    return { id, problem: describeError(error) };
+  }
+}
+
+async function loadThemes(): Promise<LoadedTheme[]> {
+  if (!existsSync(themesDir)) return [];
+  return Promise.all(readdirSync(themesDir).filter(isActiveFile).sort().map(importTheme));
+}
+
 function loadCss() {
   setStylesheet(existsSync(cssPath) ? readFileSync(cssPath, "utf8") : "");
 }
@@ -108,6 +129,7 @@ async function load() {
   try {
     loadCss();
     setWidgets(await loadWidgets());
+    setThemes(await loadThemes());
     await import(entry);
   } catch (error) {
     logError(error);
@@ -137,7 +159,7 @@ async function handleFileChanges(changes: Set<string>) {
     }
     if (normalized.startsWith("widgets/")) {
       const sub = normalized.slice("widgets/".length);
-      if (!sub.includes("/") && isActiveWidgetFile(sub)) {
+      if (!sub.includes("/") && isActiveFile(sub)) {
         changedWidgets.add(sub);
         continue;
       }
@@ -208,6 +230,7 @@ for await (const chunk of process.stdin) {
       }
       if (message.type === "shutdown") {
         unmount();
+        await Bun.sleep(0);
         process.exit(0);
       }
       if (message.type === "reload") sendToHost({ type: "reloadRequest" });

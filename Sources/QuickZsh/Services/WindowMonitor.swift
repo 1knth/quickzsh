@@ -1,17 +1,35 @@
 import AppKit
 import ApplicationServices
 
+struct ReservedBottom: Equatable {
+    var primary: CGFloat = 0
+    var otherDisplays: CGFloat = 0
+}
+
 final class WindowMonitor {
     var onUpdate: ((WindowsSnapshot) -> Void)?
-    var reservedBottom: CGFloat = 0 {
+    var publishesUpdates = false {
         didSet {
-            if reservedBottom != oldValue { refreshAll() }
+            lastSnapshot = nil
+            startOrStop()
         }
+    }
+    var reservedBottom = ReservedBottom() {
+        didSet {
+            if reservedBottom != oldValue { startOrStop() }
+        }
+    }
+
+    private struct Overlap {
+        let frame: CGRect
+        let since: Date
+        var corrected = false
     }
 
     private struct TrackedWindow {
         let element: AXUIElement
         let snapshot: WindowSnapshot
+        let overlap: Overlap?
     }
 
     private struct TrackedApp {
@@ -23,8 +41,8 @@ final class WindowMonitor {
 
     private struct DesktopLayout {
         let usableAreas: [CGRect]
-        let primaryBottom: CGFloat
-        let reservesBottom: Bool
+        let displayBottoms: [CGFloat]
+        let reservedBottoms: [CGFloat]
 
         func areaIndex(containing frame: CGRect) -> Int {
             let center = CGPoint(x: frame.midX, y: frame.midY)
@@ -33,6 +51,7 @@ final class WindowMonitor {
     }
 
     private static let maxAttachAttempts = 8
+    private static let fullscreenTransitionTime: TimeInterval = 1.5
     private static let appNotifications = [
         kAXWindowCreatedNotification,
         kAXFocusedWindowChangedNotification,
@@ -54,7 +73,18 @@ final class WindowMonitor {
     private var trackedApps: [pid_t: TrackedApp] = [:]
     private var nextWindowID = 1
 
-    func start() {
+    private func startOrStop() {
+        let needed = publishesUpdates || reservedBottom != ReservedBottom()
+        if needed && !active {
+            start()
+        } else if !needed && active {
+            stop()
+        } else {
+            refreshAll()
+        }
+    }
+
+    private func start() {
         active = true
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.3)
         let appChanges = [
@@ -87,7 +117,7 @@ final class WindowMonitor {
         refreshAll()
     }
 
-    func stop() {
+    private func stop() {
         active = false
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
@@ -95,7 +125,6 @@ final class WindowMonitor {
         workspaceObservers.removeAll()
         if let accessObserver { DistributedNotificationCenter.default().removeObserver(accessObserver) }
         accessObserver = nil
-        lastSnapshot = nil
         accessibilityQueue.async { [self] in
             for pid in Array(trackedApps.keys) { untrack(pid) }
         }
@@ -202,7 +231,7 @@ final class WindowMonitor {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
             guard let self else { return }
             self.refreshScheduled = false
-            if self.reservedBottom > 0 && NSEvent.pressedMouseButtons != 0 {
+            if self.reservedBottom != ReservedBottom() && NSEvent.pressedMouseButtons != 0 {
                 self.scheduleRefresh()
             } else {
                 self.refresh()
@@ -250,7 +279,7 @@ final class WindowMonitor {
     }
 
     private func publish(_ snapshot: WindowsSnapshot) {
-        guard active, snapshot != lastSnapshot else { return }
+        guard publishesUpdates, snapshot != lastSnapshot else { return }
         lastSnapshot = snapshot
         onUpdate?(snapshot)
     }
@@ -270,8 +299,9 @@ final class WindowMonitor {
             let subrole = copyValue(element, kAXSubroleAttribute) as? String
             guard subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole else { return nil }
 
+            let known = app.windows.first(where: { CFEqual($0.element, element) })
             let id: Int
-            if let known = app.windows.first(where: { CFEqual($0.element, element) }) {
+            if let known {
                 id = known.snapshot.id
             } else {
                 id = nextWindowID
@@ -287,10 +317,9 @@ final class WindowMonitor {
                 minimized: copyValue(element, kAXMinimizedAttribute) as? Bool ?? false,
                 fullscreen: copyValue(element, "AXFullScreen") as? Bool ?? false
             )
-            if layout.reservesBottom && !window.minimized && !window.fullscreen {
-                keepClearOfReservedSpace(element, layout: layout)
-            }
-            return TrackedWindow(element: element, snapshot: window)
+            let canOverlap = !window.minimized && !window.fullscreen
+            let overlap = canOverlap ? clearReservedSpace(element, pid: pid, previous: known?.overlap, layout: layout) : nil
+            return TrackedWindow(element: element, snapshot: window, overlap: overlap)
         }
         trackedApps[pid] = app
     }
@@ -304,20 +333,41 @@ final class WindowMonitor {
         return elements
     }
 
-    private func keepClearOfReservedSpace(_ element: AXUIElement, layout: DesktopLayout) {
-        guard let current = frame(of: element), layout.areaIndex(containing: current) == 0 else { return }
-        let limit = layout.usableAreas[0].maxY
-        let endsInReservedSpace = current.maxY > limit + 1 && current.maxY <= layout.primaryBottom + 1
-        guard endsInReservedSpace, current.minY < limit - 100 else { return }
-        setSize(element, CGSize(width: current.width, height: limit - current.minY))
+    private func clearReservedSpace(
+        _ element: AXUIElement,
+        pid: pid_t,
+        previous: Overlap?,
+        layout: DesktopLayout
+    ) -> Overlap? {
+        guard let current = frame(of: element) else { return nil }
+        let index = layout.areaIndex(containing: current)
+        let limit = layout.usableAreas[index].maxY
+        let endsInReservedSpace = current.maxY > limit + 1 && current.maxY <= layout.displayBottoms[index] + 1
+        guard layout.reservedBottoms[index] > 0, endsInReservedSpace, current.minY < limit - 100 else { return nil }
+
+        guard var overlap = previous, overlap.frame == current else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.fullscreenTransitionTime) { [weak self] in
+                self?.markDirty(pid)
+            }
+            return Overlap(frame: current, since: Date())
+        }
+        if !overlap.corrected && Date().timeIntervalSince(overlap.since) >= Self.fullscreenTransitionTime {
+            setSize(element, CGSize(width: current.width, height: limit - current.minY))
+            overlap.corrected = true
+        }
+        return overlap
     }
 
     private func currentLayout() -> DesktopLayout {
         let screens = NSScreen.screens
         let primaryHeight = screens.first?.frame.height ?? 0
-        let areas = screens.enumerated().map { index, screen in
+        let reservedBottoms = screens.enumerated().map { index, screen in
+            if FullscreenSpace.isShowing(on: NotchMetrics.displayID(for: screen)) { return CGFloat(0) }
+            return index == 0 ? reservedBottom.primary : reservedBottom.otherDisplays
+        }
+        let areas = zip(screens, reservedBottoms).map { screen, reserved in
             let visible = screen.visibleFrame
-            let bottom = index == 0 ? max(visible.minY, reservedBottom) : visible.minY
+            let bottom = max(visible.minY, screen.frame.minY + reserved)
             return CGRect(
                 x: visible.minX,
                 y: primaryHeight - visible.maxY,
@@ -325,7 +375,11 @@ final class WindowMonitor {
                 height: visible.maxY - bottom
             )
         }
-        return DesktopLayout(usableAreas: areas, primaryBottom: primaryHeight, reservesBottom: reservedBottom > 0)
+        return DesktopLayout(
+            usableAreas: areas,
+            displayBottoms: screens.map { primaryHeight - $0.frame.minY },
+            reservedBottoms: reservedBottoms
+        )
     }
 
     private func makeObserver(for app: AXUIElement, pid: pid_t) -> AXObserver? {

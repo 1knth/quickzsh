@@ -1,6 +1,12 @@
 import { existsSync } from "node:fs";
 import type { Socket } from "bun";
-import { EMPTY_WINDOW_MANAGER_STATE, type WindowManagerConnector, type WindowManagerState, type Workspace } from "./types";
+import {
+  EMPTY_WINDOW_MANAGER_STATE,
+  type WindowManagerConnector,
+  type WindowManagerState,
+  type WindowTab,
+  type Workspace,
+} from "./types";
 
 const DEFAULT_RING_BIN = "/Applications/ring.app/Contents/MacOS/ring";
 const MAGIC = Buffer.from("i3-ipc");
@@ -17,8 +23,15 @@ const EVENT_BINDING = 0x80000005;
 const AGENT_WORKSPACE = "agent";
 
 interface TreeNode {
+  id?: number;
   type?: string;
+  name?: string;
+  layout?: string;
+  window?: number | null;
+  window_properties?: { class?: string };
+  focus?: number[];
   focused?: boolean;
+  urgent?: boolean;
   fullscreen_mode?: number;
   nodes?: TreeNode[];
   floating_nodes?: TreeNode[];
@@ -59,14 +72,53 @@ function hasFullscreen(node: TreeNode): boolean {
   return false;
 }
 
-function isFocusedWorkspaceFullscreen(root: TreeNode): boolean {
+function frontChild(node: TreeNode, includeFloating: boolean): TreeNode | undefined {
+  const tiled = node.nodes ?? [];
+  const candidates = includeFloating ? [...tiled, ...(node.floating_nodes ?? [])] : tiled;
+  for (const id of node.focus ?? []) {
+    const match = candidates.find((child) => child.id === id);
+    if (match) return match;
+  }
+  return tiled[0];
+}
+
+function frontWindowId(node: TreeNode): number {
+  let current = node;
+  for (let next = frontChild(node, true); next; next = frontChild(next, true)) current = next;
+  return current.id ?? 0;
+}
+
+function describeContainer(node: TreeNode): string {
+  const children = node.nodes ?? [];
+  if (children.length === 0) return node.window_properties?.class || node.name || "window";
+  const letters: Record<string, string> = { splitv: "V", tabbed: "T", stacked: "S" };
+  return `${letters[node.layout ?? ""] ?? "H"}[${children.map(describeContainer).join(" ")}]`;
+}
+
+function readTabs(pathInWorkspace: TreeNode[]): WindowTab[] {
+  let path = pathInWorkspace;
+  if (path.some((node) => node.type === "floating_con")) {
+    path = [];
+    for (let node: TreeNode | undefined = pathInWorkspace[0]; node; node = frontChild(node, false)) path.push(node);
+  }
+  const container = path.findLast((node) => node.layout === "tabbed" || node.layout === "stacked");
+  if (!container) return [];
+  const front = frontChild(container, false);
+  return (container.nodes ?? []).map((child) => ({
+    id: frontWindowId(child),
+    title: (typeof child.window === "number" ? child.name || "Window" : describeContainer(child)).replace(/\s+/g, " ").trim(),
+    app: child.window_properties?.class ?? "",
+    active: child === front,
+    urgent: Boolean(child.urgent),
+  }));
+}
+
+function readFocusedWorkspace(root: TreeNode): Pick<WindowManagerState, "fullscreen" | "tabs"> {
   const path: TreeNode[] = [];
   findFocused(root, path);
-  let workspace: TreeNode | undefined;
-  for (const node of path) {
-    if (node.type === "workspace") workspace = node;
-  }
-  return workspace ? hasFullscreen(workspace) : false;
+  const index = path.findLastIndex((node) => node.type === "workspace");
+  if (index < 0) return { fullscreen: false, tabs: [] };
+  return { fullscreen: hasFullscreen(path[index]!), tabs: readTabs(path.slice(index)) };
 }
 
 async function resolveRingSocketPath(binPath: string): Promise<string | null> {
@@ -87,6 +139,7 @@ class RingConnector implements WindowManagerConnector {
 
   private readonly binPath: string;
   private readonly socketPathResolver: () => Promise<string | null>;
+  private socketPath: string | null = null;
   private socket: Socket<undefined> | null = null;
   private buffer: Buffer = Buffer.alloc(0);
   private listeners = new Set<(state: WindowManagerState) => void>();
@@ -97,6 +150,8 @@ class RingConnector implements WindowManagerConnector {
   private connectGen = 0;
   private lastScrollMs = 0;
   private spaceCommand = "";
+  private sentSpaceCommand = "";
+  private updateScheduled = false;
   private state: WindowManagerState = EMPTY_WINDOW_MANAGER_STATE;
 
   constructor(options: RingConnectorOptions = {}) {
@@ -121,8 +176,24 @@ class RingConnector implements WindowManagerConnector {
     listener(this.state);
     return () => {
       this.listeners.delete(listener);
-      if (this.listeners.size === 0) this.disconnect();
+      this.scheduleUpdate();
     };
+  }
+
+  private scheduleUpdate() {
+    if (this.updateScheduled) return;
+    this.updateScheduled = true;
+    queueMicrotask(() => {
+      this.updateScheduled = false;
+      this.sendSpace();
+      if (this.listeners.size === 0) this.disconnect();
+    });
+  }
+
+  private sendSpace() {
+    if (!this.socket || this.spaceCommand === this.sentSpaceCommand) return;
+    this.sentSpaceCommand = this.spaceCommand;
+    this.send(RUN_COMMAND, this.spaceCommand);
   }
 
   private resetConnection() {
@@ -133,6 +204,7 @@ class RingConnector implements WindowManagerConnector {
       this.socket = null;
     }
     this.buffer = Buffer.alloc(0);
+    this.sentSpaceCommand = "";
     this.treePending = false;
     this.treeStale = false;
   }
@@ -180,8 +252,9 @@ class RingConnector implements WindowManagerConnector {
     }
     if (type === EVENT_WORKSPACE || type === EVENT_OUTPUT) {
       try {
-        if (JSON.parse(raw).change === "reload" && this.spaceCommand) {
-          this.send(RUN_COMMAND, this.spaceCommand);
+        if (JSON.parse(raw).change === "reload") {
+          this.sentSpaceCommand = "";
+          this.sendSpace();
         }
       } catch {}
       this.send(GET_WORKSPACES, "");
@@ -220,7 +293,7 @@ class RingConnector implements WindowManagerConnector {
     } else if (type === GET_TREE) {
       this.treePending = false;
       if (data && typeof data === "object") {
-        this.emit({ fullscreen: isFocusedWorkspaceFullscreen(data as TreeNode) });
+        this.emit(readFocusedWorkspace(data as TreeNode));
       }
       if (this.treeStale) {
         this.treeStale = false;
@@ -260,15 +333,15 @@ class RingConnector implements WindowManagerConnector {
 
   private async connect() {
     const gen = ++this.connectGen;
-    const path = await this.socketPathResolver();
+    this.socketPath ??= await this.socketPathResolver();
     if (gen !== this.connectGen) return;
-    if (!path) {
+    if (!this.socketPath || !existsSync(this.socketPath)) {
       this.scheduleReconnect();
       return;
     }
     try {
       const sock = await Bun.connect({
-        unix: path,
+        unix: this.socketPath,
         socket: {
           data: (_socket: unknown, data: Buffer | Uint8Array) => this.onData(data),
           close: () => {
@@ -291,7 +364,7 @@ class RingConnector implements WindowManagerConnector {
       this.send(SUBSCRIBE, JSON.stringify(["workspace", "output", "mode", "window", "binding"]));
       this.send(GET_WORKSPACES, "");
       this.send(GET_BINDING_STATE, "");
-      if (this.spaceCommand) this.send(RUN_COMMAND, this.spaceCommand);
+      this.sendSpace();
       this.requestTree();
     } catch {
       this.scheduleReconnect();
@@ -300,7 +373,7 @@ class RingConnector implements WindowManagerConnector {
 
   setSpace(top: number, bottom: number) {
     this.spaceCommand = `gaps top all set ${top}; gaps bottom all set ${bottom}`;
-    this.send(RUN_COMMAND, this.spaceCommand);
+    this.scheduleUpdate();
   }
 
   leaveMode() {
@@ -312,10 +385,27 @@ class RingConnector implements WindowManagerConnector {
     this.send(RUN_COMMAND, `workspace "${escaped}"`);
   }
 
-  cycleWorkspace(deltaY: number) {
+  private acceptScroll(deltaY: number): boolean {
     const now = Date.now();
-    if (deltaY === 0 || now - this.lastScrollMs < 240) return;
+    if (deltaY === 0 || now - this.lastScrollMs < 240) return false;
     this.lastScrollMs = now;
+    return true;
+  }
+
+  focusTab(id: number) {
+    this.send(RUN_COMMAND, `[con_id=${id}] focus`);
+  }
+
+  cycleTab(deltaY: number) {
+    const { tabs } = this.state;
+    if (tabs.length < 2 || !this.acceptScroll(deltaY)) return;
+    const active = tabs.findIndex((tab) => tab.active);
+    const next = (active + (deltaY > 0 ? -1 : 1) + tabs.length) % tabs.length;
+    this.focusTab(tabs[next]!.id);
+  }
+
+  cycleWorkspace(deltaY: number) {
+    if (!this.acceptScroll(deltaY)) return;
     this.send(RUN_COMMAND, deltaY > 0 ? "workspace prev_on_output" : "workspace next_on_output");
   }
 }

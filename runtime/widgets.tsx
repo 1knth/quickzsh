@@ -15,7 +15,7 @@ export function setWidgets(widgets: LoadedWidget[]) {
   loadedWidgets = widgets;
 }
 
-function WidgetProblem({ name, message }: { name: string; message: string }): VNode {
+export function WidgetProblem({ name, message }: { name: string; message: string }): VNode {
   return (
     <Card
       id={`${name}-problem`}

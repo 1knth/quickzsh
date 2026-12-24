@@ -30,25 +30,25 @@ Run `quickzsh doctor` anytime to confirm everything is healthy.
 
 ## 3. What's on screen right now
 
-QuickZsh starts with two ready-to-use profiles:
+QuickZsh starts with three themes:
 
-- **Home** (default): Notch island (music, weather, timer on notched MacBooks), a 30 pt teal bottom bar, an interactive Control Center (Wi-Fi, sound mute & volume slider, battery, CPU/memory/storage), and your drop-in widgets.
-- **Float**: Flush left-and-right floating dark-glass modules beside the MacBook notch with a live CPU sparkline, interactive Control Center, and your drop-in widgets.
+- **Home** (default): notch island, a bottom bar and a Control Center.
+- **Float**: a top bar split around the notch, with a live CPU graph.
+- **Taskbar**: app buttons, window menus and a tray along the bottom.
 
-Switch between them anytime:
+Press `Alt+P` to open the picker, choose with the arrow keys and `Return`. Or from a terminal:
 
 ```bash
-quickzsh profile            # open or close the visual profile picker
-quickzsh profile float      # switch straight to Float
-quickzsh profile home       # switch back to Home
-quickzsh profile list       # see available profiles
+quickzsh theme              # open or close the picker
+quickzsh theme float        # switch straight to Float
+quickzsh theme list         # see available themes
 ```
 
 ## 4. Day-one commands
 
 | Command | What it does |
 | --- | --- |
-| `quickzsh profile` | Toggle the visual profile picker (`previous`, `next`, `choose`, `list`, or `<id>`) |
+| `quickzsh theme` | Toggle the theme picker (`previous`, `next`, `choose`, `list`, or `<id>`) |
 | `quickzsh new hello` | Create a new live-reloading widget in `~/.config/quickzsh/widgets/hello.tsx` |
 | `quickzsh edit` | Enter visual drag mode with 7 pt snap guides (`quickzsh edit off` to lock) |
 | `quickzsh reload` | Reload `shell.tsx` and shared modules |
@@ -62,24 +62,57 @@ Everything you edit lives in one folder:
 
 ```text
 ~/.config/quickzsh/
-├── shell.tsx                 # Root entry point (mounts active profile + switcher)
+├── shell.tsx                 # Root entry point (shows the active theme and the picker)
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
-├── profiles/
-│   ├── index.tsx             # Your profile list, weather city, previews, and per-profile CSS
-│   ├── HomeBar.tsx           # Bottom status bar for Home
-│   ├── FloatBar.tsx          # Notch-flush top bar for Float
-│   └── ControlCenter.tsx     # Shared Control Center popover
+├── themes/                   # One file per theme; copy one to make your own
+│   ├── home.tsx
+│   ├── float.tsx
+│   └── taskbar.tsx
 ├── widgets/                  # Drop any .tsx or .ts file here; saving shows it immediately
-├── components/
-│   └── NotchIsland.tsx       # Music, weather, and timer notch island
+├── components/               # Bars, menus and the notch island the themes use
 └── .env                      # Optional Spotify credentials (never committed)
 ```
 
-Saving `style.css` or any file in `widgets/` updates your screen live without restarting. Editing `shell.tsx` or files in `profiles/` / `components/` reloads the Bun worker automatically.
+Saving `style.css` or any file in `widgets/` updates your screen live without restarting. Editing `shell.tsx` or files in `themes/` / `components/` reloads the Bun worker automatically.
 
 ## 6. First customizations
 
-### Change colors and switcher styling
+### Make your own theme
+
+Each file in `~/.config/quickzsh/themes/` is one theme. To make your own, copy one, change its values and save:
+
+```bash
+cp ~/.config/quickzsh/themes/taskbar.tsx ~/.config/quickzsh/themes/mine.tsx
+```
+
+It appears in the picker by itself. This is what you edit:
+
+```tsx
+const colors = {
+  bar: "#17181cf5",
+  menus: "#1d1f24fa",
+  text: "#f3f4f6",
+  mutedText: "#a3a8b3",
+  hover: "#ffffff14",
+  selected: "#ffffff24",
+  lines: "#ffffff1f",
+  warning: "#ff8f7d",
+};
+
+function Bar() {
+  return <Taskbar height={44} hideDock={false} colors={colors} />;
+}
+
+export default {
+  name: "Taskbar",
+  summary: "App buttons with window control",
+  components: [Bar, Widgets],
+} satisfies Theme;
+```
+
+`components` lists what the theme puts on screen. `preview` (a picture path or JSX), `icon` and `css` are optional. Delete a file to remove its theme.
+
+### Change widget colors and the picker
 
 Edit `~/.config/quickzsh/style.css` and save—the change applies immediately:
 
@@ -89,18 +122,18 @@ Edit `~/.config/quickzsh/style.css` and save—the change applies immediately:
   --radius: 14px;
 }
 
-#profiles {
+#themes {
   border-radius: 20px;
 }
 
-#profiles .ring {
+#themes .ring {
   border-color: var(--accent);
 }
 ```
 
 ### Set your weather city
 
-Open `~/.config/quickzsh/profiles/index.tsx` and update the `weather` prop inside `Island`:
+Open `~/.config/quickzsh/themes/home.tsx` and update the `weather` prop inside `Island`:
 
 ```tsx
 weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
@@ -138,13 +171,13 @@ Run `quickzsh edit` to drag it anywhere on screen, then click **Done**. Delete `
 
 ## 7. Hotkeys & optional window managers
 
-Because QuickZsh panels never steal keyboard focus from your active app, bind CLI commands in any hotkey tool (Raycast, skhd, Karabiner-Elements, or your window manager):
+`Alt+P` works everywhere with no other tool. Change it in `shell.tsx`, or add shortcuts of your own with `useHotkeys`. The picker also takes commands:
 
-- Open/close picker: `quickzsh profile toggle`
-- Step left / right: `quickzsh profile previous` / `quickzsh profile next`
-- Confirm selection: `quickzsh profile choose`
+- Open/close picker: `quickzsh theme toggle`
+- Step left / right: `quickzsh theme previous` / `quickzsh theme next`
+- Confirm selection: `quickzsh theme choose`
 
-**Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and per-profile window gaps. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
+**Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and per-theme window gaps. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## 8. Troubleshooting
 

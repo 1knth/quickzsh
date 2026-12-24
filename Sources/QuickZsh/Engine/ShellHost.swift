@@ -142,8 +142,11 @@ final class ShellHost {
     private func syncDesktop() {
         let specs = lastDescriptors.values.compactMap(\.surface)
         DockGuard.setHidden(specs.contains { $0.replacesDock == true })
-        let reservedHeights = specs.filter { $0.reserveSpace == true }.compactMap(\.height)
-        systemMonitor.windowMonitor.reservedBottom = CGFloat(reservedHeights.max() ?? 0)
+        let bars = specs.filter { $0.reserveSpace == true }
+        systemMonitor.windowMonitor.reservedBottom = ReservedBottom(
+            primary: bars.compactMap(\.height).max() ?? 0,
+            otherDisplays: bars.filter { $0.screen == "all" }.compactMap(\.height).max() ?? 0
+        )
     }
 
     private func applySurfaceDescriptor(_ desc: SurfaceDescriptor) {

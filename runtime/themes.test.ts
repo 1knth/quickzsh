@@ -1,0 +1,320 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mergeApps } from "../examples/components/taskbar-apps";
+import float from "../examples/themes/float";
+import home from "../examples/themes/home";
+import taskbar from "../examples/themes/taskbar";
+import {
+  getThemeVar,
+  handleMessage,
+  registerWindowManager,
+  render,
+  setBaseCss,
+  setStylesheet,
+  setThemeCss,
+  setThemes,
+  setWindowManager,
+  Themes,
+  unmount,
+  unregisterWindowManager,
+  EMPTY_WINDOW_MANAGER_STATE,
+  type LoadedTheme,
+  type RunningAppSnapshot,
+  type RuntimeMessage,
+  type UINode,
+} from "./index";
+import { jsx } from "./jsx-runtime";
+
+const SHIPPED: LoadedTheme[] = [
+  { id: "float", theme: float },
+  { id: "home", theme: home },
+  { id: "taskbar", theme: taskbar },
+];
+const Taskbar = taskbar.components[0]!;
+const HomeBar = home.components[1]!;
+const FloatBar = float.components[0]!;
+
+const stateDir = mkdtempSync(join(tmpdir(), "quickzsh-themes-test-"));
+const stateFile = join(stateDir, "nested", "active-theme");
+
+afterEach(() => {
+  unmount();
+  setThemes([]);
+  setWindowManager(null);
+  setThemeCss("");
+  setStylesheet("");
+  setBaseCss("");
+  rmSync(stateDir, { recursive: true, force: true });
+});
+
+const flush = () => Bun.sleep(0);
+
+function lastCommit(messages: RuntimeMessage[]) {
+  return messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }> | undefined;
+}
+
+function lastReply(messages: RuntimeMessage[], requestId: string) {
+  return messages.findLast((m) => m.type === "ctlReply" && m.requestId === requestId) as
+    | Extract<RuntimeMessage, { type: "ctlReply" }>
+    | undefined;
+}
+
+function findNode(node: UINode | undefined, predicate: (node: UINode) => boolean): UINode | undefined {
+  if (!node) return undefined;
+  if (predicate(node)) return node;
+  for (const child of node.children ?? []) {
+    const match = findNode(child, predicate);
+    if (match) return match;
+  }
+  return undefined;
+}
+
+async function mountThemes(themes: LoadedTheme[], props: { initial?: string; hotkey?: string } = {}) {
+  setWindowManager("none");
+  setThemes(themes);
+  const messages: RuntimeMessage[] = [];
+  render(jsx(Themes, { ...props, stateFile }), (message) => messages.push(message));
+  await flush();
+  const surfaceIds = () => lastCommit(messages)!.surfaces.map((surface) => surface.id);
+  const run = async (command: string) => {
+    await handleMessage({ type: "ctl", surfaceId: "themes", args: [command], requestId: command });
+    await flush();
+    return lastReply(messages, command)?.output;
+  };
+  const press = async (hotkey: string) => {
+    await handleMessage({ type: "hotkey", hotkey });
+    await flush();
+  };
+  return { messages, surfaceIds, run, press };
+}
+
+describe("themes", () => {
+  const plain = (id: string): LoadedTheme => ({ id, theme: { name: id, summary: "", components: [] } });
+
+  test("CSS layering preserves base < style.css < theme.css across style reloads", () => {
+    setBaseCss("#themes { background: #111111; border-radius: 24px; }");
+    setStylesheet(":root { --accent: #34d399; } #themes { border-radius: 14px; }");
+    setThemeCss(":root { --accent: #89b4fa; } #themes { background: #161822; }");
+    expect(getThemeVar("--accent", "")).toBe("#89b4fa");
+
+    setStylesheet(":root { --accent: #f472b6; } #themes { border-radius: 10px; }");
+    expect(getThemeVar("--accent", "")).toBe("#89b4fa");
+
+    setThemeCss("");
+    expect(getThemeVar("--accent", "")).toBe("#f472b6");
+  });
+
+  test("starts on the initial theme, switches to another and remembers it", async () => {
+    setStylesheet("#themes { border-radius: 18px; }");
+    const first = await mountThemes(SHIPPED, { initial: "home" });
+    expect(first.surfaceIds()).toEqual(["home-bar"]);
+    expect(getThemeVar("--accent", "")).toBe("#7fb8a0");
+    expect(await first.run("list")).toContain("* home — Home");
+
+    await first.run("previous");
+    const picker = lastCommit(first.messages)!.surfaces.find(({ id }) => id === "themes")!;
+    expect(picker.surface).toMatchObject({ radius: 18, background: "#131b1cf2" });
+    expect(await first.run("choose")).toBe("float");
+    expect(first.surfaceIds()).toEqual(["float-bar"]);
+    expect(getThemeVar("--accent", "")).toBe("#89b4fa");
+    expect(readFileSync(stateFile, "utf8")).toBe("float");
+
+    unmount();
+    const second = await mountThemes(SHIPPED, { initial: "home" });
+    expect(second.surfaceIds()).toEqual(["float-bar"]);
+    expect(await second.run("taskbar")).toBe("taskbar");
+    expect(second.surfaceIds()).toEqual(["taskbar"]);
+  });
+
+  test("falls back to the initial theme when the remembered one is gone", async () => {
+    const first = await mountThemes([plain("a"), plain("b"), plain("c")], { initial: "b" });
+    await first.run("c");
+    unmount();
+    const second = await mountThemes([plain("a"), plain("b")], { initial: "b" });
+    expect(await second.run("list")).toContain("* b");
+  });
+
+  test("shows why a theme file did not load and keeps the others", async () => {
+    const { surfaceIds, run } = await mountThemes([plain("a"), { id: "broken", problem: "Line 3: Unexpected }" }]);
+    expect(surfaceIds()).toEqual(["themes/broken-problem"]);
+    expect(await run("list")).toBe("* a — a ()");
+  });
+
+  test("the picker opens on its hotkey and holds its own keys only while open", async () => {
+    const { messages, surfaceIds, press } = await mountThemes([plain("a"), plain("b")], { hotkey: "alt+p" });
+    const held = () => messages.findLast((message) => message.type === "hotkeys");
+    expect(held()).toEqual({ type: "hotkeys", hotkeys: ["alt+p"] });
+
+    await press("alt+p");
+    expect(surfaceIds()).toEqual(["themes"]);
+    expect(held()).toEqual({ type: "hotkeys", hotkeys: ["alt+p", "escape", "h", "l", "left", "return", "right"] });
+
+    await press("right");
+    await press("return");
+    expect(readFileSync(stateFile, "utf8")).toBe("b");
+    expect(held()).toEqual({ type: "hotkeys", hotkeys: ["alt+p"] });
+
+    await press("alt+p");
+    await press("escape");
+    expect(surfaceIds()).toEqual([]);
+  });
+
+  test("the picker shows an image or icon thumbnail, highlights the selection and closes on an outside click", async () => {
+    const { messages, surfaceIds, run } = await mountThemes([
+      { id: "a", theme: { name: "Alpha", summary: "With image", components: [], preview: "/tmp/a.png" } },
+      { id: "b", theme: { name: "Beta", summary: "With icon", components: [], icon: "sparkles" } },
+    ]);
+    await run("open");
+    const picker = () => lastCommit(messages)!.surfaces[0]!;
+    const ringOpacities = () => picker().root!.children!.map((card) => card.children![0]!.children![1]!.opacity);
+    expect(picker().surface).toMatchObject({ background: "#16181cf0", radius: 24 });
+    expect(findNode(picker().root, (node) => node.src === "/tmp/a.png")).toBeDefined();
+    expect(findNode(picker().root, (node) => node.name === "sparkles")).toBeDefined();
+    expect(ringOpacities()).toEqual([1, 0]);
+
+    await run("next");
+    expect(ringOpacities()).toEqual([0, 1]);
+
+    await handleMessage({ type: "event", surfaceId: "themes", handlerId: picker().surface!.onClickOutside! });
+    await flush();
+    expect(surfaceIds()).toEqual([]);
+  });
+
+  test("bars ask the window manager for space, or the host when none is connected", async () => {
+    const spaces: number[] = [];
+    let connected = true;
+    registerWindowManager({
+      id: "test-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => ({ ...EMPTY_WINDOW_MANAGER_STATE, connected }),
+      subscribe: (listener) => {
+        listener({ ...EMPTY_WINDOW_MANAGER_STATE, connected });
+        return () => {};
+      },
+      focusWorkspace: () => {},
+      setSpace: (_top, bottom) => spaces.push(bottom),
+    });
+    try {
+      for (connected of [true, false]) {
+        setWindowManager("test-wm");
+        const messages: RuntimeMessage[] = [];
+        render(jsx(HomeBar, {}), (message) => messages.push(message));
+        await flush();
+        expect(lastCommit(messages)!.surfaces[0]!.surface!.reserveSpace).toBe(!connected);
+        unmount();
+      }
+      expect(spaces).toEqual([30, 0, 30, 0]);
+    } finally {
+      unregisterWindowManager("test-wm");
+    }
+  });
+
+  test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {
+    setWindowManager("none");
+    const homeMessages: RuntimeMessage[] = [];
+    render(jsx(HomeBar, {}), (message) => homeMessages.push(message));
+    await flush();
+    const homeBar = lastCommit(homeMessages)?.surfaces[0];
+    expect(homeBar?.id).toBe("home-bar");
+
+    const trayButton = findNode(homeBar?.root, (node) => typeof node.onClick === "string");
+    expect(trayButton).toBeDefined();
+    await handleMessage({ type: "event", surfaceId: "home-bar", handlerId: trayButton!.onClick! });
+    await flush();
+    expect(lastCommit(homeMessages)?.surfaces.map((s) => s.id)).toEqual(["home-bar", "control-center"]);
+    unmount();
+
+    const floatMessages: RuntimeMessage[] = [];
+    render(jsx(FloatBar, {}), (message) => floatMessages.push(message));
+    await flush();
+    const floatBar = lastCommit(floatMessages)?.surfaces[0];
+    expect(floatBar?.id).toBe("float-bar");
+    expect(floatBar?.surface?.y).toBe(0);
+    expect(floatBar?.surface?.level).toBe("above-menu");
+    expect(floatBar?.surface?.showInFullscreen).toBe(false);
+    expect(floatBar?.root?.type).toBe("stack");
+    const rowChildren = floatBar?.root?.children?.[0]?.children ?? [];
+    expect(rowChildren.some((child) => child.type === "spacer")).toBe(true);
+    expect(rowChildren.length).toBe(4);
+
+    const floatTray = findNode(floatBar?.root, (node) => typeof node.onClick === "string");
+    expect(floatTray).toBeDefined();
+    await handleMessage({ type: "event", surfaceId: "float-bar", handlerId: floatTray!.onClick! });
+    await flush();
+    expect(lastCommit(floatMessages)?.surfaces.map((s) => s.id)).toEqual(["float-bar", "control-center"]);
+  });
+});
+
+describe("taskbar", () => {
+  const window = { id: 7, title: "Draft", focused: true, minimized: false, fullscreen: false };
+  const notes: RunningAppSnapshot = {
+    pid: 42,
+    name: "Test Notes",
+    path: "/Apps/Test Notes.app",
+    active: true,
+    hidden: false,
+    windows: [window],
+  };
+
+  test("keeps pins in order and appends other running apps", () => {
+    const preview = { ...notes, pid: 43, name: "Preview", path: "/Cryptex/Preview.app" };
+    const apps = mergeApps(["/Apps/Mail.app", "/Apps/Preview.app"], [notes, preview]);
+    expect(apps.map(({ name, pinned, running }) => [name, pinned, running?.pid])).toEqual([
+      ["Mail", true, undefined],
+      ["Preview", true, 43],
+      ["Test Notes", false, 42],
+    ]);
+  });
+
+  async function clickNotes(app: RunningAppSnapshot) {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, {}), (message) => messages.push(message));
+    await flush();
+    await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps: [app] } } });
+    await flush();
+    const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+    expect(bar.surface).toMatchObject({ replacesDock: false, reserveSpace: true, screen: "primary" });
+    const button = findNode(bar.root, (node) => !!node.onRightClick && !!findNode(node, (child) => child.src === app.path))!;
+    await handleMessage({ type: "event", handlerId: button.onClick });
+    await flush();
+    return { messages, button };
+  }
+
+  test("clicking minimizes the active window and focuses an inactive one", async () => {
+    const active = await clickNotes(notes);
+    expect(active.messages).toContainEqual({ type: "window", action: "minimize", windowId: 7 });
+    const inactive = await clickNotes({ ...notes, active: false });
+    expect(inactive.messages).toContainEqual({ type: "window", action: "focus", windowId: 7 });
+  });
+
+  test("right-clicking opens a menu that places the window", async () => {
+    const { messages, button } = await clickNotes(notes);
+    await handleMessage({ type: "event", handlerId: button.onRightClick });
+    await flush();
+    const menu = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar-menu")!;
+    const leftHalf = findNode(
+      menu.root,
+      (node) => !!node.onClick && node.children?.[0]?.name === "rectangle.lefthalf.filled",
+    )!;
+    await handleMessage({ type: "event", handlerId: leftHalf.onClick });
+    expect(messages).toContainEqual({ type: "window", action: "place", windowId: 7, frame: [0, 0, 0.5, 1] });
+  });
+
+  test("the right-click menu outlives the hover timers and quits the app", async () => {
+    const { messages, button } = await clickNotes(notes);
+    await handleMessage({ type: "event", handlerId: button.onHoverStart });
+    await Bun.sleep(400);
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-windows")).toBe(true);
+    await handleMessage({ type: "event", handlerId: button.onRightClick });
+    await handleMessage({ type: "event", handlerId: button.onHoverEnd });
+    await Bun.sleep(400);
+    const menu = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar-menu")!;
+    const quit = findNode(menu.root, (node) => !!node.onClick && node.children?.[0]?.name === "power")!;
+    await handleMessage({ type: "event", handlerId: quit.onClick });
+    expect(messages).toContainEqual({ type: "window", action: "quit", pid: 42 });
+  });
+});
