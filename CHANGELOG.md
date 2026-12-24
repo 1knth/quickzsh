@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.3.1 - 2026-12-24
+
+### Added
+- Menu bar icon for switching themes, opening the config folder, editing the layout, reloading, showing the log and quitting. Hide it with `<Shell menuBarIcon={false}>` in `shell.tsx`.
+
+### Changed
+- The welcome guide moves windows from the menu bar icon instead of a Terminal command.
+
 ## 0.3.0 - 2026-12-24
 
 ### Changed

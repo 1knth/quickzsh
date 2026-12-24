@@ -1,5 +1,5 @@
+import AppKit
 import Darwin
-import Foundation
 
 enum ServiceManager {
     static let label = "com.quickzsh.agent"
@@ -189,6 +189,16 @@ enum ServiceManager {
 
         print("ok stop")
         return 0
+    }
+
+    static func quitFromDaemon() {
+        let bootout = Process()
+        bootout.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        bootout.arguments = ["bootout", serviceTarget]
+        bootout.terminationHandler = { _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
+        try? bootout.run()
     }
 
     static func restartDaemon(explicitEntry: String?) -> Int32 {

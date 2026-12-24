@@ -78,7 +78,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 
 | Component | Props | Notes |
 | --- | --- | --- |
-| `Shell` | `children` | Root wrapper fragment |
+| `Shell` | `children`, `menuBarIcon` | Root of `shell.tsx`. `menuBarIcon={false}` hides the menu bar icon |
 | `Widgets` | *(none)* | Mounts active files from `widgets/` |
 | `Themes` | `initial?`, `hotkey?` | Shows the active theme from `themes/` and the picker, opened by `hotkey` such as `"alt+p"`. `initial` is the theme used until one is chosen. Style with `#themes` |
 | `Row`, `Column` | Style props + `children` | Horizontal or vertical flex layout |

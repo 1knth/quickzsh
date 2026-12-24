@@ -17,6 +17,7 @@ import {
   setThemeCss,
   setThemes,
   setWindowManager,
+  Shell,
   Themes,
   unmount,
   unregisterWindowManager,
@@ -168,6 +169,20 @@ describe("themes", () => {
     expect(surfaceIds()).toEqual(["text"]);
     await run("throws");
     expect(surfaceIds()).toEqual(["throws-problem"]);
+  });
+
+  test("the menu bar icon lists the themes, marks the active one and can be hidden", async () => {
+    const { messages, run } = await mountThemes([plain("home"), plain("my-bar")], { initial: "home" });
+    const menuBar = () => messages.findLast((message) => message.type === "menuBar");
+    const home = { id: "home", name: "Home", active: true };
+    const myBar = { id: "my-bar", name: "My bar", active: false };
+    expect(menuBar()).toEqual({ type: "menuBar", menuBarIcon: true, themes: [home, myBar] });
+
+    await run("my-bar");
+    expect(menuBar()).toMatchObject({ themes: [{ ...home, active: false }, { ...myBar, active: true }] });
+
+    render(jsx(Shell, { menuBarIcon: false }), (message) => messages.push(message));
+    expect(menuBar()).toEqual({ type: "menuBar", menuBarIcon: false, themes: [] });
   });
 
   test("the picker opens on its hotkey and holds its own keys only while open", async () => {

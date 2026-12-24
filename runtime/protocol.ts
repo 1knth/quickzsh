@@ -397,6 +397,12 @@ export interface SurfacePatch {
 
 export type WindowFrame = [x: number, y: number, width: number, height: number];
 
+export interface MenuBarTheme {
+  id: string;
+  name: string;
+  active: boolean;
+}
+
 export type RuntimeMessage =
   | { type: "commit"; surfaces: SurfaceDescriptor[] }
   | {
@@ -411,6 +417,7 @@ export type RuntimeMessage =
   | { type: "reloadRequest" }
   | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame }
   | { type: "hotkeys"; hotkeys: string[] }
+  | { type: "menuBar"; menuBarIcon: boolean; themes: MenuBarTheme[] }
   | { type: "subscribe"; topics: string[] };
 
 export interface HostMessage {

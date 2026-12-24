@@ -420,12 +420,14 @@ describe("serialization", () => {
     } finally {
       process.stdout.write = originalWrite;
     }
-    expect(writes).toHaveLength(1);
-    expect(writes[0]!.endsWith("\n")).toBe(true);
-    expect(JSON.parse(writes[0]!)).toStrictEqual({
-      type: "commit",
-      surfaces: [{ kind: "surface", id: "pill", surface: {}, root: { type: "text", text: "hi" } }],
-    });
+    expect(writes.every((line) => line.endsWith("\n"))).toBe(true);
+    expect(writes.map((line) => JSON.parse(line))).toStrictEqual([
+      { type: "menuBar", menuBarIcon: true, themes: [] },
+      {
+        type: "commit",
+        surfaces: [{ kind: "surface", id: "pill", surface: {}, root: { type: "text", text: "hi" } }],
+      },
+    ]);
   });
 
   test("Surface auto-generates unique ids and lifts inline container props", () => {
@@ -869,7 +871,9 @@ describe("serialization", () => {
     }
 
     try {
-      render(jsx(App, {}), (msg) => messages.push(msg));
+      render(jsx(App, {}), (message) => {
+        if (message.type !== "menuBar") messages.push(message);
+      });
       expect(messages).toHaveLength(1);
       expect(messages[0]!.type).toBe("commit");
 

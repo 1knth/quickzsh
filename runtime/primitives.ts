@@ -13,6 +13,7 @@ import {
   type NodeType,
   type TextAlign,
 } from "./protocol";
+import { setMenuBar } from "./reconciler";
 
 export type TextContent = string | number | boolean | null | undefined | TextContent[];
 export type AtPosition = Anchor | [CoordValue, CoordValue];
@@ -319,7 +320,14 @@ function textPrimitive(type: NodeType) {
   });
 }
 
-export const Shell = stateless(function Shell({ children }: { children?: Child }): VNode {
+export const Shell = stateless(function Shell({
+  children,
+  menuBarIcon = true,
+}: {
+  children?: Child;
+  menuBarIcon?: boolean;
+}): VNode {
+  setMenuBar({ menuBarIcon });
   return jsx(Fragment, { children });
 });
 
