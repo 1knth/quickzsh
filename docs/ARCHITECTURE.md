@@ -33,7 +33,7 @@
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
 | [`runtime/components/Themes.tsx`](../runtime/components/Themes.tsx) | `<Themes>`: shows the active theme from `themes/`, the picker, and remembers the choice. |
-| [`runtime/parts/`](../runtime/parts/index.ts) | Ready-made parts for themes: `Taskbar`, `HomeBar`, `FloatBar`, `NotchIsland` and their menus. |
+| [`runtime/parts/`](../runtime/parts/index.ts) | Ready-made parts for themes: `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock`, `NotchIsland` and their menus. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in `ring-wm` connector (`ring.ts`). |
 | [`runtime/css.ts`](../runtime/css.ts) | Custom CSS parser, `:root` variable resolver, specificity sorter, selector matcher (`#id`, `.class`, tag, descendant, `:hover`, `:active`), and declaration compiler. |
 | [`runtime/builder.ts`](../runtime/builder.ts) | Immutable chainable builder API (`pill`, `card`, `surface`, `overlay`, `row`, `col`, etc.) for non-JSX `.ts` widgets. |

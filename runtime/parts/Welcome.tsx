@@ -6,7 +6,7 @@ import { Box, Button, Card, Column, Icon, Row, Spacer, Stack, Text, useInterval,
 import { openPath } from "./taskbar-apps";
 
 const STARTING_COLOR = "#34d399";
-const SHIPPED_THEMES = ["home", "float", "taskbar"];
+const SHIPPED_THEMES = ["home", "float", "taskbar", "workspace-dock"];
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
 const TEXT_WIDTH = 330;

@@ -27,6 +27,7 @@ const RUN_COMMAND = 0;
 const GET_WORKSPACES = 1;
 const SUBSCRIBE = 2;
 const GET_TREE = 4;
+const GET_CONFIG = 9;
 const GET_BINDING_STATE = 12;
 
 function encodeFrame(type: number, payload: unknown): Buffer {
@@ -204,6 +205,16 @@ describe("window manager connectors", () => {
               );
             } else if (type === GET_BINDING_STATE) {
               socket.write(encodeFrame(GET_BINDING_STATE, { name: "resize" }));
+            } else if (type === GET_CONFIG) {
+              const config = [
+                "set $mod Mod1",
+                "bindsym $mod+w layout tabbed",
+                "bindsym $mod+Shift+e layout toggle split",
+                'mode "resize" {',
+                "        bindsym f fullscreen toggle",
+                "}",
+              ].join("\n");
+              socket.write(encodeFrame(GET_CONFIG, { config }));
             } else if (type === GET_TREE) {
               socket.write(
                 encodeFrame(GET_TREE, {
@@ -211,11 +222,12 @@ describe("window manager connectors", () => {
                   nodes: [
                     {
                       type: "workspace",
+                      name: "2:web",
                       layout: "tabbed",
                       focus: [12, 11],
                       nodes: [
-                        { id: 11, type: "con", name: "Inbox", window: 1, window_properties: { class: "Mail" }, urgent: true },
-                        { id: 12, type: "con", name: "Draft", window: 2, window_properties: { class: "Notes" }, focused: true, fullscreen_mode: 1 },
+                        { id: 11, type: "con", name: "Inbox", window: 1, pid: 501, window_properties: { class: "Mail" }, urgent: true },
+                        { id: 12, type: "con", name: "Draft", window: 2, pid: 502, window_properties: { class: "Notes" }, focused: true, fullscreen_mode: 1 },
                       ],
                     },
                   ],
@@ -223,6 +235,9 @@ describe("window manager connectors", () => {
               );
             } else if (type === RUN_COMMAND) {
               commands.push(payload);
+              if (payload.startsWith("reserve")) {
+                socket.write(encodeFrame(RUN_COMMAND, [{ success: false, parse_error: true }]));
+              }
             }
           }
         },
@@ -264,17 +279,33 @@ describe("window manager connectors", () => {
         { id: 12, title: "Draft", app: "Notes", active: true, urgent: false },
       ]);
 
+      expect(latest.workspaces.map((w) => w.windows)).toEqual([
+        undefined,
+        [
+          { id: 11, app: "Mail", pid: 501, focused: false },
+          { id: 12, app: "Notes", pid: 502, focused: true },
+        ],
+        undefined,
+      ]);
+      expect(latest.layout).toBe("tabbed");
+      expect(latest.shortcuts).toEqual({ columns: "⌥ ⇧ E", rows: "⌥ ⇧ E", tabbed: "⌥ W" });
+
       connector.focusWorkspace('dev "1"');
+      connector.setLayout?.("columns");
+      connector.toggleFullscreen?.();
       connector.cycleWorkspace?.(-1);
       connector.focusTab?.(11);
       connector.leaveMode?.();
       await Bun.sleep(20);
 
-      expect(commands).toContain("gaps top all set 0; gaps bottom all set 30");
+      const spaceCommands = commands.filter((command) => /^(reserve|gaps)/.test(command));
+      expect(spaceCommands).toEqual(["reserve top 0 bottom 30", "gaps top all set 0; gaps bottom all set 30"]);
       expect(commands).toContain('workspace "dev \\"1\\""');
       expect(commands).toContain("workspace next_on_output");
       expect(commands).toContain('mode "default"');
       expect(commands).toContain("[con_id=11] focus");
+      expect(commands).toContain("layout splith");
+      expect(commands).toContain("fullscreen toggle");
 
       server.stop(true);
       await Bun.sleep(900);

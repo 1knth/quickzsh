@@ -19,6 +19,22 @@ export interface FloatColors extends AccentColors {
   memory: string;
 }
 
+export interface DockColors extends BarColors {
+  accent: string;
+}
+
+export const DOCK_COLORS: DockColors = {
+  bar: "#1c1f24f2",
+  menus: "#1c1f24fa",
+  text: "#eef0f3",
+  mutedText: "#a4acb8",
+  hover: "#ffffff14",
+  selected: "#ffffff1f",
+  lines: "#ffffff24",
+  warning: "#ff8f7d",
+  accent: "#2f6ea3",
+};
+
 export const TASKBAR_COLORS: BarColors = {
   bar: "#17181cf5",
   menus: "#1d1f24fa",

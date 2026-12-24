@@ -1,6 +1,6 @@
 /** @jsxImportSource quickzsh */
 import { Box, Icon, Row, Spacer, Stack } from "quickzsh";
-import type { AccentColors, BarColors } from "./colors";
+import type { AccentColors, BarColors, DockColors } from "./colors";
 
 export function HomePreview({ colors }: { colors: AccentColors }) {
   return (
@@ -107,6 +107,38 @@ export function TaskbarPreview({ colors }: { colors: BarColors }) {
         <Box width={11} height={11} radius={3} background="#69c08b" />
         <Spacer />
         <Box width={30} height={5} radius={2.5} background={colors.mutedText} />
+      </Row>
+    </Stack>
+  );
+}
+
+export function WorkspaceDockPreview({ colors }: { colors: DockColors }) {
+  return (
+    <Stack width={216} height={122} gradient={["#2a3038", "#48525f"]} gradientDirection="diagonal">
+      <Box position="absolute" top={10} left={10} width={112} height={74} radius={5} background="#20242a" />
+      <Box position="absolute" top={10} left={128} width={78} height={74} radius={5} background="#20242a" />
+      <Row
+        position="absolute"
+        left={43}
+        bottom={6}
+        width={130}
+        height={24}
+        align="center"
+        justify="center"
+        gap={4}
+        radius={7}
+        background={colors.bar}
+        borderColor={colors.lines}
+        borderWidth={1}
+      >
+        <Row width={36} height={17} radius={4} align="center" justify="center" gap={3} background={colors.accent}>
+          <Box width={9} height={9} radius={2.5} background="#5b9cf5" />
+          <Box width={9} height={9} radius={2.5} background="#69c08b" />
+        </Row>
+        <Row width={36} height={17} align="center" justify="center">
+          <Box width={9} height={9} radius={2.5} background="#f0b35a" />
+        </Row>
+        <Box width={36} height={17} radius={4} background={colors.selected} />
       </Row>
     </Stack>
   );

@@ -122,7 +122,8 @@ async function loadThemes() {
   const problems: ThemeProblem[] = [];
   for (const { id, path } of findThemeFiles()) {
     try {
-      const { default: exported, summary, preview, css } = await import(path);
+      const { default: exported, summary, preview, css, available } = await import(path);
+      if (available === false) continue;
       if (exported === undefined) {
         problems.push({ id, problem: `This theme needs an "export default" in front of the component to show.` });
         continue;

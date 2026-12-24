@@ -73,6 +73,7 @@ Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it 
 - **Home:** Notch island and a teal bottom bar with a Control Center.
 - **Float:** Top bar split around the MacBook notch, with a live CPU graph.
 - **Taskbar:** App buttons, window menus and a tray along the bottom.
+- **Workspace dock:** Clickable cards for your workspaces and their windows. Listed only when [ring-wm](https://github.com/1knth/ring-wm) is installed.
 
 A theme is one `.tsx` or `.jsx` file in `~/.config/quickzsh/themes/` that exports a component. Create the file, save it, and it is in the picker, named after the file. There is nothing to import or register. This is a complete theme:
 
@@ -85,7 +86,7 @@ export default function Mine() {
 }
 ```
 
-`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar` and `NotchIsland`. Use those, or draw your own:
+`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock` and `NotchIsland`. Use those, or draw your own:
 
 ```tsx
 import { Row, Surface, Text, useClock } from "quickzsh";

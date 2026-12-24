@@ -2,12 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FloatBar, HomeBar, Taskbar } from "./parts";
+import { FloatBar, HomeBar, Taskbar, WorkspaceDock } from "./parts";
 import { mergeApps } from "./parts/taskbar-apps";
 import * as float from "../examples/themes/float";
 import * as home from "../examples/themes/home";
 import * as taskbar from "../examples/themes/taskbar";
 import {
+  forceCommit,
   getThemeVar,
   handleMessage,
   registerWindowManager,
@@ -27,6 +28,7 @@ import {
   type Theme,
   type ThemeProblem,
   type UINode,
+  type WindowManagerState,
 } from "./index";
 import { jsx } from "./jsx-runtime";
 
@@ -69,6 +71,10 @@ function findNode(node: UINode | undefined, predicate: (node: UINode) => boolean
     if (match) return match;
   }
   return undefined;
+}
+
+function hasText(node: UINode, text: string): boolean {
+  return findNode(node, (child) => child.text === text) !== undefined;
 }
 
 async function mountThemes(
@@ -251,6 +257,94 @@ describe("themes", () => {
       }
       expect(spaces).toEqual([30, 0, 30, 0]);
     } finally {
+      unregisterWindowManager("test-wm");
+    }
+  });
+
+  test("the workspace dock shows each workspace's windows, arranges them and leaves modes", async () => {
+    const calls: string[] = [];
+    const connected: WindowManagerState = {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+      layout: "columns",
+      shortcuts: { tabbed: "⌥ W" },
+      workspaces: [
+        {
+          name: "1",
+          label: "1",
+          focused: true,
+          visible: true,
+          urgent: false,
+          windows: [{ id: 11, app: "Notes", pid: 7, focused: true }],
+        },
+        { name: "2", label: "2", focused: false, visible: false, urgent: false, windows: [] },
+      ],
+    };
+    const listeners = new Set<(state: WindowManagerState) => void>();
+    const publish = (state: WindowManagerState) => listeners.forEach((listener) => listener(state));
+    registerWindowManager({
+      id: "test-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => connected,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        listener(connected);
+        return () => listeners.delete(listener);
+      },
+      focusWorkspace: (name) => calls.push(`workspace ${name}`),
+      focusWindow: (id) => calls.push(`window ${id}`),
+      setLayout: (layout) => calls.push(`layout ${layout}`),
+      leaveMode: () => calls.push("leave"),
+    });
+    setWindowManager("test-wm");
+    try {
+      const messages: RuntimeMessage[] = [];
+      render(jsx(WorkspaceDock, {}), (message) => messages.push(message));
+      await handleMessage({
+        type: "system",
+        topic: "windows",
+        data: {
+          windows: {
+            trusted: false,
+            apps: [{ pid: 7, name: "Notes", path: "/Notes.app", active: true, hidden: false, windows: [] }],
+          },
+        },
+      });
+      await flush();
+      const surfaces = () => {
+        forceCommit();
+        return lastCommit(messages)!.surfaces;
+      };
+      const surface = (index: number) => surfaces()[index]!;
+      const click = async (index: number, label: string) => {
+        const target = findNode(surface(index).root, (node) => Boolean(node.onClick) && hasText(node, label));
+        await handleMessage({ type: "event", surfaceId: surface(index).id, handlerId: target!.onClick! });
+        await flush();
+      };
+
+      expect(findNode(surface(0).root, (node) => node.src === "/Notes.app")).toBeDefined();
+      expect(findNode(surface(0).root, (node) => node.text === "1 Notes")).toBeDefined();
+      await click(0, "2 Empty");
+      await click(0, "Arrange");
+      expect(findNode(surface(1).root, (node) => node.text === "⌥ W")).toBeDefined();
+      expect(findNode(surface(1).root, (node) => node.text === "Fill the screen")).toBeUndefined();
+      await click(1, "Tabs");
+      expect(surfaces()).toHaveLength(1);
+
+      publish({ ...connected, mode: "resize" });
+      await flush();
+      expect(findNode(surface(0).root, (node) => node.text === "Resize mode is on")).toBeDefined();
+      await click(0, "Done");
+      expect(calls).toEqual(["workspace 2", "layout tabbed", "leave"]);
+
+      publish(EMPTY_WINDOW_MANAGER_STATE);
+      await flush();
+      expect(surfaces()).toEqual([]);
+      await Bun.sleep(1600);
+      expect(findNode(surface(0).root, (node) => node.text === "Test isn't running")).toBeDefined();
+    } finally {
+      unmount();
       unregisterWindowManager("test-wm");
     }
   });

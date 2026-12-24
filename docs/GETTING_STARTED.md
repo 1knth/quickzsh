@@ -47,6 +47,8 @@ QuickZsh starts with three themes:
 - **Float**: a top bar split around the notch, with a live CPU graph.
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
 
+With [ring-wm](https://github.com/1knth/ring-wm) installed you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button that names each layout and shows its shortcut from your Ring config. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [add it to your themes](#add-the-workspace-dock-theme).
+
 The first install also puts a **Welcome** card at the right of the screen. It teaches the basics by having you do them: switch themes, edit a file, make a theme, move a window, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
 Press `Alt+P` to open the picker, choose with the arrow keys and `Return`. You can also switch from the menu bar icon, or from a terminal:
@@ -99,7 +101,8 @@ Everything you edit lives in one folder:
 ├── themes/                   # One file per theme
 │   ├── home.tsx
 │   ├── float.tsx
-│   └── taskbar.tsx
+│   ├── taskbar.tsx
+│   └── workspace-dock.tsx    # Only listed when ring-wm is installed
 ├── widgets/                  # Drop any .tsx or .ts file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
 └── .env                      # Optional Spotify credentials (never committed)
@@ -157,9 +160,9 @@ export default function Mine() {
 }
 ```
 
-`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar` and `NotchIsland`. The three starter themes list every color you can change.
+`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock` and `NotchIsland`. The starter themes list every color you can change.
 
-A theme can also export a `summary`, a `preview` and `css`, all optional. If it grows, make it a folder: `themes/mybar/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
+A theme can also export a `summary`, a `preview` and `css`, all optional. Export `available` as `false` to leave a theme out, for example when an app it needs is missing. If it grows, make it a folder: `themes/mybar/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
 
 ### Choose where a window goes
 
@@ -288,7 +291,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 **Bars, the Dock and other windows**
 
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
-- With the Taskbar theme, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
+- With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
 - `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
 - Windows are hidden while an app is in full screen. Add `showInFullscreen` to keep one visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the main display, or `screen="all"` to show it on each.
@@ -310,6 +313,14 @@ If you hid it, rename `widgets/_welcome.tsx` back to `welcome.tsx`. If you delet
 ```bash
 mkdir -p ~/.config/quickzsh/widgets
 cp /Applications/QuickZsh.app/Contents/Resources/examples/widgets/welcome.tsx ~/.config/quickzsh/widgets/
+```
+
+### Add the Workspace dock theme
+
+Updating the app never changes your `themes/` folder. To add the theme to an existing setup, copy it in:
+
+```bash
+cp /Applications/QuickZsh.app/Contents/Resources/examples/themes/workspace-dock.tsx ~/.config/quickzsh/themes/
 ```
 
 ## Where to go next
