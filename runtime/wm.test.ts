@@ -11,6 +11,7 @@ import {
   render,
   ringConnector,
   setWindowManager,
+  Shell,
   Surface,
   Text,
   unmount,
@@ -164,6 +165,35 @@ describe("window manager connectors", () => {
 
     unmount();
     expect(custom.listenerCount()).toBe(0);
+  });
+
+  test("Shell forwards window manager fullscreen to the host with a single connector subscription", async () => {
+    const messages: RuntimeMessage[] = [];
+    const custom = makeMockConnector("aerospace", "AeroSpace", {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+    });
+    registerWindowManager(custom.connector);
+    setWindowManager("aerospace");
+
+    function Widget() {
+      const wm = useWindowManager();
+      return jsx(Surface, { id: "plain", children: jsx(Text, { children: wm.name ?? "" }) });
+    }
+
+    render(jsx(Shell, { children: jsx(Widget, {}) }), (message) => messages.push(message));
+    await flush();
+    expect(custom.listenerCount()).toBe(1);
+
+    custom.push({ ...EMPTY_WINDOW_MANAGER_STATE, connected: true, fullscreen: true });
+    expect(messages.filter((message) => message.type === "fullscreen")).toEqual([{ type: "fullscreen", fullscreen: true }]);
+
+    unmount();
+    expect(custom.listenerCount()).toBe(0);
+    expect(messages.filter((message) => message.type === "fullscreen")).toEqual([
+      { type: "fullscreen", fullscreen: true },
+      { type: "fullscreen", fullscreen: false },
+    ]);
   });
 
   test("ring connector stays inert when binary is absent and speaks i3-ipc cleanly when available", async () => {

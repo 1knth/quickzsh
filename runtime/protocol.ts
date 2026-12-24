@@ -418,6 +418,7 @@ export type RuntimeMessage =
   | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame }
   | { type: "hotkeys"; hotkeys: string[] }
   | { type: "menuBar"; menuBarIcon: boolean; themes: MenuBarTheme[] }
+  | { type: "fullscreen"; fullscreen: boolean }
   | { type: "subscribe"; topics: string[] };
 
 export interface HostMessage {

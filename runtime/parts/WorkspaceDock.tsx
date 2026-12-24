@@ -191,7 +191,7 @@ export function WorkspaceDock({
   }, [wm.connected]);
 
   const { name, mode } = wm;
-  if (!name || wm.fullscreen || (!wm.connected && !gaveUp)) return null;
+  if (!name || (!wm.connected && !gaveUp)) return null;
 
   const appPaths = new Map(apps.map(({ pid, path }) => [pid, path]));
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;

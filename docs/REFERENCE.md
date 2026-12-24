@@ -54,7 +54,7 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `width`, `height` | Fits content | Fixed size in points; `width` also accepts a screen percentage such as `"100%"` |
 | `screen` | `"main"` | `"main"` (the display that is active when the window is placed), `"primary"` (the one with the menu bar in System Settings), `"builtin"`, or `"all"` |
 | `level` | `"floating"` (`"overlay"` for `Overlay`) | Stacking order, lowest to highest: `"desktop"`, `"normal"`, `"floating"`, `"popover"`, `"status"`, `"above-menu"`, `"menu"`, `"overlay"` |
-| `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible on native macOS full-screen Spaces |
+| `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible during native macOS full-screen Spaces and window-manager full screen. When hidden, clicks pass through to the app behind |
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
 | `onClickOutside` | | Called when the user clicks anywhere outside the window |
 | `draggable` | `false` | Allow dragging outside edit mode |
@@ -199,6 +199,8 @@ These functions control other apps and their windows. `windowId` is a window's `
 | `registerWindowManager(connector)` | Register a custom `WindowManagerConnector` at runtime (or replace one by `id`). |
 | `unregisterWindowManager(id)` | Remove a registered connector by `id`. |
 | `getWindowManager(id?)` / `listWindowManagers()` | Inspect the active or registered connectors. |
+
+When a window manager reports full screen, QuickZsh hides surfaces with `showInFullscreen` off automatically—no manual `wm.fullscreen` check is needed in custom bars or widgets.
 
 To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
 

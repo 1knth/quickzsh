@@ -35,8 +35,6 @@ export function HomeBar({ height = 30, colors: customColors }: { height?: number
   const { now } = useClock();
   const [open, setOpen] = useState(false);
 
-  if (wm.fullscreen) return null;
-
   const focusedIndex = wm.workspaces.findIndex((workspace) => workspace.focused);
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 

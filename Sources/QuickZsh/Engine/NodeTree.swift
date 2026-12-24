@@ -577,6 +577,7 @@ struct RuntimeMessage {
     var hotkeys: [String]?
     var menuBarIcon: Bool?
     var themes: [MenuBarTheme]?
+    var fullscreen: Bool?
 }
 
 struct WindowCommand {
@@ -1609,6 +1610,7 @@ struct FastRuntimeDecoder {
         var hotkeys: [String]?
         var menuBarIcon: Bool?
         var themes: [MenuBarTheme]?
+        var fullscreen: Bool?
 
         if try peek() == 0x7D {
             idx += 1
@@ -1642,6 +1644,7 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "hotkeys") { hotkeys = try parseStringArray() }
             else if sliceEquals(key, "menuBarIcon") { menuBarIcon = try parseBool() }
             else if sliceEquals(key, "themes") { themes = try parseMenuBarThemes() }
+            else if sliceEquals(key, "fullscreen") { fullscreen = try parseBool() }
             else if sliceEquals(key, "action") { action = try parseString() }
             else if sliceEquals(key, "pid") { pid = pid_t(try parseInt()) }
             else if sliceEquals(key, "windowId") { windowId = try parseInt() }
@@ -1669,7 +1672,8 @@ struct FastRuntimeDecoder {
                         : nil,
                     hotkeys: hotkeys,
                     menuBarIcon: menuBarIcon,
-                    themes: themes
+                    themes: themes,
+                    fullscreen: fullscreen
                 )
             } else {
                 throw FastJSONError.unexpectedByte(sep, idx)

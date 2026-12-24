@@ -12,6 +12,7 @@ final class ShellHost {
     private var editBanner: GenericSurfaceController?
     private var lastErrorAt: CFTimeInterval = 0
     private var editMode = false
+    private var wmFullscreen = false
 
     private var surfaces: [String: GenericSurfaceController] = [:]
     private var surfaceOrder: [String] = []
@@ -56,6 +57,9 @@ final class ShellHost {
         bridge.onMenuBar = { [weak self] iconVisible, themes in
             self?.menuBarIcon?.setVisible(iconVisible)
             self?.menuBarIcon?.themes = themes
+        }
+        bridge.onFullscreen = { [weak self] fullscreen in
+            self?.setWindowManagerFullscreen(fullscreen)
         }
         hotkeyCenter.onPress = { [weak self] hotkey in
             self?.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
@@ -173,6 +177,7 @@ final class ShellHost {
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
             }
             surface.setEditMode(editMode)
+            surface.setWindowManagerFullscreen(wmFullscreen)
             surfaces[desc.id] = surface
             surface.start()
         }
@@ -374,6 +379,14 @@ final class ShellHost {
             showEditBanner()
         } else {
             hideEditBanner()
+        }
+    }
+
+    private func setWindowManagerFullscreen(_ fullscreen: Bool) {
+        guard wmFullscreen != fullscreen else { return }
+        wmFullscreen = fullscreen
+        for surface in surfaces.values {
+            surface.setWindowManagerFullscreen(fullscreen)
         }
     }
 

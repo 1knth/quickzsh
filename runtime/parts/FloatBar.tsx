@@ -109,8 +109,6 @@ export function FloatBar({ colors: customColors }: { colors?: Partial<FloatColor
     });
   }, [stats]);
 
-  if (wm.fullscreen) return null;
-
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
   return (

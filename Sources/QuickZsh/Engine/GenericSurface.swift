@@ -20,6 +20,7 @@ final class GenericSurfaceController {
     private var moveObservers: [NSObjectProtocol] = []
     private var programmaticMove = false
     private var editMode = false
+    private var wmFullscreen = false
     private var clickOutsideMonitors: [Any] = []
     private var snapGuides: SnapGuides?
 
@@ -138,6 +139,12 @@ final class GenericSurfaceController {
         }
     }
 
+    func setWindowManagerFullscreen(_ fullscreen: Bool) {
+        guard wmFullscreen != fullscreen else { return }
+        wmFullscreen = fullscreen
+        syncVisibility()
+    }
+
     func shutdown(animated: Bool = false) {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
@@ -248,11 +255,20 @@ final class GenericSurfaceController {
     }
 
     private func applyInteractionState(to slot: WindowSlot) {
+        let visible = isVisible(on: slot.displayID)
+        slot.panel.alphaValue = visible ? 1 : 0
+        slot.panel.isMovableByWindowBackground = false
+        if !visible {
+            slot.view.isDraggable = false
+            slot.view.setEditing(false)
+            slot.view.tree.handleHover(at: nil)
+            slot.view.configurePointerBehavior(clickThrough: .all, suppressMenuBar: false, displayID: slot.displayID)
+            return
+        }
         let canDragInEdit = editMode && spec.fullscreen != true && spec.rememberPosition != false
         let mode: ClickThroughMode = canDragInEdit
             ? .empty
             : (spec.clickThrough ?? (spec.fullscreen == true ? .all : .disabled))
-        slot.panel.isMovableByWindowBackground = false
         slot.view.isDraggable = spec.draggable == true && spec.fullscreen != true
         slot.view.setEditing(canDragInEdit)
         slot.view.configurePointerBehavior(
@@ -330,7 +346,9 @@ final class GenericSurfaceController {
             if let enterPatch = spec.enter?.resolved {
                 view.playEnter(patch: enterPatch, config: SpringConfig.resolve(spec.spring) ?? .open)
             }
-            panel.alphaValue = isVisible(on: displayID) ? 1 : 0
+            let visible = isVisible(on: displayID)
+            panel.alphaValue = visible ? 1 : 0
+            panel.ignoresMouseEvents = !visible
             panel.orderFrontRegardless()
 
             let slot = WindowSlot(panel: panel, view: view, displayID: displayID)
@@ -379,18 +397,18 @@ final class GenericSurfaceController {
             slot.view.update(node: root, spec: spec)
             applyInteractionState(to: slot)
         }
-        syncVisibility()
     }
 
     private func syncVisibility() {
         for slot in slots {
-            slot.panel.alphaValue = isVisible(on: slot.displayID) ? 1 : 0
+            guard (slot.panel.alphaValue > 0) != isVisible(on: slot.displayID) else { continue }
+            applyInteractionState(to: slot)
         }
     }
 
     private func isVisible(on displayID: CGDirectDisplayID) -> Bool {
         let showInFullscreen = spec.showInFullscreen ?? (spec.level == "above-menu" || spec.level == "overlay")
-        return showInFullscreen || !FullscreenSpace.isShowing(on: displayID)
+        return showInFullscreen || (!wmFullscreen && !FullscreenSpace.isShowing(on: displayID))
     }
 
     private func surfaceSize(for screen: NSScreen) -> CGSize {
@@ -1028,18 +1046,18 @@ private final class GenericSurfaceView: NSView {
     func stopClock() { clock.stop() }
 
     override func mouseMoved(with event: NSEvent) {
-        if isEditing || clickThroughMode == .empty { return }
+        if isEditing || clickThroughMode != .disabled { return }
         tree.handleHover(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseEntered(with event: NSEvent) {
-        if isEditing || clickThroughMode == .empty { return }
+        if isEditing || clickThroughMode != .disabled { return }
         tree.handleHover(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseExited(with event: NSEvent) {
         setEditTarget(false)
-        if isEditing || clickThroughMode == .empty { return }
+        if isEditing || clickThroughMode != .disabled { return }
         tree.handleHover(at: nil)
     }
 
