@@ -2,6 +2,14 @@
 
 Write native macOS status bars, notch islands, and desktop widgets in React-style `.tsx` (or plain `.ts`) files. Save a file and your screen updates immediately.
 
+| Windows 10 taskbar | Windows 11 taskbar |
+| --- | --- |
+| ![Windows 10 style taskbar and Start menu on macOS, beside its TSX source](docs/images/windows-10.webp) | ![Windows 11 style centered taskbar and quick settings on macOS, beside its TSX source](docs/images/windows-11.webp) |
+| **Hyprland style modules** | **Black menu bar with a CPU graph** |
+| ![Floating Hyprland style bar modules on macOS, beside their TSX source](docs/images/hyprland.webp) | ![Black menu bar with a live CPU graph on macOS, beside its TSX source](docs/images/noir.webp) |
+
+Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, code window, clock, workspaces, and open apps are staged for the screenshots.
+
 Widgets render directly with AppKit and Core Animation—there is no WebView, bundler step, or `node_modules` folder.
 
 ## How it works
