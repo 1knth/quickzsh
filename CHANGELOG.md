@@ -6,12 +6,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-24
+
 ### Changed
 - **Breaking:** profiles are now themes. `ProfileSwitcher`, `useProfile` and `setProfileCss` are gone, replaced by `<Themes />`, the `themes/` folder and `setThemeCss`. To move an existing setup over, move `shell.tsx` and `tsconfig.json` out of `~/.config/quickzsh/`, run `quickzsh init`, then copy your own changes back in.
 
 ### Added
+- MIT license.
 - App icon.
-- `./scripts/dmg.sh` builds a DMG for Apple Silicon and Intel Macs.
+- A DMG for Apple Silicon and Intel Macs on the [releases page](https://github.com/1knth/quickzsh/releases), built with `./scripts/dmg.sh`.
 - Opening QuickZsh from Finder sets it up: it creates the config, links the `quickzsh` command and starts at login. It says so if Bun is missing or the app is still in the DMG.
 - Welcome guide: a card on first install that teaches themes, editing, placement and removal by doing each once. **Skip** shows the essentials on one page. It is an ordinary widget, `widgets/welcome.tsx`.
 - "Good to know" and "Choose where a window goes" sections in Getting Started, covering coordinates, the Dock, displays and common mistakes.
