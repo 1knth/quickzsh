@@ -1821,21 +1821,49 @@ final class NodeLayerTree {
                 ? FileManager.default.homeDirectoryForCurrentUser.path + String(source.dropFirst())
                 : source
             let fileURL = URL(fileURLWithPath: expanded)
-            DispatchQueue.global(qos: .utility).async { [weak self] in
-                let cgImage: CGImage?
-                if fileURL.pathExtension == "app" {
-                    var iconRect = CGRect(x: 0, y: 0, width: 128, height: 128)
-                    cgImage = NSWorkspace.shared.icon(forFile: fileURL.path)
-                        .cgImage(forProposedRect: &iconRect, context: nil, hints: nil)
-                } else {
-                    cgImage = (try? Data(contentsOf: fileURL))
-                        .flatMap { NSImage(data: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+            if fileURL.pathExtension == "app" {
+                DispatchQueue.main.async { [weak self] in
+                    self?.finishImageLoad(Self.rasterizeAppIcon(at: fileURL.path), for: source)
                 }
-                DispatchQueue.main.async {
-                    self?.finishImageLoad(cgImage, for: source)
+            } else {
+                DispatchQueue.global(qos: .utility).async { [weak self] in
+                    let cgImage = (try? Data(contentsOf: fileURL))
+                        .flatMap { NSImage(data: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+                    DispatchQueue.main.async {
+                        self?.finishImageLoad(cgImage, for: source)
+                    }
                 }
             }
         }
+    }
+
+    private static func rasterizeAppIcon(at path: String) -> CGImage? {
+        let pixels = 128
+        let icon = NSWorkspace.shared.icon(forFile: path)
+        guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
+              let ctx = CGContext(
+                  data: nil,
+                  width: pixels,
+                  height: pixels,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: colorSpace,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              ) else {
+            return nil
+        }
+        NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+            icon.draw(
+                in: CGRect(x: 0, y: 0, width: pixels, height: pixels),
+                from: .zero,
+                operation: .sourceOver,
+                fraction: 1
+            )
+            NSGraphicsContext.restoreGraphicsState()
+        }
+        return ctx.makeImage()
     }
 
     private func finishImageLoad(_ cgImage: CGImage?, for source: String) {

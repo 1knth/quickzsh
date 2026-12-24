@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.4.3 - 2026-12-24
+
+### Fixed
+- App icons in the taskbar, window menus, and workspace dock no longer render blank on macOS 26 (Tahoe).
+
 ## 0.4.2 - 2026-12-24
 
 ### Fixed
