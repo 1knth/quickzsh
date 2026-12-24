@@ -16,10 +16,10 @@ import {
   useScreen,
   useState,
   useSystemStats,
+  useWindowManager,
   type Child,
 } from "quickzsh";
 import { ControlCenter } from "./ControlCenter";
-import { ring, useRing } from "./ring";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 
 const MODULE_BG = "#111318eb";
@@ -103,7 +103,7 @@ function CpuSparkline({ history }: { history: number[] }) {
 export function FloatBar() {
   const { menuBarHeight } = useScreen();
   const height = Math.max(28, menuBarHeight || 32);
-  const ringState = useRing();
+  const wm = useWindowManager();
   const { name: app } = useFrontApp();
   const stats = useSystemStats();
   const audio = useAudio();
@@ -122,7 +122,7 @@ export function FloatBar() {
     });
   }, [stats]);
 
-  if (ringState.fullscreen) return null;
+  if (wm.fullscreen) return null;
 
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
@@ -150,7 +150,7 @@ export function FloatBar() {
                 {app || "Desktop"}
               </Text>
             </Module>
-            {ringState.workspaces.length > 0 && (
+            {wm.workspaces.length > 0 && (
               <Row
                 height={24}
                 align="center"
@@ -160,9 +160,9 @@ export function FloatBar() {
                 background={MODULE_BG}
                 borderColor="#ffffff18"
                 borderWidth={1}
-                onScroll={(deltaY) => ring.cycleWorkspace(deltaY)}
+                onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}
               >
-                {ringState.workspaces.map(({ name, label, focused, urgent }) => (
+                {wm.workspaces.map(({ name, label, focused, urgent }) => (
                   <Stack
                     key={name}
                     width={focused ? 28 : 22}
@@ -171,7 +171,7 @@ export function FloatBar() {
                     background={focused ? BLUE : "clear"}
                     hover={{ background: focused ? BLUE : SURFACE }}
                     spring="snappy"
-                    onClick={() => ring.focusWorkspace(name)}
+                    onClick={() => wm.focusWorkspace(name)}
                   >
                     <Text
                       size={11.5}

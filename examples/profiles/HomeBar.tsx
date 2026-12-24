@@ -14,9 +14,9 @@ import {
   useNetwork,
   useState,
   useSystemStats,
+  useWindowManager,
 } from "quickzsh";
 import { ControlCenter } from "./ControlCenter";
-import { ring, useRing } from "./ring";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 
 const BAR_HEIGHT = 30;
@@ -38,7 +38,7 @@ const PALETTE = {
 };
 
 export function HomeBar() {
-  const ringState = useRing();
+  const wm = useWindowManager();
   const { name: app } = useFrontApp();
   const stats = useSystemStats();
   const battery = useBattery();
@@ -47,9 +47,9 @@ export function HomeBar() {
   const { now } = useClock();
   const [open, setOpen] = useState(false);
 
-  if (ringState.fullscreen) return null;
+  if (wm.fullscreen) return null;
 
-  const focusedIndex = ringState.workspaces.findIndex((workspace) => workspace.focused);
+  const focusedIndex = wm.workspaces.findIndex((workspace) => workspace.focused);
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
   return (
@@ -70,8 +70,8 @@ export function HomeBar() {
         <Stack height={BAR_HEIGHT} align="stretch" justify="start">
           <Box height={1} background={RIM} />
           <Row height={BAR_HEIGHT} align="center" gap={8} paddingLeft={8} paddingRight={6}>
-            {ringState.workspaces.length > 0 && (
-              <Row height={BAR_HEIGHT} onScroll={(deltaY) => ring.cycleWorkspace(deltaY)}>
+            {wm.workspaces.length > 0 && (
+              <Row height={BAR_HEIGHT} onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}>
                 {focusedIndex >= 0 && (
                   <Box
                     position="absolute"
@@ -84,7 +84,7 @@ export function HomeBar() {
                     spring="snappy"
                   />
                 )}
-                {ringState.workspaces.map((workspace) => (
+                {wm.workspaces.map((workspace) => (
                   <Row
                     key={workspace.name}
                     width={WORKSPACE_WIDTH}
@@ -93,7 +93,7 @@ export function HomeBar() {
                     justify="center"
                     opacity={workspace.focused || workspace.urgent ? 1 : 0.65}
                     hover={{ opacity: 1 }}
-                    onClick={() => ring.focusWorkspace(workspace.name)}
+                    onClick={() => wm.focusWorkspace(workspace.name)}
                   >
                     <Text
                       size={12.5}
@@ -117,11 +117,11 @@ export function HomeBar() {
               </Text>
             </Row>
             <Spacer />
-            {ringState.mode && (
+            {wm.mode && (
               <Row align="center" gap={5} height={20} paddingX={8} radius={6} background={PALETTE.badge}>
                 <Icon name="keyboard" size={11} weight="bold" color={PALETTE.onBadge} />
                 <Text size={11.5} weight="semibold" color={PALETTE.onBadge}>
-                  {ringState.mode}
+                  {wm.mode}
                 </Text>
               </Row>
             )}

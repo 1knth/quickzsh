@@ -15,6 +15,7 @@ import {
   setBaseCss,
   setProfileCss,
   setStylesheet,
+  setWindowManager,
   unmount,
   useProfile,
   type Profile,
@@ -25,6 +26,7 @@ import { jsx } from "./jsx-runtime";
 
 afterEach(() => {
   unmount();
+  setWindowManager(null);
   setProfileCss("");
   setStylesheet("");
   setBaseCss("");
@@ -217,6 +219,7 @@ describe("profiles", () => {
   });
 
   test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {
+    setWindowManager("none");
     const homeMessages: RuntimeMessage[] = [];
     render(jsx(HomeBar, {}), (message) => homeMessages.push(message));
     await flush();

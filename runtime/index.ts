@@ -36,3 +36,4 @@ export {
   type Send,
 } from "./reconciler";
 export { setWidgets, Widgets, type LoadedWidget } from "./widgets";
+export * from "./wm";

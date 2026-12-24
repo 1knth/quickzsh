@@ -1,14 +1,14 @@
-import { ProfileSwitcher, render, Shell, useEffect, useProfile } from "quickzsh";
+import { ProfileSwitcher, render, Shell, useEffect, useProfile, useWindowManager } from "quickzsh";
 import { PROFILES } from "./profiles";
-import { ring, useRing } from "./profiles/ring";
 
 function DefaultShell() {
   const [profile, switchTo] = useProfile(PROFILES);
-  const ringMode = useRing().mode === "profiles";
+  const wm = useWindowManager();
+  const pickerMode = wm.mode === "profiles";
 
   useEffect(() => {
-    ring.setSpace(profile.topSpace ?? 0, profile.bottomSpace ?? 0);
-  }, [profile]);
+    wm.setSpace(profile.topSpace ?? 0, profile.bottomSpace ?? 0);
+  }, [profile, wm.id]);
 
   return (
     <Shell>
@@ -19,8 +19,8 @@ function DefaultShell() {
         profiles={PROFILES}
         current={profile}
         onSwitch={switchTo}
-        open={ringMode}
-        onClose={ringMode ? () => ring.leaveMode() : undefined}
+        open={pickerMode}
+        onClose={pickerMode ? wm.leaveMode : undefined}
       />
     </Shell>
   );
