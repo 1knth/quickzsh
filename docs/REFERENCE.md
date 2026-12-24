@@ -8,6 +8,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 - [Style props](#style-props)
 - [Colors](#colors)
 - [Hooks](#hooks)
+- [Ready-made parts](#ready-made-parts)
 - [CSS](#css)
 - [Chainable builder API](#chainable-builder-api)
 - [Environment variables](#environment-variables)
@@ -24,7 +25,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh reload` | Restart the Bun TSX worker and reload config |
 | `quickzsh init [dir]` | Create a starter config without overwriting existing files |
 | `quickzsh config` | Print the resolved config directory |
-| `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (or `.ts` with `--ts`) |
+| `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (`.ts` with `--ts`, or a full-screen overlay with `--overlay`) |
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
 | `quickzsh edit [on\|off]` | Toggle visual drag-to-place mode |
 | `quickzsh edit reset [id]` | Forget saved position for one window, or all windows |
@@ -57,11 +58,12 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
 | `onClickOutside` | | Called when the user clicks anywhere outside the window |
 | `draggable` | `false` | Allow dragging outside edit mode |
+| `radius` | `12` | Corner radius. `Pill` and `Card` use `--radius` instead, and `Overlay` uses `0` |
 | `reserveSpace` | `false` | Shorten windows that would sit under this bottom bar (needs Accessibility) |
 | `replacesDock` | `false` | Hide the Dock while this window is on screen; restarts the Dock |
 | `rememberPosition` | `true` | `false` prevents dragging in edit mode and ignores saved positions |
 | `glass` / `blur` | | `true` (`"hud"`), `false` (off), or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
-| `appearance` | System | Force `"dark"` or `"light"` |
+| `appearance` | `"dark"` | `"dark"` or `"light"` tint for the window's `glass` or `blur`. It doesn't follow the system setting |
 | `shadow` | `true` when glass is set | Window drop shadow |
 | `suppressMenuBar` | `false` | Temporarily fade the macOS menu bar while hovering the window's top zone |
 
@@ -122,7 +124,7 @@ Shorthands: `p`, `px`, `py`, `w`, `h`, `bg`, `r`, `class`.
 
 ## Colors
 
-Colors accept `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgba(r, g, b, a)`, or built-in palette tokens:
+Colors accept `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r, g, b)`, `rgba(r, g, b, a)`, or built-in palette tokens:
 
 | Token | Meaning |
 | --- | --- |
@@ -153,8 +155,20 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
 | `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
 | `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
+| `useWindows()` | Accessibility and `NSWorkspace` notifications | `trusted`, `apps` (each with `pid`, `name`, `path`, `active`, `hidden`, `windows`) |
 
 `Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
+
+`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you give QuickZsh the Accessibility permission, `trusted` is `false` and every `windows` list is empty.
+
+These functions control other apps and their windows. `windowId` is a window's `id`, and `pid` is an app's `pid`:
+
+| Function | What it does |
+| --- | --- |
+| `requestWindowAccess()` | Ask macOS for the Accessibility permission |
+| `controlWindow(windowId, action)` | `"focus"`, `"minimize"`, `"close"`, `"fullscreen"` (enters or leaves full screen) or `"next-display"` |
+| `placeWindow(windowId, [x, y, width, height])` | Move and resize a window. The numbers go from `0` to `1`, as a share of the display without the menu bar and Dock: `[0, 0, 0.5, 1]` is the left half |
+| `controlApp(pid, action)` | `"hide"`, `"unhide"`, `"quit"` or `"force-quit"` |
 
 ### Files and shell commands
 
@@ -187,6 +201,18 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | `getWindowManager(id?)` / `listWindowManagers()` | Inspect the active or registered connectors. |
 
 To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
+
+## Ready-made parts
+
+Import these from `"quickzsh/parts"`. For the names you can use in `colors`, see the starter theme with the same bar, such as `themes/taskbar.tsx`.
+
+| Part | Props |
+| --- | --- |
+| `Taskbar` | `height` (`44`), `hideDock` (`false`), `colors` |
+| `HomeBar` | `height` (`30`), `colors` |
+| `FloatBar` | `colors` |
+| `WorkspaceDock` | `hideDock` (`false`), `colors`. Needs a window manager |
+| `NotchIsland` | See [Notch island](NOTCH_ISLAND.md#configuration) |
 
 ## CSS
 
@@ -225,6 +251,8 @@ Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getTheme
 | Motion | `spring`, `enter`, `exit`, `delay`, `animate`, `animate-duration` |
 | Windows | `anchor`, `screen`, `margin-x`, `margin-y`, `level`, `fullscreen`, `show-in-fullscreen`, `click-through`, `draggable`, `remember-position`, `appearance` |
 
+In CSS, `click-through` can only be `true` or `false`. For `"auto"`, use the `clickThrough` prop.
+
 Note: `backdrop-filter: blur(...)` always selects the `hud` material; pass a material name (e.g., `backdrop-filter: popover;` or `blur: sidebar;`) to choose another.
 
 ## Chainable builder API
@@ -240,17 +268,17 @@ Most methods match prop names. Shorter aliases include `cls` (`className`), `bg`
 | `QUICKZSH_CONFIG` | Path to a custom `shell.tsx` |
 | `QUICKZSH_BUN` | Path to the `bun` executable. Without it, QuickZsh uses the Bun inside the app, then the one on your `PATH` |
 | `QUICKZSH_RUNTIME` | Path to a custom `runtime/` directory |
-| `QUICKZSH_SIGN_IDENTITY` | Code-signing identity used by `scripts/install.sh` |
+| `QUICKZSH_SIGN_IDENTITY` | Code-signing identity used by `scripts/install.sh` and `scripts/dmg.sh` |
 
 The LaunchAgent does not inherit terminal environment variables. Pass an explicit path to `quickzsh service install /path/to/shell.tsx` to pin a non-default config at login.
 
 ## Limitations
 
 - **macOS 14+ only**; no Linux or Windows support.
-- **No keyboard focus or text inputs:** Windows are non-activating panels (`canBecomeKey = false`), so key presses (including `Escape`) are not delivered to widgets.
+- **No keyboard focus or text inputs:** Windows are non-activating panels (`canBecomeKey = false`), so key presses are not delivered to widgets, except shortcuts registered with `useHotkeys`.
 - **No scrollable containers:** `overflow: hidden` clips only; there is no scroll view.
 - **Percentage `width` is window-only:** `"100%"` works on `Surface`/`Pill`/`Card` `width` props, not on child nodes or CSS `width`.
 - **Private SkyLight APIs:** Fullscreen-space visibility detection and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully if macOS changes them.
 - **Ad-hoc signing resets TCC permissions:** Sign with a persistent local certificate (`QuickZsh Local Signing` or `QUICKZSH_SIGN_IDENTITY`) to keep Bluetooth and Automation approvals across rebuilds.
-- **In-memory state resets on full reload:** Editing `shell.tsx`, shared helpers, or running `quickzsh reload` restarts the Bun worker; only dragged window positions persist on disk.
+- **State resets on reload:** Saving a widget resets that widget's `useState` and `useRef`. Saving `shell.tsx`, a theme or a shared helper, or running `quickzsh reload`, resets them for every widget. Dragged window positions, the chosen theme and taskbar pins stay saved on disk.
 - **`ctl` timeout:** `quickzsh ctl` commands time out after 1.5 seconds.

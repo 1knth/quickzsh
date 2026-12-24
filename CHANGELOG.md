@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `useWindowManager()` reports each workspace's windows, the current layout and its shortcuts, and can focus a window, set the layout and toggle full screen.
 
 ### Changed
-- Bars keep windows clear through ring-wm's `reserve` command, so your own Ring gaps stay as you set them and the space is given back if QuickZsh stops. ring-wm 0.1 doesn't have the command, so there QuickZsh still sets the top and bottom gaps.
+- QuickZsh can now use ring-wm's upcoming `reserve` command, which keeps windows clear of a bar without changing your Ring gaps. No ring-wm release includes it yet. Until one does, a bottom bar still replaces the top and bottom gaps from your Ring config.
 
 ## 0.3.2 - 2026-12-24
 
@@ -25,7 +25,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Fixed
 - The welcome guide's layout step is done only after Edit Layout is turned off, and tells you to turn it off.
 - The outline and shadow of the theme picker, and of other windows that animate in, appear and grow with the window instead of lagging behind it.
-- The theme picker, and other windows that spring open, no longer grow past their final size for a moment, which cut off their edges.
+- The theme picker, and other windows that spring open, no longer grow past their final size for a moment, which cut off their edges. Windows no longer bounce as they open, even with a `bouncy` spring.
 
 ## 0.3.1 - 2026-12-24
 
@@ -70,7 +70,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Fade a surface's window shadow together with its content on `exit`, so closing the theme picker no longer leaves its outline on screen.
 - Render the theme picker selection rings above card thumbnails with spring focus transitions instead of sliding a ring behind the row.
 - Apply CSS registered during initial component render on the same commit.
-- Align the **Float** bar flush beside the MacBook notch at `y = 0` with `topSpace: 0` and immediately seed its CPU sparkline.
+- Align the **Float** bar flush beside the MacBook notch at the top of the screen and immediately seed its CPU sparkline.
 
 ## 0.2.0 - 2026-12-23
 

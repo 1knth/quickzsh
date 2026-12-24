@@ -14,12 +14,12 @@ Each bar is rendered by quickzsh, next to an excerpt of its TSX. The wallpaper, 
 
 ## Features
 
-- **Instant hot reload:** Saving `style.css` or any file in `widgets/` patches mounted windows live without restarting or losing component state. Editing `shell.tsx` or shared modules restarts only the Bun worker, while saved dragged positions persist on disk.
+- **Instant hot reload:** Saving `style.css` updates the screen without resetting anything. Saving a widget restarts only that widget, so its counters and open menus reset. Saving `shell.tsx`, a theme or a shared module restarts every widget. Window positions are kept.
 - **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
 - **Visual placement with snap guides:** Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
 - **CSS theming & live themes:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch whole layouts with `Alt+P` or `quickzsh theme`.
-- **Fault isolation:** A syntax or runtime error in one widget pops an error card in the bottom-right corner while keeping its last working render and all healthy widgets running.
+- **Fault isolation:** If one widget has an error, the others keep running and a card in the bottom-right corner shows the problem. After a syntax error, the widget's last working version stays on screen too.
 - **Non-activating & fullscreen-aware:** Clicks, sliders, and scroll handlers never steal focus from your active app, and standard widgets hide automatically on native macOS full-screen Spaces.
 
 ## Install
@@ -105,7 +105,7 @@ export default function Minimal() {
 
 **Placing it:** `anchor` picks an edge or corner, and `marginX`/`marginY` (default `16`) set the gap from it. For an exact spot use `x` and `y`, which count from the top-left of the screen. See [Choose where a window goes](docs/GETTING_STARTED.md#choose-where-a-window-goes).
 
-The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. If it grows, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete a theme's file to remove it.
+The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. To hide a theme when an app it needs is missing, export `available` as `false`. To split a theme into several files, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
 
 ```bash
 quickzsh theme              # open or close the picker
@@ -116,7 +116,7 @@ quickzsh theme list         # list themes
 Change or remove the shortcut in `~/.config/quickzsh/shell.tsx`. Restyle the picker in `style.css` with `#themes`, `#themes .card`, `#themes .ring`, `#themes .name`, `#themes .summary` and `#themes .check`.
 
 > [!NOTE]
-> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm)):** `quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) (a separate macOS tiling window manager, **not bundled** with `quickzsh`) through its built-in `useWindowManager()` connector API. The themes, notch island, Control Center and theme picker work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and QuickZsh keeps windows above its bottom bars itself, which needs the Accessibility permission. When `ring-wm` is installed and running, workspaces, mode badges, fullscreen bar hiding, and per-theme window gaps activate automatically. Want another macOS window manager (AeroSpace, yabai, etc.)? Register one with `registerWindowManager()` or [open a PR to add a connector](CONTRIBUTING.md#adding-a-window-manager-connector).
+> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm)):** `quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) (a separate macOS tiling window manager, **not bundled** with `quickzsh`) through its built-in `useWindowManager()` connector API. The themes, notch island, Control Center and theme picker work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and QuickZsh keeps windows above its bottom bars itself, which needs the Accessibility permission. When `ring-wm` is installed and running, workspaces, mode badges and fullscreen bar hiding activate automatically. A theme's bottom bar also replaces the top and bottom gaps from your Ring config, so windows don't sit behind the bar. Want another macOS window manager (AeroSpace, yabai, etc.)? Register one with `registerWindowManager()` or [open a PR to add a connector](CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## How it works
 
@@ -130,7 +130,7 @@ Two lightweight processes communicate over newline-delimited JSON on stdin/stdou
 These are the limits of quickzsh itself. For everyday surprises with files, bars, the Dock and displays, see [Good to know](docs/GETTING_STARTED.md#8-good-to-know).
 
 - **macOS 14+ only** (AppKit, Core Animation, Core Audio, IOKit, Network).
-- **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so keystrokes (including `Escape`) don't reach widgets—drive keyboard actions through `quickzsh ctl` or system-wide shortcuts with `useHotkeys`.
+- **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so key presses don't reach widgets, except shortcuts registered with `useHotkeys`. Other apps can trigger widget actions with `quickzsh ctl`.
 - **No scrollable containers:** `overflow: hidden` clips only; overflowing single-line `Text` truncates with `…` (use `Marquee` for scrolling text).
 - **Curated CSS subset:** Supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and `:root` variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private `SkyLight.framework` symbols for two optional behaviors:** Fullscreen-Space hiding and `suppressMenuBar` resolve private symbols dynamically and degrade cleanly if Apple changes them.
@@ -161,7 +161,13 @@ bun test
 
 `./scripts/dmg.sh` builds `build/QuickZsh-<version>.dmg`, which includes Bun, and a smaller `-without-bun` one. Both run on Apple Silicon and Intel. It needs the full Xcode app.
 
-To uninstall: `quickzsh stop && quickzsh service uninstall && rm -r /Applications/QuickZsh.app ~/.local/bin/quickzsh` (leaves `~/.config/quickzsh/` and `~/Library/Logs/quickzsh.log` untouched).
+To uninstall: `quickzsh stop && quickzsh service uninstall && rm -r /Applications/QuickZsh.app ~/.local/bin/quickzsh`
+
+This keeps your files. To remove those too, delete:
+
+- `~/.config/quickzsh/`: your themes, widgets and settings
+- `~/Library/Application Support/quickzsh/`: window positions, the chosen theme and taskbar pins
+- `~/Library/Logs/quickzsh.log`: the log
 
 ## License
 
