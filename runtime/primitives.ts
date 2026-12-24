@@ -1,8 +1,21 @@
 import { Fragment, jsx, type Child, type VNode } from "./jsx-runtime";
-import type { BlurMaterial, CoordValue, FontWeight, GenericSurfaceSpec, NodeStyle, NodeType } from "./protocol";
+import {
+  ANCHORS,
+  type AlignMode,
+  type Anchor,
+  type BlurMaterial,
+  type Color,
+  type CoordValue,
+  type FontWeight,
+  type GenericSurfaceSpec,
+  type JustifyMode,
+  type NodeStyle,
+  type NodeType,
+  type TextAlign,
+} from "./protocol";
 
 export type TextContent = string | number | boolean | null | undefined | TextContent[];
-export type AtPosition = string | [CoordValue, CoordValue];
+export type AtPosition = Anchor | [CoordValue, CoordValue];
 
 export interface ShorthandStyle {
   className?: string;
@@ -12,17 +25,17 @@ export interface ShorthandStyle {
   py?: number;
   w?: number;
   h?: number;
-  bg?: string;
+  bg?: Color;
   r?: number;
 }
 
 export interface BoxProps extends NodeStyle, ShorthandStyle {
-  color?: string;
+  color?: Color;
   font?: string;
   size?: number;
   weight?: FontWeight;
   letterSpacing?: number;
-  textAlign?: string;
+  textAlign?: TextAlign;
   onClick?: () => void;
   onRightClick?: () => void;
   onScroll?: (deltaY: number) => void;
@@ -37,8 +50,8 @@ export interface TextProps extends Omit<BoxProps, "children"> {
   letterSpacing?: number;
   size?: number;
   weight?: FontWeight;
-  color?: string;
-  textAlign?: string;
+  color?: Color;
+  textAlign?: TextAlign;
   tabular?: boolean;
   monospace?: boolean;
   maxLines?: number;
@@ -49,7 +62,7 @@ export interface IconProps extends Omit<BoxProps, "children"> {
   name: string;
   size?: number;
   weight?: FontWeight;
-  color?: string;
+  color?: Color;
 }
 
 export interface ButtonProps extends Omit<BoxProps, "children"> {
@@ -58,8 +71,16 @@ export interface ButtonProps extends Omit<BoxProps, "children"> {
   size?: number;
   diameter?: number;
   active?: boolean;
-  tint?: string;
+  tint?: Color;
   children?: TextContent;
+}
+
+export interface SegmentedProps extends Omit<BoxProps, "children"> {
+  icons: string[];
+  value: number;
+  onChange?: (index: number) => void;
+  fillColor?: Color;
+  tint?: Color;
 }
 
 export interface SliderProps extends Omit<BoxProps, "children"> {
@@ -70,13 +91,13 @@ export interface SliderProps extends Omit<BoxProps, "children"> {
   hoverHeight?: number;
   knobSize?: number;
   showKnobOnHover?: boolean;
-  fillColor?: string;
-  trackColor?: string;
+  fillColor?: Color;
+  trackColor?: Color;
 }
 
 export interface EqualizerProps extends Omit<BoxProps, "children"> {
   playing?: boolean;
-  color?: string;
+  color?: Color;
 }
 
 export interface ImageProps extends Omit<BoxProps, "children"> {
@@ -85,21 +106,21 @@ export interface ImageProps extends Omit<BoxProps, "children"> {
 
 export interface CircleProps extends Omit<BoxProps, "children"> {
   size?: number;
-  fill?: string;
-  stroke?: string;
+  fill?: Color;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   dash?: number[];
   progress?: number;
-  trackColor?: string;
+  trackColor?: Color;
 }
 
 export interface PathProps extends Omit<BoxProps, "children"> {
   d: string;
   viewBox?: [number, number, number, number];
   size?: number;
-  fill?: string;
-  stroke?: string;
+  fill?: Color;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   lineJoin?: "miter" | "round" | "bevel";
@@ -113,7 +134,7 @@ export interface LineProps extends Omit<BoxProps, "children"> {
   y1?: number;
   x2?: number;
   y2?: number;
-  stroke?: string;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   dash?: number[];
@@ -128,17 +149,18 @@ export interface SurfaceLayoutProps {
   paddingBottom?: number;
   paddingLeft?: number;
   gap?: number;
-  align?: string;
-  justify?: string;
-  borderColor?: string;
+  align?: AlignMode;
+  justify?: JustifyMode;
+  borderColor?: Color;
   borderWidth?: number;
   gradient?: string[];
   gradientDirection?: "vertical" | "horizontal" | "diagonal";
   opacity?: number;
 }
 
-export interface SurfaceProps extends GenericSurfaceSpec, SurfaceLayoutProps, ShorthandStyle {
+export interface SurfaceProps extends Omit<GenericSurfaceSpec, "onClickOutside">, SurfaceLayoutProps, ShorthandStyle {
   id?: string;
+  onClickOutside?: () => void;
   at?: AtPosition;
   glass?: boolean | BlurMaterial;
   children?: Child;
@@ -155,9 +177,9 @@ export type VisualPatchInput = {
   y?: number;
   offsetX?: number;
   offsetY?: number;
-  bg?: string;
-  background?: string;
-  borderColor?: string;
+  bg?: Color;
+  background?: Color;
+  borderColor?: Color;
   r?: number;
   radius?: number;
 };
@@ -181,18 +203,48 @@ function normalizeTransition(spec: any) {
 }
 
 function normalizeStyleProps<T extends Record<string, any>>(props: T): Record<string, any> {
-  const { class: cls, p, px, py, w, h, bg, r, ...rest } = props;
-  const out: Record<string, any> = { ...rest };
-  if (cls !== undefined) {
-    out.className = out.className ? `${cls} ${out.className}` : cls;
+  if (
+    props.class === undefined &&
+    props.p === undefined &&
+    props.px === undefined &&
+    props.py === undefined &&
+    props.w === undefined &&
+    props.h === undefined &&
+    props.bg === undefined &&
+    props.r === undefined &&
+    props.hover === undefined &&
+    props.press === undefined &&
+    props.enter === undefined &&
+    props.exit === undefined
+  ) {
+    return props;
   }
-  if (p !== undefined && out.padding === undefined) out.padding = p;
-  if (px !== undefined && out.paddingX === undefined) out.paddingX = px;
-  if (py !== undefined && out.paddingY === undefined) out.paddingY = py;
-  if (w !== undefined && out.width === undefined) out.width = w;
-  if (h !== undefined && out.height === undefined) out.height = h;
-  if (bg !== undefined && out.background === undefined) out.background = bg;
-  if (r !== undefined && out.radius === undefined) out.radius = r;
+  const out: Record<string, any> = {};
+  for (const key in props) {
+    if (
+      key === "class" ||
+      key === "p" ||
+      key === "px" ||
+      key === "py" ||
+      key === "w" ||
+      key === "h" ||
+      key === "bg" ||
+      key === "r"
+    ) {
+      continue;
+    }
+    out[key] = props[key];
+  }
+  if (props.class !== undefined) {
+    out.className = out.className ? `${props.class} ${out.className}` : props.class;
+  }
+  if (props.p !== undefined && out.padding === undefined) out.padding = props.p;
+  if (props.px !== undefined && out.paddingX === undefined) out.paddingX = props.px;
+  if (props.py !== undefined && out.paddingY === undefined) out.paddingY = props.py;
+  if (props.w !== undefined && out.width === undefined) out.width = props.w;
+  if (props.h !== undefined && out.height === undefined) out.height = props.h;
+  if (props.bg !== undefined && out.background === undefined) out.background = props.bg;
+  if (props.r !== undefined && out.radius === undefined) out.radius = props.r;
   if (out.hover) out.hover = normalizeVisualPatch(out.hover);
   if (out.press) out.press = normalizeVisualPatch(out.press);
   if (out.enter) out.enter = normalizeTransition(out.enter);
@@ -201,14 +253,25 @@ function normalizeStyleProps<T extends Record<string, any>>(props: T): Record<st
 }
 
 function normalizeSurfaceProps(props: SurfaceProps): Record<string, any> {
-  const { at, glass, ...rest } = normalizeStyleProps(props);
-  const out: Record<string, any> = { ...rest };
+  const base = normalizeStyleProps(props);
+  const anchor = base.anchor ?? base.at;
+  if (typeof anchor === "string" && !(ANCHORS as readonly string[]).includes(anchor)) {
+    throw new Error(`"${anchor}" isn't a position. Use ${ANCHORS.join(", ")}, or [x, y].`);
+  }
+  if (base.at === undefined && base.glass === undefined) return base;
+  const out: Record<string, any> = {};
+  for (const key in base) {
+    if (key === "at" || key === "glass") continue;
+    out[key] = base[key];
+  }
+  const at = base.at;
   if (typeof at === "string" && out.anchor === undefined) {
     out.anchor = at;
   } else if (Array.isArray(at)) {
     if (out.x === undefined) out.x = at[0];
     if (out.y === undefined) out.y = at[1];
   }
+  const glass = base.glass;
   if (glass !== undefined && out.blur === undefined) {
     if (glass === false) {
       out.blur = "";
@@ -223,30 +286,48 @@ function normalizeSurfaceProps(props: SurfaceProps): Record<string, any> {
   return out;
 }
 
+function stateless<P>(fn: (props: P) => VNode): (props: P) => VNode {
+  (fn as any).__stateless = true;
+  return fn;
+}
+
 function primitive<Props extends object>(type: NodeType) {
-  return (props: Props): VNode => jsx(type, normalizeStyleProps(props));
+  return stateless((props: Props): VNode => jsx(type, normalizeStyleProps(props)));
 }
 
 function flattenText(content: TextContent): string {
-  if (Array.isArray(content)) return content.map(flattenText).join("");
+  if (typeof content === "string") return content;
+  if (typeof content === "number") return String(content);
   if (content === null || content === undefined || typeof content === "boolean") return "";
-  return String(content);
+  let out = "";
+  for (let i = 0; i < content.length; i++) {
+    out += flattenText(content[i]);
+  }
+  return out;
 }
 
 function textPrimitive(type: NodeType) {
-  return ({ children, text, ...props }: TextProps): VNode =>
-    jsx(type, { ...normalizeStyleProps(props), text: text ?? flattenText(children) });
+  return stateless((props: TextProps): VNode => {
+    const normalized = normalizeStyleProps(props);
+    const out: Record<string, any> = {};
+    for (const key in normalized) {
+      if (key === "children") continue;
+      out[key] = normalized[key];
+    }
+    if (out.text === undefined) out.text = flattenText(props.children);
+    return jsx(type, out);
+  });
 }
 
-export function Shell({ children }: { children?: Child }): VNode {
+export const Shell = stateless(function Shell({ children }: { children?: Child }): VNode {
   return jsx(Fragment, { children });
-}
+});
 
-export function Surface(props: SurfaceProps): VNode {
+export const Surface = stateless(function Surface(props: SurfaceProps): VNode {
   return jsx("surface", normalizeSurfaceProps(props));
-}
+});
 
-export function Overlay({
+export const Overlay = stateless(function Overlay({
   clickThrough = true,
   level = "overlay",
   background = "clear",
@@ -264,11 +345,11 @@ export function Overlay({
       radius,
     }),
   );
-}
+});
 
-export function Button({ children, label, ...props }: ButtonProps): VNode {
+export const Button = stateless(function Button({ children, label, ...props }: ButtonProps): VNode {
   return jsx("button", { ...normalizeStyleProps(props), label: label ?? (flattenText(children) || undefined) });
-}
+});
 
 export const Box = primitive<BoxProps>("box");
 export const Row = primitive<BoxProps>("row");
@@ -278,6 +359,7 @@ export const Spacer = primitive<Omit<BoxProps, "children">>("spacer");
 export const Text = textPrimitive("text");
 export const Marquee = textPrimitive("marquee");
 export const Icon = primitive<IconProps>("icon");
+export const Segmented = primitive<SegmentedProps>("segmented");
 export const Slider = primitive<SliderProps>("slider");
 export const Equalizer = primitive<EqualizerProps>("equalizer");
 export const Image = primitive<ImageProps>("image");

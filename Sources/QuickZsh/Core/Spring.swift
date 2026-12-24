@@ -1,6 +1,5 @@
 import AppKit
 import CoreGraphics
-import CoreVideo
 import Foundation
 import QuartzCore
 
@@ -17,6 +16,22 @@ struct SpringConfig: Equatable {
     static let bouncy = SpringConfig(stiffness: 380, damping: 19)
     static let gentle = SpringConfig(stiffness: 200, damping: 26)
     static let wobbly = SpringConfig(stiffness: 260, damping: 13)
+
+    var pixel: SpringConfig {
+        SpringConfig(stiffness: stiffness, damping: damping, epsilon: 0.05)
+    }
+
+    func makeAnimation(keyPath: String, from: Any, to: Any) -> CASpringAnimation {
+        let anim = CASpringAnimation(keyPath: keyPath)
+        anim.mass = 1
+        anim.stiffness = stiffness
+        anim.damping = damping
+        anim.fromValue = from
+        anim.toValue = to
+        anim.duration = anim.settlingDuration
+        anim.fillMode = .backwards
+        return anim
+    }
 
     static func named(_ name: String?) -> SpringConfig? {
         switch name?.lowercased() {
@@ -103,12 +118,11 @@ struct SpringValue {
             return false
         }
         let clampedDt = min(dt, 1.0 / 30.0)
-        let substeps = 2
-        let h = clampedDt / CGFloat(substeps)
+        let h = clampedDt * 0.5
         let k = config.stiffness
         let c = config.damping
 
-        for _ in 0..<substeps {
+        for _ in 0..<2 {
             let x1 = value - target
             let v1 = velocity
             let a1 = -k * x1 - c * v1
@@ -143,41 +157,64 @@ struct SpringColor {
     var b: SpringValue
     var a: SpringValue
 
+    init(_ s: SRGBColor, config: SpringConfig = .snappy) {
+        r = SpringValue(s.r, config: config)
+        g = SpringValue(s.g, config: config)
+        b = SpringValue(s.b, config: config)
+        a = SpringValue(s.a, config: config)
+    }
+
     init(_ color: NSColor, config: SpringConfig = .snappy) {
-        let s = color.usingColorSpace(.sRGB) ?? color
-        r = SpringValue(s.redComponent, config: config)
-        g = SpringValue(s.greenComponent, config: config)
-        b = SpringValue(s.blueComponent, config: config)
-        a = SpringValue(s.alphaComponent, config: config)
+        self.init(SRGBColor(color), config: config)
     }
 
-    mutating func snap(_ color: NSColor) {
-        let s = color.usingColorSpace(.sRGB) ?? color
-        r.snap(s.redComponent)
-        g.snap(s.greenComponent)
-        b.snap(s.blueComponent)
-        a.snap(s.alphaComponent)
+    mutating func snap(_ s: SRGBColor) {
+        r.snap(s.r)
+        g.snap(s.g)
+        b.snap(s.b)
+        a.snap(s.a)
     }
 
-    mutating func set(_ color: NSColor, config: SpringConfig) {
-        let s = color.usingColorSpace(.sRGB) ?? color
-        r.set(s.redComponent, config: config)
-        g.set(s.greenComponent, config: config)
-        b.set(s.blueComponent, config: config)
-        a.set(s.alphaComponent, config: config)
+    mutating func set(_ s: SRGBColor, config: SpringConfig) {
+        if s.a <= 0.001 {
+            r.set(r.value, config: config)
+            g.set(g.value, config: config)
+            b.set(b.value, config: config)
+            a.set(0, config: config)
+            return
+        }
+        if a.value <= 0.001 {
+            r.snap(s.r)
+            g.snap(s.g)
+            b.snap(s.b)
+        } else {
+            r.set(s.r, config: config)
+            g.set(s.g, config: config)
+            b.set(s.b, config: config)
+        }
+        a.set(s.a, config: config)
     }
 
     var isSettled: Bool {
         r.isSettled && g.isSettled && b.isSettled && a.isSettled
     }
 
+    var srgb: SRGBColor {
+        SRGBColor(
+            r: max(0, min(1, r.value)),
+            g: max(0, min(1, g.value)),
+            b: max(0, min(1, b.value)),
+            a: max(0, min(1, a.value))
+        )
+    }
+
     var cgColor: CGColor {
-        NSColor(
+        CGColor(
             srgbRed: max(0, min(1, r.value)),
             green: max(0, min(1, g.value)),
             blue: max(0, min(1, b.value)),
             alpha: max(0, min(1, a.value))
-        ).cgColor
+        )
     }
 
     @discardableResult
@@ -190,57 +227,180 @@ struct SpringColor {
     }
 }
 
-final class DisplayClock {
-    private var link: CVDisplayLink?
-    private var running = false
-    private var lastTime: CFTimeInterval = 0
-    var onTick: ((CGFloat) -> Void)?
+private final class DisplayScheduler: NSObject {
+    static let shared = DisplayScheduler()
 
-    init() {
-        var dl: CVDisplayLink?
-        CVDisplayLinkCreateWithActiveCGDisplays(&dl)
-        guard let dl else { return }
-        self.link = dl
-        let opaque = Unmanaged.passUnretained(self).toOpaque()
-        CVDisplayLinkSetOutputCallback(dl, { _, _, _, _, _, userInfo in
-            guard let userInfo else { return kCVReturnSuccess }
-            let clock = Unmanaged<DisplayClock>.fromOpaque(userInfo).takeUnretainedValue()
-            DispatchQueue.main.async { [weak clock] in
-                clock?.fire()
+    private final class Driver: NSObject {
+        let displayID: CGDirectDisplayID
+        private var link: CADisplayLink?
+        private var lastTime: CFTimeInterval = 0
+        private var clocks: [ObjectIdentifier: WeakClock] = [:]
+        private var activity: NSObjectProtocol?
+
+        init(displayID: CGDirectDisplayID) {
+            self.displayID = displayID
+            super.init()
+            rebuildLink()
+        }
+
+        deinit {
+            stopLink()
+            link?.invalidate()
+        }
+
+        func rebuildLink() {
+            link?.invalidate()
+            link = nil
+            let screen = NSScreen.screens.first(where: { NotchMetrics.displayID(for: $0) == displayID })
+                ?? NSScreen.main
+                ?? NSScreen.screens.first
+            guard let screen else { return }
+            let dl = screen.displayLink(target: self, selector: #selector(onVSync(_:)))
+            let maxFps = Float(max(60, min(120, screen.maximumFramesPerSecond)))
+            dl.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: maxFps, preferred: maxFps)
+            dl.isPaused = clocks.isEmpty
+            dl.add(to: .main, forMode: .common)
+            link = dl
+        }
+
+        func add(_ clock: DisplayClock) {
+            let id = ObjectIdentifier(clock)
+            let wasEmpty = clocks.isEmpty
+            clocks[id] = WeakClock(clock)
+            if wasEmpty {
+                startLink()
             }
-            return kCVReturnSuccess
-        }, opaque)
+        }
+
+        func remove(_ id: ObjectIdentifier) {
+            clocks.removeValue(forKey: id)
+            if clocks.isEmpty {
+                stopLink()
+            }
+        }
+
+        private func startLink() {
+            if activity == nil {
+                activity = ProcessInfo.processInfo.beginActivity(
+                    options: [.userInteractive, .latencyCritical],
+                    reason: "quickzsh animation"
+                )
+            }
+            if link == nil { rebuildLink() }
+            lastTime = 0
+            link?.isPaused = false
+        }
+
+        private func stopLink() {
+            guard link?.isPaused == false || activity != nil else { return }
+            link?.isPaused = true
+            lastTime = 0
+            if let activity {
+                ProcessInfo.processInfo.endActivity(activity)
+                self.activity = nil
+            }
+        }
+
+        @objc private func onVSync(_ sender: CADisplayLink) {
+            let stamp = sender.timestamp > 0 ? sender.timestamp : CACurrentMediaTime()
+            let fallback = sender.duration > 0 ? CGFloat(sender.duration) : (1.0 / 60.0)
+            let rawDt = lastTime > 0 ? CGFloat(stamp - lastTime) : fallback
+            lastTime = stamp
+            let dt = max(1.0 / 240.0, min(rawDt, 1.0 / 30.0))
+
+            var dead: [ObjectIdentifier] = []
+            let snapshot = Array(clocks)
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            for (id, box) in snapshot {
+                if let clock = box.value {
+                    clock.deliverTick(dt: dt)
+                } else {
+                    dead.append(id)
+                }
+            }
+            CATransaction.commit()
+            for id in dead {
+                clocks.removeValue(forKey: id)
+            }
+            if clocks.isEmpty {
+                stopLink()
+            }
+        }
     }
+
+    private struct WeakClock {
+        weak var value: DisplayClock?
+        init(_ value: DisplayClock) { self.value = value }
+    }
+
+    private var drivers: [CGDirectDisplayID: Driver] = [:]
+    private var screenObserver: NSObjectProtocol?
+
+    private override init() {
+        super.init()
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self else { return }
+            for driver in self.drivers.values {
+                driver.rebuildLink()
+            }
+        }
+    }
+
+    func register(_ clock: DisplayClock, on displayID: CGDirectDisplayID) {
+        let driver = drivers[displayID] ?? {
+            let d = Driver(displayID: displayID)
+            drivers[displayID] = d
+            return d
+        }()
+        driver.add(clock)
+    }
+
+    func unregister(_ id: ObjectIdentifier, on displayID: CGDirectDisplayID) {
+        drivers[displayID]?.remove(id)
+    }
+}
+
+final class DisplayClock {
+    private var displayID: CGDirectDisplayID = CGMainDisplayID()
+    private var running = false
+    var onTick: ((CGFloat) -> Void)?
 
     deinit {
         stop()
     }
 
-    func setDisplay(_ displayID: CGDirectDisplayID) {
-        guard let link else { return }
-        CVDisplayLinkSetCurrentCGDisplay(link, displayID)
+    func setDisplay(_ nextID: CGDirectDisplayID) {
+        guard nextID != displayID else { return }
+        if running {
+            DisplayScheduler.shared.unregister(ObjectIdentifier(self), on: displayID)
+            displayID = nextID
+            DisplayScheduler.shared.register(self, on: displayID)
+        } else {
+            displayID = nextID
+        }
     }
 
     func start() {
-        guard let link, !running else { return }
+        guard !running else { return }
         running = true
-        lastTime = CACurrentMediaTime()
-        CVDisplayLinkStart(link)
+        DisplayScheduler.shared.register(self, on: displayID)
     }
 
     func stop() {
-        guard let link, running else { return }
+        guard running else { return }
         running = false
-        CVDisplayLinkStop(link)
+        DisplayScheduler.shared.unregister(ObjectIdentifier(self), on: displayID)
     }
 
     var isRunning: Bool { running }
 
-    private func fire() {
+    fileprivate func deliverTick(dt: CGFloat) {
         guard running else { return }
-        let now = CACurrentMediaTime()
-        let dt = lastTime > 0 ? CGFloat(now - lastTime) : (1.0 / 60.0)
-        lastTime = now
-        onTick?(max(1.0 / 240.0, min(dt, 1.0 / 20.0)))
+        onTick?(dt)
     }
 }

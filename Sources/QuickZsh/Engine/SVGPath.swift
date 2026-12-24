@@ -2,7 +2,27 @@ import CoreGraphics
 import Foundation
 
 enum SVGPathParser {
+    private static var pathCache: [String: (path: CGPath, bounds: CGRect)] = [:]
+    private static let maxCacheEntries = 256
+
+    static func parseWithBounds(_ d: String) -> (path: CGPath, bounds: CGRect) {
+        if let cached = pathCache[d] {
+            return cached
+        }
+        let parsed = parseUncached(d)
+        let entry = (path: parsed, bounds: parsed.boundingBoxOfPath)
+        if pathCache.count >= maxCacheEntries {
+            pathCache.removeAll(keepingCapacity: true)
+        }
+        pathCache[d] = entry
+        return entry
+    }
+
     static func parse(_ d: String) -> CGPath {
+        parseWithBounds(d).path
+    }
+
+    private static func parseUncached(_ d: String) -> CGPath {
         let path = CGMutablePath()
         let tokens = tokenize(d)
         var i = 0

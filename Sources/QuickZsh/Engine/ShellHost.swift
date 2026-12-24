@@ -11,10 +11,8 @@ final class ShellHost {
     private var lastErrorAt: CFTimeInterval = 0
     private var editMode = false
 
-    private var notchIslands: [String: NotchIslandSurface] = [:]
-    private var genericSurfaces: [String: GenericSurfaceController] = [:]
+    private var surfaces: [String: GenericSurfaceController] = [:]
     private var surfaceOrder: [String] = []
-    private var surfaceKinds: [String: SurfaceKind] = [:]
     private var lastDescriptors: [String: SurfaceDescriptor] = [:]
     private var pendingCtl: [String: (String) -> Void] = [:]
     private var nextCtlID: Int = 1
@@ -26,6 +24,9 @@ final class ShellHost {
     func start() {
         bridge.onCommit = { [weak self] descriptors in
             self?.applyCommit(descriptors)
+        }
+        bridge.onPatch = { [weak self] patch in
+            self?.applyPatch(patch)
         }
         bridge.onCtlReply = { [weak self] reqID, output in
             guard let self, let cb = self.pendingCtl.removeValue(forKey: reqID) else { return }
@@ -67,14 +68,10 @@ final class ShellHost {
         systemMonitor.stop()
         controlServer?.stop()
         bridge.stop()
-        for island in notchIslands.values {
-            island.shutdown()
-        }
-        notchIslands.removeAll()
-        for surface in genericSurfaces.values {
+        for surface in surfaces.values {
             surface.shutdown()
         }
-        genericSurfaces.removeAll()
+        surfaces.removeAll()
         lastDescriptors.removeAll()
     }
 
@@ -84,57 +81,62 @@ final class ShellHost {
         }
         let nextIDs = Set(descriptors.map(\.id))
 
-        for id in Array(notchIslands.keys) where !nextIDs.contains(id) {
-            notchIslands.removeValue(forKey: id)?.shutdown()
-            lastDescriptors.removeValue(forKey: id)
-        }
-        for id in Array(genericSurfaces.keys) where !nextIDs.contains(id) {
-            genericSurfaces.removeValue(forKey: id)?.shutdown(animated: true)
+        for id in Array(surfaces.keys) where !nextIDs.contains(id) {
+            surfaces.removeValue(forKey: id)?.shutdown(animated: true)
             lastDescriptors.removeValue(forKey: id)
         }
 
         surfaceOrder = descriptors.map(\.id)
-        surfaceKinds = [:]
 
         for desc in descriptors {
-            surfaceKinds[desc.id] = desc.kind
             if lastDescriptors[desc.id] == desc {
                 continue
             }
-            lastDescriptors[desc.id] = desc
-            switch desc.kind {
-            case .notchIsland:
-                if let existingGeneric = genericSurfaces.removeValue(forKey: desc.id) {
-                    existingGeneric.shutdown()
-                }
-                let spec = desc.notchIsland ?? NotchIslandSpec()
-                if let existing = notchIslands[desc.id] {
-                    existing.update(spec: spec)
-                } else {
-                    let island = NotchIslandSurface(id: desc.id, spec: spec)
-                    island.onEvent = { [weak self] surfaceId, handlerId, value in
-                        self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
-                    }
-                    notchIslands[desc.id] = island
-                    island.start()
-                }
-            case .surface:
-                if let existingIsland = notchIslands.removeValue(forKey: desc.id) {
-                    existingIsland.shutdown()
-                }
-                let spec = desc.surface ?? GenericSurfaceSpec()
-                if let existing = genericSurfaces[desc.id] {
-                    existing.update(spec: spec, root: desc.root)
-                } else {
-                    let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root)
-                    surface.onEvent = { [weak self] surfaceId, handlerId, value in
-                        self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
-                    }
-                    surface.setEditMode(editMode)
-                    genericSurfaces[desc.id] = surface
-                    surface.start()
-                }
+            applySurfaceDescriptor(desc)
+        }
+    }
+
+    private func applyPatch(_ patch: PatchPayload) {
+        if CACurrentMediaTime() - lastErrorAt > 0.25 {
+            hideErrorToast()
+        }
+        for id in patch.remove {
+            surfaces.removeValue(forKey: id)?.shutdown(animated: true)
+            lastDescriptors.removeValue(forKey: id)
+        }
+        surfaceOrder = patch.order
+        for desc in patch.replace {
+            applySurfaceDescriptor(desc)
+        }
+        for sp in patch.patches {
+            guard var desc = lastDescriptors[sp.id],
+                  let currentRoot = desc.root,
+                  let surface = surfaces[sp.id] else {
+                continue
             }
+            let nextRoot = FastRuntimeDecoder.applyPatches(sp.ops, to: currentRoot)
+            desc.root = nextRoot
+            lastDescriptors[sp.id] = desc
+            surface.updatePatched(ops: sp.ops, nextRoot: nextRoot)
+        }
+    }
+
+    private func applySurfaceDescriptor(_ desc: SurfaceDescriptor) {
+        lastDescriptors[desc.id] = desc
+        let spec = desc.surface ?? GenericSurfaceSpec()
+        if let existing = surfaces[desc.id] {
+            existing.update(spec: spec, root: desc.root)
+        } else {
+            let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root)
+            surface.onEvent = { [weak self] surfaceId, handlerId, value in
+                self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
+            }
+            surface.neighborFrames = { [weak self] in
+                self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
+            }
+            surface.setEditMode(editMode)
+            surfaces[desc.id] = surface
+            surface.start()
         }
     }
 
@@ -150,10 +152,7 @@ final class ShellHost {
             if surfaceOrder.isEmpty {
                 reply("(no surfaces mounted)")
             } else {
-                let lines = surfaceOrder.map { id in
-                    "\(id) \(surfaceKinds[id]?.rawValue ?? "unknown")"
-                }
-                reply(lines.joined(separator: "\n"))
+                reply(surfaceOrder.map { "\($0) surface" }.joined(separator: "\n"))
             }
         case "reload":
             bridge.reload()
@@ -163,7 +162,7 @@ final class ShellHost {
             if sub == "reset" {
                 let targetId = args.dropFirst(2).first
                 if let targetId {
-                    if let surface = genericSurfaces[targetId] {
+                    if let surface = surfaces[targetId] {
                         surface.resetPosition()
                     } else {
                         SurfacePositionStore.removePrefix(id: targetId)
@@ -171,7 +170,7 @@ final class ShellHost {
                     reply("ok reset \(targetId)")
                 } else {
                     SurfacePositionStore.removeAll()
-                    for surface in genericSurfaces.values {
+                    for surface in surfaces.values {
                         surface.resetPosition()
                     }
                     reply("ok reset all")
@@ -202,13 +201,7 @@ final class ShellHost {
             return
         }
 
-        if let island = notchIslands[first] {
-            let sub = Array(args.dropFirst())
-            reply(island.handleControl(sub))
-            return
-        }
-
-        if let surface = genericSurfaces[first] {
+        if let surface = surfaces[first] {
             let sub = Array(args.dropFirst())
             if sub.isEmpty {
                 reply(surface.statusSummary())
@@ -220,13 +213,6 @@ final class ShellHost {
                 return
             }
             forwardControlToRuntime(surfaceId: first, args: sub, reply: reply)
-            return
-        }
-
-        let islandVerbs: Set<String> = ["peek", "panel", "idle", "mode", "tab", "refresh"]
-        if islandVerbs.contains(first),
-           let defaultIsland = notchIslands["island"] ?? (notchIslands.count == 1 ? notchIslands.values.first : nil) {
-            reply(defaultIsland.handleControl(args))
             return
         }
 
@@ -250,9 +236,7 @@ final class ShellHost {
             "pid=\(getpid()) config=\(bridge.entryPath) surfaces=\(surfaceOrder.count)\(editMode ? " edit=on" : "")"
         ]
         for id in surfaceOrder {
-            if let island = notchIslands[id] {
-                lines.append("  \(island.statusSummary())")
-            } else if let surface = genericSurfaces[id] {
+            if let surface = surfaces[id] {
                 lines.append("  \(surface.statusSummary())")
             }
         }
@@ -267,30 +251,30 @@ final class ShellHost {
             .first(where: { !$0.isEmpty }) ?? "Runtime error"
         let trimmed = headline.count > 160 ? String(headline.prefix(157)) + "..." : headline
 
-        var icon = UINode(type: .icon)
+        let icon = UINode(type: .icon)
         icon.name = "exclamationmark.triangle.fill"
         icon.size = 14
         icon.color = "#f87171"
 
-        var title = UINode(type: .text)
+        let title = UINode(type: .text)
         title.text = "quickzsh error"
         title.size = 11
         title.weight = "semibold"
         title.color = "#fca5a5"
 
-        var detail = UINode(type: .text)
+        let detail = UINode(type: .text)
         detail.text = trimmed
         detail.size = 12
         detail.weight = "medium"
         detail.color = "primary"
         detail.maxLines = 2
+        detail.maxWidth = 340
 
-        var col = UINode(type: .column)
+        let col = UINode(type: .column)
         col.gap = 2
-        col.maxWidth = 340
         col.children = [title, detail]
 
-        var row = UINode(type: .row)
+        let row = UINode(type: .row)
         row.align = "center"
         row.gap = 10
         row.paddingX = 14
@@ -304,7 +288,7 @@ final class ShellHost {
             marginX: 16,
             marginY: 24,
             level: "overlay",
-            clickThrough: false,
+            clickThrough: .disabled,
             background: "#1c0f12cc",
             borderColor: "#f8717155",
             borderWidth: 1,
@@ -345,7 +329,7 @@ final class ShellHost {
 
     private func setEditMode(_ enabled: Bool) {
         editMode = enabled
-        for surface in genericSurfaces.values {
+        for surface in surfaces.values {
             surface.setEditMode(editMode)
         }
         if editMode {
@@ -356,18 +340,18 @@ final class ShellHost {
     }
 
     private func showEditBanner() {
-        var icon = UINode(type: .icon)
+        let icon = UINode(type: .icon)
         icon.name = "hand.draw.fill"
         icon.size = 13
         icon.color = "#38bdf8"
 
-        var label = UINode(type: .text)
-        label.text = "Edit Mode — drag widgets · click here to finish"
+        let label = UINode(type: .text)
+        label.text = "Edit Mode — drag anything outlined · click here to finish"
         label.size = 12
         label.weight = "semibold"
         label.color = "primary"
 
-        var row = UINode(type: .row)
+        let row = UINode(type: .row)
         row.align = "center"
         row.gap = 8
         row.paddingX = 14
@@ -381,7 +365,7 @@ final class ShellHost {
             marginX: 16,
             marginY: 28,
             level: "overlay",
-            clickThrough: false,
+            clickThrough: .disabled,
             background: "#0c1929cc",
             borderColor: "#38bdf866",
             borderWidth: 1,

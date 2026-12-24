@@ -129,6 +129,9 @@ final class ControlServer {
         }
     }
 
+    private static let jsonDecoder = JSONDecoder()
+    private static let jsonEncoder = JSONEncoder()
+
     private static func decodeArgs(from data: Data) -> [String] {
         guard let text = String(data: data, encoding: .utf8)?
             .trimmingCharacters(in: .whitespacesAndNewlines),
@@ -137,7 +140,7 @@ final class ControlServer {
         }
         if text.hasPrefix("["),
            let jsonData = text.data(using: .utf8),
-           let parsed = try? JSONDecoder().decode([String].self, from: jsonData) {
+           let parsed = try? jsonDecoder.decode([String].self, from: jsonData) {
             return parsed
         }
         return text.split(separator: " ").map(String.init)
@@ -168,7 +171,7 @@ final class ControlServer {
         guard connRes == 0 else { return nil }
 
         let payload: Data
-        if var encoded = try? JSONEncoder().encode(args) {
+        if var encoded = try? jsonEncoder.encode(args) {
             encoded.append(0x0A)
             payload = encoded
         } else {

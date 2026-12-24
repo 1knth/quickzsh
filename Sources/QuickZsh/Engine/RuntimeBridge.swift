@@ -8,6 +8,7 @@ final class RuntimeBridge {
     let bunPath: String
 
     var onCommit: (([SurfaceDescriptor]) -> Void)?
+    var onPatch: ((PatchPayload) -> Void)?
     var onCtlReply: ((String, String) -> Void)?
     var onLog: ((String, String) -> Void)?
     var onSubscribe: ((Set<String>) -> Void)?
@@ -15,11 +16,15 @@ final class RuntimeBridge {
     private var process: Process?
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
-    private var buffer = Data()
+    private var workerGen: UInt64 = 0
     private var stopping = false
     private var launchTime: CFTimeInterval = 0
     private var restartAttempt = 0
     private var restartWork: DispatchWorkItem?
+
+    private let decodeQueue = DispatchQueue(label: "com.quickzsh.bridge.decode", qos: .userInteractive)
+    private let writeQueue = DispatchQueue(label: "com.quickzsh.bridge.write", qos: .userInteractive)
+    private let encoder = JSONEncoder()
 
     init(explicitEntry: String?) {
         self.explicitEntry = explicitEntry
@@ -50,43 +55,61 @@ final class RuntimeBridge {
         stopping = true
         restartWork?.cancel()
         restartWork = nil
-        if let proc = process, proc.isRunning {
-            send(HostMessage(type: "shutdown"))
-            try? stdinPipe?.fileHandleForWriting.close()
-            let deadline = Date().addingTimeInterval(0.3)
+        workerGen &+= 1
+        let proc = process
+        let inPipe = stdinPipe
+        stdoutPipe?.fileHandleForReading.readabilityHandler = nil
+        process = nil
+        stdinPipe = nil
+        stdoutPipe = nil
+
+        if let proc, proc.isRunning {
+            if let data = try? encoder.encode(HostMessage(type: "shutdown")) {
+                var line = data
+                line.append(0x0A)
+                try? inPipe?.fileHandleForWriting.write(contentsOf: line)
+            }
+            try? inPipe?.fileHandleForWriting.close()
+            let deadline = Date().addingTimeInterval(0.25)
             while proc.isRunning && Date() < deadline {
-                usleep(10_000)
+                usleep(5_000)
             }
             if proc.isRunning {
                 proc.terminate()
             }
         }
-        stdoutPipe?.fileHandleForReading.readabilityHandler = nil
-        process = nil
-        stdinPipe = nil
-        stdoutPipe = nil
     }
 
     func send(_ message: HostMessage) {
-        guard let proc = process, proc.isRunning,
-              let pipe = stdinPipe,
-              let data = try? JSONEncoder().encode(message) else { return }
-        var line = data
-        line.append(0x0A)
-        try? pipe.fileHandleForWriting.write(contentsOf: line)
+        guard let proc = process, proc.isRunning, let pipe = stdinPipe else { return }
+        writeQueue.async { [encoder] in
+            guard proc.isRunning, var data = try? encoder.encode(message) else { return }
+            data.append(0x0A)
+            try? pipe.fileHandleForWriting.write(contentsOf: data)
+        }
     }
 
     private func launchWorker() {
-        if let proc = process, proc.isRunning {
-            send(HostMessage(type: "shutdown"))
-            try? stdinPipe?.fileHandleForWriting.close()
-            proc.terminate()
-        }
+        let oldProc = process
+        let oldInPipe = stdinPipe
         stdoutPipe?.fileHandleForReading.readabilityHandler = nil
         process = nil
         stdinPipe = nil
         stdoutPipe = nil
-        buffer.removeAll()
+        workerGen &+= 1
+        let gen = workerGen
+        onSubscribe?([])
+
+        if let oldProc, oldProc.isRunning {
+            writeQueue.async { [encoder] in
+                if var data = try? encoder.encode(HostMessage(type: "shutdown")) {
+                    data.append(0x0A)
+                    try? oldInPipe?.fileHandleForWriting.write(contentsOf: data)
+                }
+                try? oldInPipe?.fileHandleForWriting.close()
+                oldProc.terminate()
+            }
+        }
 
         let runner = URL(fileURLWithPath: runtimeDir).appendingPathComponent("runner.ts").path
         let runtimeTsconfig = URL(fileURLWithPath: runtimeDir).appendingPathComponent("tsconfig.json").path
@@ -110,7 +133,9 @@ final class RuntimeBridge {
         }
         args.append(contentsOf: [runner, entryPath])
         proc.arguments = args
-        proc.environment = ProcessInfo.processInfo.environment
+        var env = ProcessInfo.processInfo.environment
+        env["QUICKZSH_PATCH"] = "1"
+        proc.environment = env
         if FileManager.default.fileExists(atPath: entryDir.path) {
             proc.currentDirectoryURL = entryDir
         }
@@ -121,14 +146,45 @@ final class RuntimeBridge {
         proc.standardOutput = outPipe
         proc.standardError = FileHandle.standardError
 
+        var lineBuffer = Data()
+        var readOffset = 0
+
         outPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let chunk = handle.availableData
             if chunk.isEmpty {
                 handle.readabilityHandler = nil
                 return
             }
-            DispatchQueue.main.async {
-                self?.consume(chunk)
+            guard let self else { return }
+            self.decodeQueue.async { [weak self] in
+                guard let self else { return }
+                lineBuffer.append(chunk)
+                var messages: [RuntimeMessage] = []
+                while let newline = lineBuffer[readOffset...].firstIndex(of: 0x0A) {
+                    if newline > readOffset {
+                        let lineData = lineBuffer[readOffset..<newline]
+                        do {
+                            messages.append(try FastRuntimeDecoder.decodeMessage(Data(lineData)))
+                        } catch {
+                            messages.append(RuntimeMessage(type: "log", level: "error", message: "Failed to decode runtime message: \(error)"))
+                        }
+                    }
+                    readOffset = newline + 1
+                }
+                if readOffset >= lineBuffer.count {
+                    lineBuffer.removeAll(keepingCapacity: true)
+                    readOffset = 0
+                } else if readOffset > 8192 {
+                    lineBuffer.removeSubrange(0..<readOffset)
+                    readOffset = 0
+                }
+                guard !messages.isEmpty else { return }
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.workerGen == gen else { return }
+                    for msg in messages {
+                        self.dispatch(msg)
+                    }
+                }
             }
         }
 
@@ -169,35 +225,26 @@ final class RuntimeBridge {
         }
     }
 
-    private func consume(_ chunk: Data) {
-        buffer.append(chunk)
-        while let newline = buffer.firstIndex(of: 0x0A) {
-            let lineData = buffer.subdata(in: 0..<newline)
-            buffer.removeSubrange(0...newline)
-            guard !lineData.isEmpty else { continue }
-            let msg: RuntimeMessage
-            do {
-                msg = try JSONDecoder().decode(RuntimeMessage.self, from: lineData)
-            } catch {
-                onLog?("error", "Failed to decode runtime message: \(error)")
-                continue
+    private func dispatch(_ msg: RuntimeMessage) {
+        switch msg.type {
+        case "commit":
+            onCommit?(msg.surfaces ?? [])
+        case "patch":
+            if let patch = msg.patch {
+                onPatch?(patch)
             }
-            switch msg.type {
-            case "commit":
-                onCommit?(msg.surfaces ?? [])
-            case "ctlReply":
-                if let reqID = msg.requestId {
-                    onCtlReply?(reqID, msg.output ?? "ok")
-                }
-            case "log":
-                onLog?(msg.level ?? "info", msg.message ?? "")
-            case "reloadRequest":
-                reload()
-            case "subscribe":
-                onSubscribe?(Set(msg.topics ?? []))
-            default:
-                break
+        case "ctlReply":
+            if let reqID = msg.requestId {
+                onCtlReply?(reqID, msg.output ?? "ok")
             }
+        case "log":
+            onLog?(msg.level ?? "info", msg.message ?? "")
+        case "reloadRequest":
+            reload()
+        case "subscribe":
+            onSubscribe?(Set(msg.topics ?? []))
+        default:
+            break
         }
     }
 

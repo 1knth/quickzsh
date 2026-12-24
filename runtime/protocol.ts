@@ -1,19 +1,71 @@
-export type NodeType =
-  | "box"
-  | "row"
-  | "column"
-  | "stack"
-  | "spacer"
-  | "text"
-  | "marquee"
-  | "icon"
-  | "button"
-  | "slider"
-  | "equalizer"
-  | "image"
-  | "circle"
-  | "path"
-  | "line";
+export const NODE_TYPES = [
+  "box",
+  "row",
+  "column",
+  "stack",
+  "spacer",
+  "text",
+  "marquee",
+  "icon",
+  "button",
+  "segmented",
+  "slider",
+  "equalizer",
+  "image",
+  "circle",
+  "path",
+  "line",
+] as const;
+
+export type NodeType = (typeof NODE_TYPES)[number];
+
+export const ANCHORS = [
+  "top-left",
+  "top",
+  "top-right",
+  "left",
+  "center",
+  "right",
+  "bottom-left",
+  "bottom",
+  "bottom-right",
+  "notch",
+] as const;
+
+export type Anchor = (typeof ANCHORS)[number];
+
+export type ScreenTarget = "main" | "builtin" | "all";
+
+export type SurfaceLevel =
+  | "desktop"
+  | "normal"
+  | "floating"
+  | "popover"
+  | "status"
+  | "above-menu"
+  | "menu"
+  | "overlay";
+
+export type AlignMode = "start" | "center" | "end" | "stretch";
+
+export type JustifyMode = "start" | "center" | "end" | "between" | "around";
+
+export type TextAlign = "left" | "center" | "right";
+
+export type Color =
+  | "primary"
+  | "dim"
+  | "faint"
+  | "accent"
+  | "white"
+  | "black"
+  | "clear"
+  | "ink"
+  | "surface"
+  | "track"
+  | "rim"
+  | "notch"
+  | (string & {});
 
 export type FontWeight =
   | "ultralight"
@@ -48,8 +100,8 @@ export interface VisualPatch {
   rotation?: number;
   offsetX?: number;
   offsetY?: number;
-  background?: string;
-  borderColor?: string;
+  background?: Color;
+  borderColor?: Color;
   radius?: number;
 }
 
@@ -58,6 +110,8 @@ export type TransitionPreset = "fade" | "pop" | "zoom" | "slide-up" | "slide-dow
 export type TransitionSpec = TransitionPreset | VisualPatch;
 
 export type AnimateMode = "pulse" | "breathe" | "spin" | "float" | "wiggle";
+
+export type CursorStyle = "auto" | "default" | "pointer";
 
 export interface NodeStyle {
   id?: string;
@@ -76,27 +130,29 @@ export interface NodeStyle {
   paddingBottom?: number;
   paddingLeft?: number;
   gap?: number;
-  align?: string;
-  justify?: string;
-  position?: string;
+  align?: AlignMode;
+  justify?: JustifyMode;
+  position?: "relative" | "absolute";
   x?: number;
   y?: number;
   top?: number;
   left?: number;
   right?: number;
   bottom?: number;
-  background?: string;
+  background?: Color;
   gradient?: string[];
   gradientDirection?: "vertical" | "horizontal" | "diagonal";
-  borderColor?: string;
+  borderColor?: Color;
   borderWidth?: number;
   radius?: number;
+  earRadius?: number;
   opacity?: number;
   scale?: number;
   rotation?: number;
   clip?: boolean;
+  cursor?: CursorStyle;
   shadow?: boolean;
-  shadowColor?: string;
+  shadowColor?: Color;
   shadowRadius?: number;
   shadowOpacity?: number;
   shadowOffsetY?: number;
@@ -118,28 +174,29 @@ export interface UINode extends NodeStyle {
   letterSpacing?: number;
   size?: number;
   weight?: FontWeight;
-  color?: string;
-  textAlign?: string;
+  color?: Color;
+  textAlign?: TextAlign;
   tabular?: boolean;
   monospace?: boolean;
   maxLines?: number;
   name?: string;
   icon?: string;
+  icons?: string[];
   label?: string;
   diameter?: number;
   active?: boolean;
-  tint?: string;
+  tint?: Color;
   value?: number;
   baseHeight?: number;
   hoverHeight?: number;
   knobSize?: number;
   showKnobOnHover?: boolean;
-  fillColor?: string;
-  trackColor?: string;
+  fillColor?: Color;
+  trackColor?: Color;
   playing?: boolean;
   src?: string;
-  fill?: string;
-  stroke?: string;
+  fill?: Color;
+  stroke?: Color;
   strokeWidth?: number;
   lineCap?: "butt" | "round" | "square";
   lineJoin?: "miter" | "round" | "bevel";
@@ -163,56 +220,26 @@ export interface UINode extends NodeStyle {
   children?: UINode[];
 }
 
-export interface WeatherConfig {
-  location?: string;
-  latitude?: number;
-  longitude?: number;
-}
-
-export interface NotchTheme {
-  background?: string;
-  rimColor?: string;
-  accentColor?: string;
-}
-
-export interface NotchTabSpec {
-  id: string;
-  builtin?: string;
-  icon?: string;
-  idleWingWidth?: number;
-  peekWingWidth?: number;
-  peekHeight?: number;
-  panelHeight?: number;
-  idle?: UINode;
-  peek?: UINode;
-  panel?: UINode;
-}
-
-export interface NotchIslandSpec {
-  defaultMode?: string;
-  tabs?: NotchTabSpec[];
-  weather?: WeatherConfig;
-  timerPresets?: number[];
-  spotifyEnvPath?: string;
-  theme?: NotchTheme;
-}
+export type ClickThroughMode = boolean | "auto";
 
 export interface GenericSurfaceSpec {
-  anchor?: string;
-  screen?: string;
+  anchor?: Anchor;
+  screen?: ScreenTarget;
   x?: CoordValue;
   y?: CoordValue;
-  width?: number;
+  width?: CoordValue;
   height?: number;
   marginX?: number;
   marginY?: number;
-  level?: string;
+  level?: SurfaceLevel;
   fullscreen?: boolean;
-  clickThrough?: boolean;
+  showInFullscreen?: boolean;
+  clickThrough?: ClickThroughMode;
+  suppressMenuBar?: boolean;
   draggable?: boolean;
   rememberPosition?: boolean;
-  background?: string;
-  borderColor?: string;
+  background?: Color;
+  borderColor?: Color;
   borderWidth?: number;
   blur?: BlurMaterial;
   appearance?: "dark" | "light";
@@ -221,12 +248,12 @@ export interface GenericSurfaceSpec {
   spring?: SpringSpec;
   enter?: TransitionSpec;
   exit?: TransitionSpec;
+  onClickOutside?: string;
 }
 
 export interface SurfaceDescriptor {
-  kind: "notch-island" | "surface";
+  kind: "surface";
   id: string;
-  notchIsland?: NotchIslandSpec;
   surface?: GenericSurfaceSpec;
   root?: UINode;
 }
@@ -251,14 +278,106 @@ export interface SystemStatsSnapshot {
   memoryPercent: number;
 }
 
+export interface DisplaySnapshot {
+  id: number;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  scale: number;
+  isMain: boolean;
+  isBuiltin: boolean;
+  hasNotch: boolean;
+  notchWidth: number;
+  notchHeight: number;
+  notchCenterX: number;
+  menuBarHeight: number;
+}
+
+export interface ScreenSnapshot {
+  width: number;
+  height: number;
+  visibleWidth: number;
+  visibleHeight: number;
+  scale: number;
+  hasNotch: boolean;
+  notchWidth: number;
+  notchHeight: number;
+  notchCenterX: number;
+  menuBarHeight: number;
+  displays: DisplaySnapshot[];
+}
+
+export interface DiskSnapshot {
+  path: string;
+  totalGB: number;
+  usedGB: number;
+  freeGB: number;
+  usedPercent: number;
+}
+
+export interface NetworkSnapshot {
+  connected: boolean;
+  interfaceType: "wifi" | "ethernet" | "cellular" | "other" | "none";
+  interfaceName: string;
+  ip: string;
+  isExpensive: boolean;
+  isConstrained: boolean;
+}
+
+export interface AudioSnapshot {
+  volume: number;
+  muted: boolean;
+  deviceName: string;
+}
+
+export interface AppearanceSnapshot {
+  dark: boolean;
+  accentColor: string;
+}
+
+export type SystemTopic =
+  | "frontApp"
+  | "battery"
+  | "system"
+  | "screen"
+  | "disk"
+  | "network"
+  | "audio"
+  | "appearance";
+
 export interface SystemDataPayload {
   frontApp?: FrontAppSnapshot;
   battery?: BatterySnapshot;
   system?: SystemStatsSnapshot;
+  screen?: ScreenSnapshot;
+  disk?: DiskSnapshot;
+  network?: NetworkSnapshot;
+  audio?: AudioSnapshot;
+  appearance?: AppearanceSnapshot;
+}
+
+export interface NodePatch {
+  path: number[];
+  set?: Record<string, any>;
+  del?: string[];
+  replace?: UINode;
+}
+
+export interface SurfacePatch {
+  id: string;
+  ops: NodePatch[];
 }
 
 export type RuntimeMessage =
   | { type: "commit"; surfaces: SurfaceDescriptor[] }
+  | {
+      type: "patch";
+      order: string[];
+      remove?: string[];
+      replace?: SurfaceDescriptor[];
+      patches?: SurfacePatch[];
+    }
   | { type: "ctlReply"; requestId?: string; output: string }
   | { type: "log"; level: string; message: string }
   | { type: "reloadRequest" }
@@ -271,6 +390,6 @@ export interface HostMessage {
   value?: number;
   requestId?: string;
   args?: string[];
-  topic?: "frontApp" | "battery" | "system";
+  topic?: SystemTopic;
   data?: SystemDataPayload;
 }

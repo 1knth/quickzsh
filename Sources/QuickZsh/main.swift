@@ -122,31 +122,55 @@ func runInit(_ dirArg: String?) -> Int32 {
     }
     """
 
-    let starter = """
-    import { Shell, Widgets, render } from "quickzsh";
-    import { NotchIsland, MusicTab, WeatherTab, TimerTab, OffTab } from "quickzsh/components";
+    let examplesDir = URL(fileURLWithPath: runtimeDir)
+        .deletingLastPathComponent()
+        .appendingPathComponent("examples")
+        .path
+    let notchTemplate = "\(examplesDir)/components/NotchIsland.tsx"
+    let scaffoldNotch = NotchMetrics.current().hasNotch && fm.fileExists(atPath: notchTemplate)
 
-    function MyShell() {
-      return (
-        <Shell>
-          <NotchIsland
-            id="island"
-            defaultMode="music"
-            weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
-            timerPresets={[5, 15, 25]}
-          >
-            <MusicTab />
-            <WeatherTab />
-            <TimerTab />
-            <OffTab />
-          </NotchIsland>
-          <Widgets />
-        </Shell>
-      );
+    let starter: String
+    if scaffoldNotch {
+        starter = """
+        import { Shell, Widgets, render } from "quickzsh";
+        import { NotchIsland, MusicTab, WeatherTab, TimerTab, OffTab } from "./components/NotchIsland";
+
+        function MyShell() {
+          return (
+            <Shell>
+              <NotchIsland
+                id="island"
+                defaultMode="music"
+                weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
+                timerPresets={[5, 15, 25]}
+              >
+                <MusicTab />
+                <WeatherTab />
+                <TimerTab />
+                <OffTab />
+              </NotchIsland>
+              <Widgets />
+            </Shell>
+          );
+        }
+
+        render(<MyShell />);
+        """
+    } else {
+        starter = """
+        import { Shell, Widgets, render } from "quickzsh";
+
+        function MyShell() {
+          return (
+            <Shell>
+              <Widgets />
+            </Shell>
+          );
+        }
+
+        render(<MyShell />);
+        """
     }
-
-    render(<MyShell />);
-    """
 
     let starterCSS = """
     :root {
@@ -171,8 +195,19 @@ func runInit(_ dirArg: String?) -> Int32 {
         } else {
             print("Kept existing \(tsconfigPath)")
         }
+        if scaffoldNotch {
+            let componentsDir = "\(dir)/components"
+            let userNotchPath = "\(componentsDir)/NotchIsland.tsx"
+            try fm.createDirectory(atPath: componentsDir, withIntermediateDirectories: true)
+            if !fm.fileExists(atPath: userNotchPath) {
+                try fm.copyItem(atPath: notchTemplate, toPath: userNotchPath)
+                print("Created \(userNotchPath)")
+            } else {
+                print("Kept existing \(userNotchPath)")
+            }
+        }
         if !fm.fileExists(atPath: shellPath) {
-            try starter.write(toFile: shellPath, atomically: true, encoding: .utf8)
+            try (starter + "\n").write(toFile: shellPath, atomically: true, encoding: .utf8)
             print("Created \(shellPath)")
         } else {
             print("Kept existing \(shellPath)")
@@ -188,6 +223,11 @@ func runInit(_ dirArg: String?) -> Int32 {
         fputs("Failed to write config: \(error.localizedDescription)\n", stderr)
         return 1
     }
+}
+
+func isEmptyFile(_ path: String) -> Bool {
+    let contents = try? String(contentsOfFile: path, encoding: .utf8)
+    return contents?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
 }
 
 func runNewWidget(_ subArgs: [String]) -> Int32 {
@@ -213,7 +253,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
     let widgetsDir = "\(resolveConfigDir())/widgets"
     let ext = (fluentTS && !overlay) ? "ts" : "tsx"
     let filePath = "\(widgetsDir)/\(cleanName).\(ext)"
-    if fm.fileExists(atPath: filePath) {
+    if fm.fileExists(atPath: filePath) && !isEmptyFile(filePath) {
         fputs("Widget already exists: \(filePath)\n", stderr)
         return 1
     }
@@ -268,6 +308,9 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
     do {
         try (source + "\n").write(toFile: filePath, atomically: true, encoding: .utf8)
         print("Created \(filePath)")
+        if !overlay {
+            print("It appears at the top right. Run 'quickzsh edit' to drag it somewhere else.")
+        }
         return 0
     } catch {
         fputs("Failed to write \(filePath): \(error.localizedDescription)\n", stderr)
@@ -292,7 +335,12 @@ func runListWidgets() -> Int32 {
         return 0
     }
     for file in files {
-        let status = file.hasPrefix("_") ? "disabled" : "active"
+        var status = "active"
+        if file.hasPrefix("_") {
+            status = "disabled"
+        } else if isEmptyFile("\(widgetsDir)/\(file)") {
+            status = "empty"
+        }
         print("\(status)\t\(widgetsDir)/\(file)")
     }
     return 0

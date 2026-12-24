@@ -1,53 +1,129 @@
 import {
+  Box,
   Button,
   Column,
-  MusicTab,
-  NotchIsland,
-  NotchTab,
-  OffTab,
-  render,
-  Shell,
+  Icon,
+  Row,
+  Spacer,
   Surface,
   Text,
-  TimerTab,
+  render,
+  Shell,
+  useAudio,
+  useBattery,
+  useClock,
   useControl,
-  useInterval,
+  useDisk,
+  useNetwork,
+  useScreen,
   useState,
-  WeatherTab,
 } from "quickzsh";
 
-function ClockTab() {
-  const [now, setNow] = useState(() => new Date());
-  useInterval(() => setNow(new Date()), 1000);
+function CustomNotchBar() {
+  const screen = useScreen();
+  const clock = useClock();
+  const battery = useBattery();
+  const audio = useAudio();
+  const network = useNetwork();
+  const disk = useDisk();
+  const [expanded, setExpanded] = useState(false);
 
-  const time = now.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  const date = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+  useControl("notch", ([cmd]) => {
+    if (cmd === "open") setExpanded(true);
+    else if (cmd === "close") setExpanded(false);
+    else if (cmd === "toggle") setExpanded((v) => !v);
+    else return `expanded=${expanded}`;
+  });
+
+  const notchW = Math.round(screen.notchWidth || 179);
+  const notchH = Math.round(screen.notchHeight || 32);
+  const surfaceW = 460;
+  const surfaceH = 140;
+  const pillW = expanded ? 420 : notchW + 140;
+  const pillH = expanded ? 112 : notchH;
 
   return (
-    <NotchTab
-      id="clock"
-      icon="clock.fill"
-      idle={
-        <Text size={12} weight="semibold" tabular>
-          {time}
-        </Text>
-      }
-      peek={
-        <Text size={18} weight="semibold" tabular>
-          {time}
-        </Text>
-      }
-      panel={
-        <Column align="center" gap={4}>
-          <Text size={34} weight="bold" tabular>
-            {now.toLocaleTimeString()}
-          </Text>
-          <Text size={13} color="dim">
-            {date}
-          </Text>
-        </Column>
-      }
-    />
+    <Surface
+      id="notch"
+      anchor="notch"
+      screen="builtin"
+      width={surfaceW}
+      height={surfaceH}
+      level="above-menu"
+      background="clear"
+      radius={0}
+      clickThrough="auto"
+      suppressMenuBar
+    >
+      <Column width={surfaceW} height={surfaceH} align="center">
+        <Box
+          key="pill"
+          width={pillW}
+          height={pillH}
+          background="notch"
+          borderColor={expanded ? "rim" : "clear"}
+          borderWidth={expanded ? 0.75 : 0}
+          radius={expanded ? 22 : 10}
+          earRadius={expanded ? 12 : 6}
+          clip
+          spring={expanded ? "open" : "close"}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? (
+            <Column width={pillW} height={pillH} paddingX={18} paddingY={14} gap={10} justify="center">
+              <Row align="center" justify="between">
+                <Text size={16} weight="bold" tabular>
+                  {clock.timeWithSeconds}
+                </Text>
+                <Text size={12} color="dim">
+                  {clock.date}
+                </Text>
+              </Row>
+              <Row align="center" justify="between" gap={12}>
+                <Row align="center" gap={6}>
+                  <Icon name={battery.charging ? "battery.100.bolt" : "battery.75"} size={13} color="accent" />
+                  <Text size={12} tabular>
+                    {battery.percent}%
+                  </Text>
+                </Row>
+                <Row align="center" gap={6}>
+                  <Icon name={audio.muted ? "speaker.slash.fill" : "speaker.wave.2.fill"} size={12} color="primary" />
+                  <Text size={12} tabular>
+                    {audio.muted ? "Muted" : `${audio.volume}%`}
+                  </Text>
+                </Row>
+                <Row align="center" gap={6}>
+                  <Icon name={network.connected ? "wifi" : "wifi.slash"} size={12} color="primary" />
+                  <Text size={12}>{network.ip || network.interfaceType}</Text>
+                </Row>
+                <Row align="center" gap={6}>
+                  <Icon name="internaldrive.fill" size={12} color="dim" />
+                  <Text size={12} tabular>
+                    {disk.freeGB} GB
+                  </Text>
+                </Row>
+              </Row>
+            </Column>
+          ) : (
+            <Row width={pillW} height={notchH} align="center" paddingX={10}>
+              <Row width={60} height={notchH} align="center" justify="center" gap={4}>
+                <Icon name="clock.fill" size={11} color="accent" />
+                <Text size={11.5} weight="semibold" tabular>
+                  {clock.time}
+                </Text>
+              </Row>
+              <Spacer width={notchW} />
+              <Row width={60} height={notchH} align="center" justify="center" gap={4}>
+                <Icon name={battery.charging ? "bolt.fill" : "battery.75"} size={11} color="accent" />
+                <Text size={11.5} weight="semibold" tabular>
+                  {battery.percent}%
+                </Text>
+              </Row>
+            </Row>
+          )}
+        </Box>
+      </Column>
+    </Surface>
   );
 }
 
@@ -72,13 +148,7 @@ function CounterPill() {
 
 render(
   <Shell>
-    <NotchIsland defaultMode="clock">
-      <MusicTab />
-      <WeatherTab />
-      <TimerTab />
-      <ClockTab />
-      <OffTab />
-    </NotchIsland>
+    <CustomNotchBar />
     <CounterPill />
   </Shell>,
 );

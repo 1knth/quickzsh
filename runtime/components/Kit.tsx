@@ -14,16 +14,16 @@ import {
   type SurfaceProps,
   type VisualPatchInput,
 } from "../primitives";
-import type { AnimateMode, BlurMaterial, FontWeight } from "../protocol";
+import type { AnimateMode, BlurMaterial, Color, FontWeight, TextAlign } from "../protocol";
 import { getCurrentAncestors, getCurrentWidgetId } from "../reconciler";
 
 export interface KitSurfaceProps extends SurfaceProps {
-  color?: string;
+  color?: Color;
   font?: string;
   size?: number;
   weight?: FontWeight;
   letterSpacing?: number;
-  textAlign?: string;
+  textAlign?: TextAlign;
   hover?: VisualPatchInput;
   press?: VisualPatchInput;
   animate?: AnimateMode;
@@ -42,7 +42,7 @@ export interface CardProps extends KitSurfaceProps {
   title?: string;
   subtitle?: string;
   icon?: string;
-  accent?: string;
+  accent?: Color;
 }
 
 function pickDefined<T>(...values: (T | undefined)[]): T | undefined {
@@ -120,10 +120,11 @@ function resolveKitSurface(role: "pill" | "card", props: KitSurfaceProps) {
   const resolvedRadius = pickDefined<number>(radius, r, css.radius, getThemeNumber("--radius", 16));
   const resolvedBorderColor = pickDefined<string>(borderColor, css.borderColor, getThemeVar("--border", "#ffffff1c"));
   const resolvedBorderWidth = pickDefined<number>(borderWidth, css.borderWidth, 0.75);
-  const resolvedDraggable = pickDefined<boolean>(draggable, css.draggable, true);
+  const resolvedDraggable = pickDefined<boolean>(draggable, css.draggable);
 
   const cssSurfaceExtras: Record<string, any> = {};
-  for (const [k, v] of Object.entries(css)) {
+  for (const k in css) {
+    const v = css[k];
     if (isSurfaceCssKey(k) && v !== undefined) cssSurfaceExtras[k] = v;
   }
 
@@ -253,9 +254,9 @@ export function Card({ title, subtitle, icon, accent, ...rest }: CardProps): VNo
 export interface RingProps extends Omit<BoxProps, "children"> {
   value: number;
   size?: number;
-  stroke?: string;
-  color?: string;
-  trackColor?: string;
+  stroke?: Color;
+  color?: Color;
+  trackColor?: Color;
   strokeWidth?: number;
   label?: string;
   labelSize?: number;
@@ -309,8 +310,8 @@ export interface BarProps extends Omit<BoxProps, "children"> {
   value: number;
   width?: number;
   height?: number;
-  color?: string;
-  trackColor?: string;
+  color?: Color;
+  trackColor?: Color;
 }
 
 export function Bar({
@@ -344,7 +345,7 @@ export function Bar({
 
 export interface BadgeProps extends Omit<BoxProps, "children"> {
   icon?: string;
-  color?: string;
+  color?: Color;
   children?: Child;
 }
 

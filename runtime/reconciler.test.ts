@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
   Badge,
@@ -7,14 +10,12 @@ import {
   Button,
   Card,
   Circle,
+  createContext,
+  forceCommit,
   handleMessage,
   Icon,
   icon,
   Line,
-  MusicTab,
-  NotchIsland,
-  NotchTab,
-  OffTab,
   Overlay,
   Path,
   Pill,
@@ -23,26 +24,38 @@ import {
   Ring,
   ring,
   Row,
+  Segmented,
   setStylesheet,
   setWidgets,
+  Shell,
   Slider,
   Surface,
   Text,
   text,
   unmount,
+  useAppearance,
+  useAudio,
   useBattery,
   useCommand,
+  useContext,
   useControl,
+  useDisk,
   useEffect,
+  useFile,
   useFrontApp,
   useMemo,
+  useNetwork,
   useRef,
+  useScreen,
   useState,
   useSystemStats,
   Widgets,
   type RuntimeMessage,
   type UINode,
 } from "./index";
+import * as coreRuntime from "./index";
+import * as coreComponents from "./components";
+import { NotchIsland, NotchTab, OffTab, TimerTab } from "../examples/components/NotchIsland";
 import { jsx, jsxs, type Child } from "./jsx-runtime";
 import { render } from "./reconciler";
 
@@ -53,6 +66,16 @@ const inSurface = (children: Child) => jsx(Surface, { id: "test", children });
 const click = (node: UINode) => handleMessage({ type: "event", handlerId: node.onClick });
 
 describe("hooks", () => {
+  test("a surface's onClickOutside reaches the host as a handler id and runs on dispatch", async () => {
+    let dismissed = 0;
+    const tree = renderTree(jsx(Surface, { id: "pop", onClickOutside: () => dismissed++, children: jsx(Text, { children: "x" }) }));
+    const handlerId = tree.surfaces[0]!.surface!.onClickOutside!;
+    expect(typeof handlerId).toBe("string");
+
+    await handleMessage({ type: "event", handlerId });
+    expect(dismissed).toBe(1);
+  });
+
   test("state, effect cleanup, memo and ref survive re-renders", async () => {
     const log: string[] = [];
     let factoryRuns = 0;
@@ -205,55 +228,158 @@ describe("events and control", () => {
 });
 
 describe("serialization", () => {
-  const builtins = ["music", "weather", "timer", "off"].map((id) => ({ id, builtin: id }));
+  test("NotchIsland renders as a regular Surface component with earRadius and ctl support", async () => {
+    const messages: RuntimeMessage[] = [];
+    render(
+      jsxs(NotchIsland, {
+        id: "island",
+        defaultMode: "timer",
+        children: [jsx(TimerTab, {}), jsx(OffTab, {})],
+      }),
+      (message) => messages.push(message),
+    );
+    await flush();
 
-  test("NotchIsland defaults to the four built-in modes", () => {
-    expect(renderTree(jsx(NotchIsland, {})).surfaces).toEqual([
-      { kind: "notch-island", id: "island", notchIsland: { tabs: builtins } },
-    ]);
-  });
+    const lastCommit = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(lastCommit.surfaces).toHaveLength(1);
+    const surface = lastCommit.surfaces[0]!;
+    expect(surface.kind).toBe("surface");
+    expect(surface.id).toBe("island");
+    expect(surface.surface).toMatchObject({
+      anchor: "notch",
+      screen: "builtin",
+      level: "above-menu",
+      clickThrough: "auto",
+      suppressMenuBar: true,
+    });
+    const pillNode = surface.root!.children![0]!;
+    expect(pillNode.earRadius).toBe(6);
 
-  test("NotchIsland follows the modes prop and passes its settings through", () => {
-    const settings = {
-      defaultMode: "timer",
-      timerPresets: [1, 2],
-      weather: { location: "Oslo" },
-      spotifyEnvPath: "~/.env",
+    await handleMessage({ type: "ctl", surfaceId: "island", args: ["panel"], requestId: "r1" });
+    await flush();
+    expect(messages.findLast((m) => m.type === "ctlReply")).toEqual({
+      type: "ctlReply",
+      requestId: "r1",
+      output: "ok panel",
+    });
+    const panelCommit = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(panelCommit.surfaces[0]!.root!.children![0]!.earRadius).toBe(10);
+
+    const findByKey = (node: UINode | undefined, key: string): UINode | undefined => {
+      if (!node) return undefined;
+      if (node.key === key) return node;
+      for (const child of node.children ?? []) {
+        const hit = findByKey(child, key);
+        if (hit) return hit;
+      }
+      return undefined;
     };
-    const tree = renderTree(jsx(NotchIsland, { id: "island", modes: ["timer", "off"], ...settings }));
-    expect(tree.surfaces).toEqual([
-      { kind: "notch-island", id: "island", notchIsland: { ...settings, tabs: [builtins[2]!, builtins[3]!] } },
-    ]);
+    const startBtn = findByKey(panelCommit.surfaces[0]!.root, "t-start");
+    expect(startBtn?.onClick).toBeDefined();
+    await handleMessage({ type: "event", handlerId: startBtn!.onClick });
+    await flush();
+    await flush();
+    await handleMessage({ type: "ctl", surfaceId: "island", args: ["idle"], requestId: "r2" });
+    await flush();
+    const runningIdleCommit = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(runningIdleCommit.surfaces[0]!.root!.children![0]!.width).toBe(179 + 59 * 2);
   });
 
-  test("custom tabs keep their order and run hooks and handlers", async () => {
+  test("custom NotchTab runs hooks, renders inside the Surface, and handles clicks", async () => {
     function ClickTab() {
       const [clicks, setClicks] = useState(0);
       return jsx(NotchTab, {
         id: "clicks",
         icon: "star",
         panelHeight: 120,
-        idle: jsx(Text, { children: clicks }),
-        panel: jsx(Button, { label: "add", onClick: () => setClicks(clicks + 1) }),
+        idle: jsx(Text, { children: `count:${clicks}` }),
+        panel: jsx(Button, { label: "add", onClick: () => setClicks((c) => c + 1) }),
       });
     }
 
-    const tree = renderTree(
-      jsxs(NotchIsland, { children: [jsx(MusicTab, {}), jsx(ClickTab, {}), jsx(OffTab, {})] }),
+    const messages: RuntimeMessage[] = [];
+    render(
+      jsxs(NotchIsland, {
+        id: "custom-island",
+        defaultMode: "clicks",
+        children: [jsx(ClickTab, {}), jsx(OffTab, {})],
+      }),
+      (message) => messages.push(message),
     );
-    const tabs = () => tree.surfaces[0]!.notchIsland!.tabs!;
-    expect(tabs().map((tab) => tab.id)).toEqual(["music", "clicks", "off"]);
-    expect(tabs()[1]).toEqual({
-      id: "clicks",
-      icon: "star",
-      panelHeight: 120,
-      idle: { type: "text", text: "0" },
-      panel: { type: "button", label: "add", onClick: expect.any(String) },
-    });
-
-    await click(tabs()[1]!.panel!);
     await flush();
-    expect(tabs()[1]!.idle!.text).toBe("1");
+
+    const findText = (node: UINode | undefined, match: string): boolean => {
+      if (!node) return false;
+      if (node.text === match) return true;
+      return Boolean(node.children?.some((c) => findText(c, match)));
+    };
+    const findButton = (node: UINode | undefined, label: string): UINode | undefined => {
+      if (!node) return undefined;
+      if (node.type === "button" && node.label === label) return node;
+      for (const child of node.children ?? []) {
+        const hit = findButton(child, label);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+
+    const initial = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(findText(initial.surfaces[0]!.root, "count:0")).toBe(true);
+
+    await handleMessage({ type: "ctl", surfaceId: "custom-island", args: ["panel"], requestId: "p1" });
+    await flush();
+    const expanded = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    const addBtn = findButton(expanded.surfaces[0]!.root, "add");
+    expect(addBtn?.onClick).toBeDefined();
+
+    await click(addBtn!);
+    await handleMessage({ type: "ctl", surfaceId: "custom-island", args: ["idle"], requestId: "p2" });
+    await flush();
+    const after = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(findText(after.surfaces[0]!.root, "count:1")).toBe(true);
+  });
+
+  test("createContext and useContext propagate nested values cleanly", () => {
+    const ThemeCtx = createContext("dark");
+    function ReadTheme() {
+      return jsx(Text, { children: useContext(ThemeCtx) });
+    }
+    const tree = renderTree(
+      inSurface(
+        jsxs(Row, {
+          children: [
+            jsx(ReadTheme, {}),
+            jsx(ThemeCtx.Provider, { value: "light", children: jsx(ReadTheme, {}) }),
+            jsx(ReadTheme, {}),
+          ],
+        }),
+      ),
+    );
+    expect(tree.surfaces[0]!.root!.children!.map((c) => c.text)).toEqual(["dark", "light", "dark"]);
+  });
+
+  test("useFile reads a file and updates on change", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-file-test-"));
+    const file = join(dir, "state.txt");
+    writeFileSync(file, "hello");
+    try {
+      function Reader() {
+        const { content, exists } = useFile(file);
+        return jsx(Text, { children: `${exists}:${content}` });
+      }
+      const tree = renderTree(inSurface(jsx(Reader, {})));
+      expect(tree.surfaces[0]!.root!.text).toBe("true:hello");
+
+      writeFileSync(file, "world");
+      const deadline = Date.now() + 1000;
+      while (tree.surfaces[0]!.root!.text !== "true:world" && Date.now() < deadline) {
+        await Bun.sleep(15);
+      }
+      expect(tree.surfaces[0]!.root!.text).toBe("true:world");
+    } finally {
+      unmount();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("Surface serializes to the NodeTree.swift shape", () => {
@@ -369,7 +495,7 @@ describe("serialization", () => {
     ]);
     try {
       const tree = renderTree(jsx(Widgets, {}));
-      expect(tree.surfaces.map((s) => s.id)).toEqual(["widget:clock", "widget:cpu"]);
+      expect(tree.surfaces.map((s) => s.id)).toEqual(["clock", "cpu"]);
     } finally {
       setWidgets([]);
     }
@@ -381,25 +507,58 @@ describe("serialization", () => {
       const app = useFrontApp();
       const batt = useBattery();
       const stats = useSystemStats();
+      const screen = useScreen();
+      const disk = useDisk();
+      const net = useNetwork();
+      const audio = useAudio();
+      const appearance = useAppearance();
       return jsx(Surface, {
         id: "hud",
-        children: jsx(Text, { children: `${app.name}|${batt.percent}|${stats.cpu}` }),
+        children: jsx(Text, {
+          children: `${app.name}|${batt.percent}|${stats.cpu}|${screen.notchWidth}|${disk.freeGB}|${net.interfaceType}|${audio.volume}|${appearance.dark}`,
+        }),
       });
     }
 
     render(jsx(Hud, {}), (message) => messages.push(message));
     expect(messages.find((m) => m.type === "subscribe")).toEqual({
       type: "subscribe",
-      topics: ["battery", "frontApp", "system"],
+      topics: ["appearance", "audio", "battery", "disk", "frontApp", "network", "screen", "system"],
     });
 
     await handleMessage({ type: "system", topic: "frontApp", data: { frontApp: { name: "Ghostty", bundleId: "com.mitchellh.ghostty" } } });
     await handleMessage({ type: "system", topic: "battery", data: { battery: { percent: 84, charging: true, pluggedIn: true, lowPowerMode: false, hasBattery: true } } });
     await handleMessage({ type: "system", topic: "system", data: { system: { cpu: 23, memoryUsedGB: 9.2, memoryTotalGB: 16, memoryPercent: 58 } } });
+    await handleMessage({
+      type: "system",
+      topic: "screen",
+      data: {
+        screen: {
+          width: 1512,
+          height: 982,
+          visibleWidth: 1512,
+          visibleHeight: 944,
+          scale: 2,
+          hasNotch: true,
+          notchWidth: 186,
+          notchHeight: 38,
+          notchCenterX: 756,
+          menuBarHeight: 38,
+          displays: [],
+        },
+      },
+    });
+    await handleMessage({ type: "system", topic: "disk", data: { disk: { path: "/", totalGB: 500, usedGB: 320, freeGB: 180, usedPercent: 64 } } });
+    await handleMessage({ type: "system", topic: "network", data: { network: { connected: true, interfaceType: "wifi", interfaceName: "en0", ip: "192.168.1.42", isExpensive: false, isConstrained: false } } });
+    await handleMessage({ type: "system", topic: "audio", data: { audio: { volume: 65, muted: false, deviceName: "MacBook Pro Speakers" } } });
+    await handleMessage({ type: "system", topic: "appearance", data: { appearance: { dark: false, accentColor: "#34d399" } } });
     await flush();
 
     const lastCommit = messages.findLast((m) => m.type === "commit");
-    expect(lastCommit).toMatchObject({ type: "commit", surfaces: [{ id: "hud", root: { text: "Ghostty|84|23" } }] });
+    expect(lastCommit).toMatchObject({
+      type: "commit",
+      surfaces: [{ id: "hud", root: { text: "Ghostty|84|23|186|180|wifi|65|false" } }],
+    });
   });
 
   test("onRightClick and onScroll dispatch through handler ids", async () => {
@@ -430,7 +589,8 @@ describe("serialization", () => {
       }),
     );
     const surface = tree.surfaces[0]!;
-    expect(surface.surface).toMatchObject({ anchor: "top-right", blur: "hud", shadow: true, draggable: true });
+    expect(surface.surface).toMatchObject({ anchor: "top-right", blur: "hud", shadow: true });
+    expect(surface.surface).not.toHaveProperty("draggable");
     expect(surface.root!.type).toBe("row");
     expect(surface.root!.children!.map((c) => (c.type === "text" ? c.text : c.type))).toEqual(["CPU 23%", "icon", "OK"]);
   });
@@ -449,7 +609,7 @@ describe("serialization", () => {
       }),
     );
     const surface = tree.surfaces[0]!;
-    expect(surface.surface).toMatchObject({ x: 40, y: "20%", blur: "hud", shadow: true, draggable: true, borderWidth: 0.75 });
+    expect(surface.surface).toMatchObject({ x: 40, y: "20%", blur: "hud", shadow: true, borderWidth: 0.75 });
     expect(surface.root!.type).toBe("column");
     expect(surface.root!.children).toHaveLength(5);
     expect(surface.root!.children![4]).toMatchObject({ type: "box", padding: 8, background: "#111", radius: 6, width: 50, height: 20 });
@@ -511,8 +671,8 @@ describe("serialization", () => {
     expect(children[2]).toMatchObject({ type: "text", text: "80%", color: "#e2e8f0" });
   });
 
-  test("One throwing drop-in widget is isolated and does not break healthy widgets", () => {
-    const errors: RuntimeMessage[] = [];
+  test("One throwing drop-in widget shows its error on screen and does not break healthy widgets", () => {
+    const messages: RuntimeMessage[] = [];
     setWidgets([
       {
         name: "broken",
@@ -523,20 +683,77 @@ describe("serialization", () => {
       { name: "ok", Component: () => pill("alive") },
     ]);
     try {
-      render(jsx(Widgets, {}), (msg) => errors.push(msg));
-      expect(errors.some((m) => m.type === "log" && m.level === "error")).toBe(true);
-      const lastCommit = errors.findLast((m) => m.type === "commit");
-      expect(lastCommit).toMatchObject({ type: "commit", surfaces: [{ id: "widget:ok" }] });
+      render(jsx(Widgets, {}), (msg) => messages.push(msg));
+      forceCommit();
+      expect(messages.filter((m) => m.type === "log")).toHaveLength(1);
+      const lastCommit = messages.findLast((m) => m.type === "commit");
+      expect(lastCommit).toMatchObject({ type: "commit", surfaces: [{ id: "broken-problem" }, { id: "ok" }] });
+      expect(JSON.stringify(lastCommit)).toContain("boom");
     } finally {
       setWidgets([]);
     }
+  });
+
+  test("a widget without a window is framed in a pill, styled by its filename, and keeps its state", async () => {
+    setStylesheet("#counter { color: #ff0000; }");
+    let increment = () => {};
+    let mounts = 0;
+    setWidgets([
+      {
+        name: "counter",
+        Component: () => {
+          const [count, setCount] = useState(0);
+          increment = () => setCount((previous) => previous + 1);
+          useEffect(() => {
+            mounts++;
+          }, []);
+          return ["count ", jsx(Icon, { name: "star" }), count];
+        },
+      },
+      { name: "hidden", Component: () => null },
+    ]);
+    try {
+      const tree = renderTree(jsx(Widgets, {}));
+      increment();
+      await Promise.resolve();
+      expect(tree.surfaces).toMatchObject([
+        {
+          id: "counter",
+          surface: { blur: "hud" },
+          root: {
+            type: "row",
+            children: [{ text: "count", color: "#ff0000" }, { type: "icon" }, { text: "1", color: "#ff0000" }],
+          },
+        },
+      ]);
+      expect(mounts).toBe(1);
+    } finally {
+      setWidgets([]);
+      setStylesheet("");
+    }
+  });
+
+  test("a load problem is shown next to the last working version of the widget", () => {
+    setWidgets([{ name: "bar", Component: () => pill("still here"), problem: "Line 3: Unexpected ;" }]);
+    try {
+      const { surfaces } = renderTree(jsx(Widgets, {}));
+      expect(surfaces.map((s) => s.id)).toEqual(["bar", "bar-problem"]);
+      expect(JSON.stringify(surfaces[1])).toContain("Line 3: Unexpected ;");
+    } finally {
+      setWidgets([]);
+    }
+  });
+
+  test("unknown elements and misspelled positions say what to use instead", () => {
+    expect(() => renderTree(jsx("div", {}))).toThrow("<div> isn't a quickzsh component");
+    expect(() => renderTree(jsx(Pill, { at: "top-rigth" }))).toThrow(`"top-rigth" isn't a position`);
   });
 
   test("Round 2 CSS & Kit edge cases: specificity, gradient/opacity, Bar/Badge shorthands, and pill.px()", () => {
     setStylesheet(`
       surface { border-radius: 8px; background: linear-gradient(to right, #111, #222); }
       pill { border-radius: 20px; background: #333; anchor: bottom-left; }
-      surface#widget:clock { opacity: 0.9; }
+      #clock { opacity: 0.9; }
       #clock .badge { background: #ef4444; }
     `);
     try {
@@ -611,6 +828,332 @@ describe("serialization", () => {
         animateDuration: 2,
         delay: 0.1,
       });
+    } finally {
+      setStylesheet("");
+    }
+  });
+
+  test("incremental patch mode emits minimal node diffs, deletions, replacements, and surface removals", async () => {
+    const prevEnv = process.env.QUICKZSH_PATCH;
+    process.env.QUICKZSH_PATCH = "1";
+    const messages: RuntimeMessage[] = [];
+    let setVal!: (v: string) => void;
+    let setColor!: (c: string | undefined) => void;
+    let setItems!: (xs: string[]) => void;
+    let setShowExtra!: (b: boolean) => void;
+
+    function App() {
+      const [val, _setVal] = useState("10%");
+      const [color, _setColor] = useState<string | undefined>("#fff");
+      const [items, _setItems] = useState(["a", "b"]);
+      const [showExtra, _setShowExtra] = useState(false);
+      setVal = _setVal;
+      setColor = _setColor;
+      setItems = _setItems;
+      setShowExtra = _setShowExtra;
+      return jsxs(Box, {
+        children: [
+          jsx(Surface, { id: "static", children: jsx(Text, { children: "fixed" }) }),
+          jsx(Surface, {
+            id: "bar",
+            children: jsxs(Row, {
+              children: [
+                jsx(Text, { color, children: val }),
+                jsx(Row, { children: items.map((x) => jsx(Text, { children: x }, x)) }),
+              ],
+            }),
+          }),
+          showExtra ? jsx(Surface, { id: "extra", children: jsx(Text, { children: "pop" }) }) : null,
+        ],
+      });
+    }
+
+    try {
+      render(jsx(App, {}), (msg) => messages.push(msg));
+      expect(messages).toHaveLength(1);
+      expect(messages[0]!.type).toBe("commit");
+
+      setVal("20%");
+      await flush();
+      expect(messages).toHaveLength(2);
+      expect(messages[1]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        patches: [{ id: "bar", ops: [{ path: [0], set: { text: "20%" } }] }],
+      });
+
+      setColor(undefined);
+      await flush();
+      expect(messages[2]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        patches: [{ id: "bar", ops: [{ path: [0], del: ["color"] }] }],
+      });
+
+      setItems(["a", "b", "c"]);
+      await flush();
+      expect(messages[3]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        patches: [
+          {
+            id: "bar",
+            ops: [
+              {
+                path: [1],
+                replace: {
+                  type: "row",
+                  children: [
+                    { type: "text", key: "a", text: "a" },
+                    { type: "text", key: "b", text: "b" },
+                    { type: "text", key: "c", text: "c" },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      });
+
+      setShowExtra(true);
+      await flush();
+      expect(messages[4]).toEqual({
+        type: "patch",
+        order: ["static", "bar", "extra"],
+        replace: [{ kind: "surface", id: "extra", surface: {}, root: { type: "text", text: "pop" } }],
+      });
+
+      setShowExtra(false);
+      await flush();
+      expect(messages[5]).toEqual({
+        type: "patch",
+        order: ["static", "bar"],
+        remove: ["extra"],
+      });
+    } finally {
+      if (prevEnv === undefined) delete process.env.QUICKZSH_PATCH;
+      else process.env.QUICKZSH_PATCH = prevEnv;
+    }
+  });
+
+  test("CSS cascade clears shorthand padding and gradient when overridden by higher specificity", () => {
+    setStylesheet(`
+      .item { padding: 10px 20px; background: linear-gradient(to right, #111, #222); }
+      #special.item { padding: 6px; background: #333; }
+    `);
+    try {
+      const tree = renderTree(inSurface(jsx(Box, { id: "special", className: "item" })));
+      expect(tree.surfaces[0]!.root).toEqual({ type: "box", id: "special", padding: 6, background: "#333" });
+    } finally {
+      setStylesheet("");
+    }
+  });
+
+  test("dirty-subtree bailout isolates sibling surfaces, preserves handlers, and propagates context", async () => {
+    const ThemeCtx = createContext("dark");
+    let notchRenders = 0;
+    let notchEffects = 0;
+    let notchClicks = 0;
+    let barRenders = 0;
+    let consumerRenders = 0;
+    let setTick!: (v: number) => void;
+    let setTheme!: (v: string) => void;
+
+    function NotchSurface() {
+      notchRenders++;
+      useEffect(() => {
+        notchEffects++;
+      });
+      return jsx(Surface, {
+        id: "notch",
+        children: jsx(Button, { label: "tap", onClick: () => notchClicks++ }),
+      });
+    }
+
+    function BarSurface() {
+      barRenders++;
+      const [tick, _setTick] = useState(0);
+      setTick = _setTick;
+      return jsx(Surface, { id: "bar", children: jsx(Text, { children: `tick:${tick}` }) });
+    }
+
+    function ThemeConsumer() {
+      consumerRenders++;
+      const theme = useContext(ThemeCtx);
+      return jsx(Text, { children: theme });
+    }
+
+    function CleanMiddle() {
+      return jsx(ThemeConsumer, {});
+    }
+
+    function ThemedSurface() {
+      const [theme, _setTheme] = useState("dark");
+      setTheme = _setTheme;
+      return jsx(Surface, {
+        id: "themed",
+        children: jsx(ThemeCtx.Provider, { value: theme, children: jsx(CleanMiddle, {}) }),
+      });
+    }
+
+    function ShellRoot() {
+      return jsxs(Box, {
+        children: [jsx(NotchSurface, {}), jsx(BarSurface, {}), jsx(ThemedSurface, {})],
+      });
+    }
+
+    const tree = renderTree(jsx(ShellRoot, {}));
+    expect(notchRenders).toBe(1);
+    expect(notchEffects).toBe(1);
+    expect(barRenders).toBe(1);
+    expect(consumerRenders).toBe(1);
+
+    setTick(1);
+    await flush();
+    expect(barRenders).toBe(2);
+    expect(notchRenders).toBe(1);
+    expect(notchEffects).toBe(1);
+    expect(consumerRenders).toBe(1);
+    expect(tree.surfaces.find((s) => s.id === "bar")!.root!.text).toBe("tick:1");
+
+    const notchBtn = tree.surfaces.find((s) => s.id === "notch")!.root!;
+    await click(notchBtn);
+    expect(notchClicks).toBe(1);
+
+    setTheme("light");
+    await flush();
+    expect(consumerRenders).toBe(2);
+    expect(notchRenders).toBe(1);
+    expect(barRenders).toBe(2);
+    expect(tree.surfaces.find((s) => s.id === "themed")!.root!.text).toBe("light");
+  });
+
+  test("system topic deep-equality dedupes identical snapshots and patch mode handles >16 ops", async () => {
+    const prevEnv = process.env.QUICKZSH_PATCH;
+    process.env.QUICKZSH_PATCH = "1";
+    const messages: RuntimeMessage[] = [];
+    let appRenders = 0;
+    let setExpanded!: (v: boolean) => void;
+
+    function MultiNodeApp() {
+      appRenders++;
+      const stats = useSystemStats();
+      const [expanded, _setExpanded] = useState(false);
+      setExpanded = _setExpanded;
+      const items = Array.from({ length: 24 }, (_, i) =>
+        jsx(Box, { key: `n-${i}`, width: expanded ? 20 + i : 10 + i, opacity: expanded ? 1 : 0 }, `n-${i}`),
+      );
+      return jsx(Surface, {
+        id: "multi",
+        children: jsxs(Row, { children: [jsx(Text, { children: `${stats.cpu}` }), ...items] }),
+      });
+    }
+
+    try {
+      render(jsx(MultiNodeApp, {}), (msg) => messages.push(msg));
+      expect(appRenders).toBe(1);
+
+      await handleMessage({ type: "system", topic: "system", data: { system: { cpu: 12, memoryUsedGB: 4, memoryTotalGB: 16, memoryPercent: 25 } } });
+      await flush();
+      expect(appRenders).toBe(2);
+
+      await handleMessage({ type: "system", topic: "system", data: { system: { cpu: 12, memoryUsedGB: 4, memoryTotalGB: 16, memoryPercent: 25 } } });
+      await flush();
+      expect(appRenders).toBe(2);
+
+      messages.length = 0;
+      setExpanded(true);
+      await flush();
+      const patchMsg = messages.find((m) => m.type === "patch") as Extract<RuntimeMessage, { type: "patch" }>;
+      expect(patchMsg).toBeDefined();
+      expect(patchMsg.replace).toBeUndefined();
+      expect(patchMsg.patches?.[0]?.ops).toHaveLength(24);
+    } finally {
+      if (prevEnv === undefined) delete process.env.QUICKZSH_PATCH;
+      else process.env.QUICKZSH_PATCH = prevEnv;
+    }
+  });
+
+  test("Segmented primitive serializes icons and switches NotchIsland modes via onChange", async () => {
+    const segTree = renderTree(
+      inSurface(
+        jsx(Segmented, {
+          icons: ["music.note", "cloud.sun.fill", "timer"],
+          value: 1,
+          background: "#ffffff17",
+          fillColor: "primary",
+          onChange: () => {},
+        }),
+      ),
+    );
+    const segNode = segTree.surfaces[0]!.root!;
+    expect(segNode.type).toBe("segmented");
+    expect(segNode.icons).toEqual(["music.note", "cloud.sun.fill", "timer"]);
+    expect(segNode.value).toBe(1);
+    expect(segNode.onChange).toBeDefined();
+
+    const tree = renderTree(
+      jsxs(NotchIsland, {
+        id: "island-seg",
+        defaultMode: "music",
+        children: [jsx(TimerTab, {}), jsx(OffTab, {})],
+      }),
+    );
+    await flush();
+    const findSegmented = (n: UINode | undefined): UINode | undefined => {
+      if (!n) return undefined;
+      if (n.type === "segmented") return n;
+      for (const c of n.children ?? []) {
+        const hit = findSegmented(c);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    const switcher = findSegmented(tree.surfaces[0]!.root);
+    expect(switcher).toBeDefined();
+    expect(switcher!.icons).toEqual(["timer", "eye.slash.fill"]);
+    expect(switcher!.value).toBe(0);
+    await handleMessage({ type: "event", surfaceId: "island-seg", handlerId: switcher!.onChange!, value: 1 });
+    await flush();
+    const updated = findSegmented(tree.surfaces[0]!.root);
+    expect(updated!.value).toBe(1);
+  });
+
+  test("core runtime stays decoupled from NotchIsland and serializes generic cursor prop", () => {
+    expect("NotchIsland" in coreRuntime).toBe(false);
+    expect("NotchIsland" in coreComponents).toBe(false);
+
+    const tree = renderTree(
+      inSurface(
+        jsx(Box, {
+          cursor: "default",
+          earRadius: 10,
+          children: jsx(Button, { icon: "play.fill", onClick: () => {} }),
+        }),
+      ),
+    );
+    const root = tree.surfaces[0]!.root!;
+    expect(root.cursor).toBe("default");
+    expect(root.earRadius).toBe(10);
+  });
+
+  test("Surface serializes showInFullscreen and popover/normal/desktop levels", () => {
+    try {
+      setStylesheet(`
+        #css-bar { level: normal; show-in-fullscreen: false; }
+      `);
+      const tree = renderTree(
+        jsxs(Shell, {
+          children: [
+            jsx(Surface, { id: "bar", level: "floating", showInFullscreen: false, children: jsx(Text, { children: "ok" }) }),
+            jsx(Surface, { id: "pop", level: "popover", children: jsx(Text, { children: "pop" }) }),
+            jsx(Surface, { id: "css-bar", children: jsx(Text, { children: "css" }) }),
+          ],
+        }),
+      );
+      expect(tree.surfaces[0]!.surface).toMatchObject({ level: "floating", showInFullscreen: false });
+      expect(tree.surfaces[1]!.surface).toMatchObject({ level: "popover" });
+      expect(tree.surfaces[2]!.surface).toMatchObject({ level: "normal", showInFullscreen: false });
     } finally {
       setStylesheet("");
     }
