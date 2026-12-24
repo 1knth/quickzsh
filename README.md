@@ -38,7 +38,7 @@ quickzsh reload
 ### What installation does
 
 - **`./scripts/install.sh`** builds a release binary, bundles `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and installs a per-user LaunchAgent (`~/Library/LaunchAgents/com.quickzsh.agent.plist`) so quickzsh starts now and at login. Pass `--no-service` to skip the login item.
-- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the visual profile switcher plus the Windows 10, Windows 11, Hyprland, and Noir bars). Existing files are never overwritten.
+- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the visual profile switcher and profile definitions). Existing files are never overwritten.
 - If your terminal cannot find `quickzsh`, add `~/.local/bin` to your `PATH`.
 
 ### Code signing and macOS permissions
@@ -76,15 +76,15 @@ To reposition it visually, run `quickzsh edit`, drag the window (with snap guide
 
 ## Switch profiles
 
-The four bars pictured above ship ready to run in `profiles/` alongside your default `home` profile:
+Group components and widgets into named profiles in `~/.config/quickzsh/profiles/index.tsx` and switch between them at runtime (`home`, `widgets`, and `focus` ship by default):
 
 ```bash
-quickzsh profile               # open or close the visual profile picker
-quickzsh profile windows-10    # switch directly (home, windows-10, windows-11, hyprland, noir)
-quickzsh profile list          # list available profiles
+quickzsh profile            # open or close the visual profile picker
+quickzsh profile focus      # switch directly by profile id
+quickzsh profile list       # list available profiles
 ```
 
-In the Windows 10 and Windows 11 taskbars, right-click any app icon to pin or unpin it (pins and the active profile are saved in `~/Library/Application Support/quickzsh/`). To bind the picker to a global shortcut from any hotkey tool, trigger `quickzsh profile toggle`, `previous`, `next`, and `choose`. Edit `~/.config/quickzsh/profiles/index.tsx` to customize or add profiles.
+The active profile persists in `~/Library/Application Support/quickzsh/active-profile`. To drive the picker from any hotkey tool, bind `quickzsh profile toggle`, `previous`, `next`, and `choose`. Each profile can set an SF Symbol `icon` + `accent` or an optional `preview` image path for its card.
 
 ## What to expect
 
@@ -102,7 +102,7 @@ In the Windows 10 and Windows 11 taskbars, right-click any app icon to pin or un
 - **Curated CSS subset:** `style.css` supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and CSS variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private macOS APIs for two optional behaviors:** Automatic hiding on full-screen Spaces and `suppressMenuBar` dynamically load private `SkyLight.framework` symbols at runtime. If a future macOS release removes or changes them, quickzsh stays running and degrades gracefully without those behaviors.
 - **Minimal LaunchAgent environment:** When started at login, quickzsh does not source your `.zshrc` or `.bash_profile`. Commands run via `useCommand` only see `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths—use full paths for anything else.
-- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profiles are covered by `bun test` (42 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
+- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profile switcher are covered by `bun test` (40 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
 
 ## Everyday commands
 

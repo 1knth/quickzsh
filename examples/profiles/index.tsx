@@ -4,18 +4,15 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { useScreen, Widgets, type ComponentFn } from "quickzsh";
 import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "../components/NotchIsland";
-import Hyprland from "./hyprland";
-import Noir from "./noir";
-import Windows10 from "./windows-10";
-import Windows11 from "./windows-11";
 
 export interface Profile {
   id: string;
   name: string;
   summary: string;
   components: ComponentFn[];
-  topSpace: number;
-  bottomSpace: number;
+  icon?: string;
+  accent?: string;
+  preview?: string;
 }
 
 function Island() {
@@ -42,40 +39,24 @@ export const PROFILES: Profile[] = [
     name: "Home",
     summary: "Island and widgets",
     components: [Island, Widgets],
-    topSpace: 0,
-    bottomSpace: 0,
+    icon: "macwindow",
+    accent: "#34d399",
   },
   {
-    id: "windows-10",
-    name: "Windows 10",
-    summary: "Island and taskbar",
-    components: [Island, Windows10],
-    topSpace: 0,
-    bottomSpace: 40,
+    id: "widgets",
+    name: "Widgets",
+    summary: "Widgets only",
+    components: [Widgets],
+    icon: "square.grid.2x2",
+    accent: "#38bdf8",
   },
   {
-    id: "windows-11",
-    name: "Windows 11",
-    summary: "Island and taskbar",
-    components: [Island, Windows11],
-    topSpace: 0,
-    bottomSpace: 48,
-  },
-  {
-    id: "hyprland",
-    name: "Hyprland",
-    summary: "Floating top bar",
-    components: [Hyprland],
-    topSpace: 44,
-    bottomSpace: 0,
-  },
-  {
-    id: "noir",
-    name: "Noir",
-    summary: "Black menu bar",
-    components: [Noir],
-    topSpace: 0,
-    bottomSpace: 0,
+    id: "focus",
+    name: "Focus",
+    summary: "Everything hidden",
+    components: [],
+    icon: "eye.slash",
+    accent: "#a78bfa",
   },
 ];
 

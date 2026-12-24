@@ -1,5 +1,4 @@
 /** @jsxImportSource quickzsh */
-import { join } from "node:path";
 import {
   Box,
   Column,
@@ -14,7 +13,6 @@ import {
   useState,
 } from "quickzsh";
 import { PROFILES, type Profile } from ".";
-import { ring, useRing } from "./ring";
 
 const PADDING = 20;
 const GAP = 16;
@@ -25,9 +23,12 @@ const TEXT = "#f0f4f0";
 const DIM = "#aebfbb";
 const RIM = "#ffffff2b";
 
-interface SwitcherProps {
+export interface ProfileSwitcherProps {
+  profiles?: Profile[];
   current: Profile;
   onSwitch: (profile: Profile) => void;
+  open?: boolean;
+  onClose?: () => void;
 }
 
 function Card({
@@ -41,12 +42,26 @@ function Card({
 }) {
   return (
     <Column width={CARD_WIDTH} gap={14} press={{ scale: 0.97 }} onClick={onClick}>
-      <Image
-        src={join(import.meta.dir, "previews", `${profile.id}.png`)}
-        width={CARD_WIDTH}
-        height={PREVIEW_HEIGHT}
-        radius={10}
-      />
+      {profile.preview ? (
+        <Image src={profile.preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
+      ) : (
+        <Stack
+          width={CARD_WIDTH}
+          height={PREVIEW_HEIGHT}
+          radius={10}
+          background="#1d2226"
+          borderColor="#ffffff12"
+          borderWidth={1}
+        >
+          <Stack width={52} height={52} radius={16} background="#ffffff0f">
+            <Icon
+              name={profile.icon ?? "rectangle.stack"}
+              size={24}
+              color={profile.accent ?? TEXT}
+            />
+          </Stack>
+        </Stack>
+      )}
       <Column gap={3} paddingX={2}>
         <Row align="center" gap={6}>
           <Text size={14} weight="semibold" color={TEXT}>
@@ -62,23 +77,28 @@ function Card({
   );
 }
 
-export function ProfileSwitcher({ current, onSwitch }: SwitcherProps) {
-  const ringMode = useRing().mode === "profiles";
+export function ProfileSwitcher({
+  profiles = PROFILES,
+  current,
+  onSwitch,
+  open: externalOpen = false,
+  onClose,
+}: ProfileSwitcherProps) {
   const currentIndex = Math.max(
     0,
-    PROFILES.findIndex((profile) => profile.id === current.id),
+    profiles.findIndex((profile) => profile.id === current.id),
   );
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(currentIndex);
-  const visible = open || ringMode;
+  const visible = open || externalOpen;
 
   useEffect(() => {
-    if (ringMode) setSelected(currentIndex);
-  }, [ringMode]);
+    if (externalOpen) setSelected(currentIndex);
+  }, [externalOpen]);
 
   const close = () => {
     setOpen(false);
-    if (ringMode) ring.leaveMode();
+    onClose?.();
   };
 
   const switchTo = (profile: Profile) => {
@@ -89,9 +109,9 @@ export function ProfileSwitcher({ current, onSwitch }: SwitcherProps) {
   const move = (step: number) => {
     if (!visible) {
       setOpen(true);
-      setSelected((currentIndex + step + PROFILES.length) % PROFILES.length);
+      setSelected((currentIndex + step + profiles.length) % profiles.length);
     } else {
-      setSelected((index) => (index + step + PROFILES.length) % PROFILES.length);
+      setSelected((index) => (index + step + profiles.length) % profiles.length);
     }
   };
 
@@ -124,23 +144,25 @@ export function ProfileSwitcher({ current, onSwitch }: SwitcherProps) {
     }
     if (command === "choose") {
       if (!visible) return "picker is closed";
-      const chosen = PROFILES[selected];
+      const chosen = profiles[selected];
       switchTo(chosen);
       return chosen.id;
     }
     if (command === "list") {
-      return PROFILES.map(
-        (profile) =>
-          `${profile.id === current.id ? "*" : " "} ${profile.id} — ${profile.name} (${profile.summary})`,
-      ).join("\n");
+      return profiles
+        .map(
+          (profile) =>
+            `${profile.id === current.id ? "*" : " "} ${profile.id} — ${profile.name} (${profile.summary})`,
+        )
+        .join("\n");
     }
     const targetId = command === "set" ? arg : command;
-    const match = PROFILES.find((profile) => profile.id === targetId);
+    const match = profiles.find((profile) => profile.id === targetId);
     if (match) {
       switchTo(match);
       return match.id;
     }
-    return `usage: quickzsh profile [toggle|open|close|previous|next|choose|list|${PROFILES.map((profile) => profile.id).join("|")}]`;
+    return `usage: quickzsh profile [toggle|open|close|previous|next|choose|list|${profiles.map((profile) => profile.id).join("|")}]`;
   });
 
   if (!visible) return null;
@@ -173,7 +195,7 @@ export function ProfileSwitcher({ current, onSwitch }: SwitcherProps) {
           spring="snappy"
         />
         <Row padding={PADDING} gap={GAP}>
-          {PROFILES.map((profile) => (
+          {profiles.map((profile) => (
             <Card
               key={profile.id}
               profile={profile}

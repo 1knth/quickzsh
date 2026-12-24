@@ -1,14 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadPinnedApps, savePinnedApps } from "../examples/profiles/apps";
 import { loadProfile, PROFILES, saveProfile, type Profile } from "../examples/profiles";
 import { ProfileSwitcher } from "../examples/profiles/Switcher";
-import Hyprland from "../examples/profiles/hyprland";
-import Noir from "../examples/profiles/noir";
-import Windows10 from "../examples/profiles/windows-10";
-import Windows11 from "../examples/profiles/windows-11";
 import { handleMessage, render, unmount, useState, type RuntimeMessage, type UINode } from "./index";
 import { jsx } from "./jsx-runtime";
 
@@ -37,25 +32,18 @@ function findNode(node: UINode | undefined, predicate: (node: UINode) => boolean
 }
 
 describe("profiles", () => {
-  test("every bundled profile has a preview image on disk", () => {
-    const previewsDir = join(import.meta.dir, "..", "examples", "profiles", "previews");
-    for (const profile of PROFILES) {
-      expect(existsSync(join(previewsDir, `${profile.id}.png`))).toBe(true);
-    }
-  });
-
   test("loadProfile and saveProfile persist the active profile and handle missing or unknown ids", () => {
     const dir = mkdtempSync(join(tmpdir(), "quickzsh-profile-test-"));
     try {
       const file = join(dir, "nested", "active-profile");
       expect(loadProfile(file).id).toBe("home");
 
-      const noir = PROFILES.find((profile) => profile.id === "noir")!;
-      saveProfile(noir, file);
-      expect(loadProfile(file).id).toBe("noir");
+      const focus = PROFILES.find((profile) => profile.id === "focus")!;
+      saveProfile(focus, file);
+      expect(loadProfile(file).id).toBe("focus");
 
-      writeFileSync(file, "  hyprland\n");
-      expect(loadProfile(file).id).toBe("hyprland");
+      writeFileSync(file, "  widgets\n");
+      expect(loadProfile(file).id).toBe("widgets");
 
       writeFileSync(file, "does-not-exist");
       expect(loadProfile(file).id).toBe("home");
@@ -64,25 +52,7 @@ describe("profiles", () => {
     }
   });
 
-  test("loadPinnedApps and savePinnedApps persist pins and recover from invalid json", () => {
-    const dir = mkdtempSync(join(tmpdir(), "quickzsh-pins-test-"));
-    try {
-      const file = join(dir, "pinned-apps.json");
-      const defaults = loadPinnedApps(file);
-      expect(defaults).toContain("Finder");
-      expect(defaults).toContain("Terminal");
-
-      savePinnedApps(["Finder", "Safari"], file);
-      expect(loadPinnedApps(file)).toEqual(["Finder", "Safari"]);
-
-      writeFileSync(file, "{broken");
-      expect(loadPinnedApps(file)).toEqual(defaults);
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  test("ProfileSwitcher supports toggle, next/previous/choose, direct switching, list, and click-outside", async () => {
+  test("ProfileSwitcher supports toggle, next/previous/choose, direct switching, list, card clicks, and click-outside", async () => {
     const messages: RuntimeMessage[] = [];
     const switched: string[] = [];
 
@@ -104,7 +74,8 @@ describe("profiles", () => {
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["list"], requestId: "list" });
     await flush();
     expect(lastReply(messages, "list")?.output).toContain("* home — Home");
-    expect(lastReply(messages, "list")?.output).toContain("  windows-10 — Windows 10");
+    expect(lastReply(messages, "list")?.output).toContain("  widgets — Widgets");
+    expect(lastReply(messages, "list")?.output).toContain("  focus — Focus");
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "next-from-closed" });
     await flush();
@@ -112,8 +83,8 @@ describe("profiles", () => {
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["choose"], requestId: "choose-1" });
     await flush();
-    expect(lastReply(messages, "choose-1")?.output).toBe("windows-10");
-    expect(switched).toEqual(["windows-10"]);
+    expect(lastReply(messages, "choose-1")?.output).toBe("widgets");
+    expect(switched).toEqual(["widgets"]);
     expect(lastCommit(messages)?.surfaces).toHaveLength(0);
 
     await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["toggle"], requestId: "open" });
@@ -125,53 +96,53 @@ describe("profiles", () => {
     await handleMessage({ type: "event", surfaceId: "profiles", handlerId: openSurface!.surface!.onClickOutside! });
     await flush();
     expect(lastCommit(messages)?.surfaces).toHaveLength(0);
-    expect(switched).toEqual(["windows-10"]);
+    expect(switched).toEqual(["widgets"]);
 
-    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["noir"], requestId: "direct" });
+    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["focus"], requestId: "direct" });
     await flush();
-    expect(lastReply(messages, "direct")?.output).toBe("noir");
-    expect(switched).toEqual(["windows-10", "noir"]);
+    expect(lastReply(messages, "direct")?.output).toBe("focus");
+    expect(switched).toEqual(["widgets", "focus"]);
+
+    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["open"], requestId: "reopen" });
+    await flush();
+    const card = findNode(lastCommit(messages)?.surfaces[0]?.root, (node) => typeof node.onClick === "string");
+    expect(card).toBeDefined();
+    await handleMessage({ type: "event", surfaceId: "profiles", handlerId: card!.onClick! });
+    await flush();
+    expect(switched).toEqual(["widgets", "focus", "home"]);
+    expect(lastCommit(messages)?.surfaces).toHaveLength(0);
   });
 
-  test("all four bar profiles mount cleanly and toggle their menus", async () => {
-    const win10Messages: RuntimeMessage[] = [];
-    render(jsx(Windows10, {}), (message) => win10Messages.push(message));
-    await flush();
-    expect(lastCommit(win10Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-10"]);
+  test("ProfileSwitcher supports external open control and optional preview images", async () => {
+    const messages: RuntimeMessage[] = [];
+    let closed = 0;
+    const customProfiles: Profile[] = [
+      { id: "a", name: "Alpha", summary: "With image", components: [], preview: "/tmp/a.png" },
+      { id: "b", name: "Beta", summary: "With icon", components: [], icon: "sparkles", accent: "#34d399" },
+    ];
 
-    await handleMessage({ type: "ctl", surfaceId: "windows-10", args: ["open"], requestId: "w10-open" });
-    await flush();
-    expect(lastCommit(win10Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-10-start", "windows-10"]);
-
-    const rightClickable = findNode(
-      lastCommit(win10Messages)?.surfaces.find((s) => s.id === "windows-10")?.root,
-      (node) => typeof node.onRightClick === "string",
+    render(
+      jsx(ProfileSwitcher, {
+        profiles: customProfiles,
+        current: customProfiles[0]!,
+        onSwitch: () => {},
+        open: true,
+        onClose: () => {
+          closed += 1;
+        },
+      }),
+      (message) => messages.push(message),
     );
-    expect(rightClickable).toBeDefined();
-    await handleMessage({ type: "event", surfaceId: "windows-10", handlerId: rightClickable!.onRightClick! });
     await flush();
-    expect(lastCommit(win10Messages)?.surfaces.map((s) => s.id)).toContain("taskbar-pin-menu");
-    unmount();
 
-    const win11Messages: RuntimeMessage[] = [];
-    render(jsx(Windows11, {}), (message) => win11Messages.push(message));
-    await flush();
-    expect(lastCommit(win11Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-11"]);
+    const surface = lastCommit(messages)?.surfaces[0];
+    expect(surface?.id).toBe("profiles");
+    expect(findNode(surface?.root, (node) => node.type === "image" && node.src === "/tmp/a.png")).toBeDefined();
+    expect(findNode(surface?.root, (node) => node.type === "icon" && node.name === "sparkles")).toBeDefined();
 
-    await handleMessage({ type: "ctl", surfaceId: "windows-11", args: ["open"], requestId: "w11-open" });
+    await handleMessage({ type: "ctl", surfaceId: "profiles", args: ["next"], requestId: "ext-next" });
+    await handleMessage({ type: "event", surfaceId: "profiles", handlerId: surface!.surface!.onClickOutside! });
     await flush();
-    expect(lastCommit(win11Messages)?.surfaces.map((s) => s.id)).toEqual(["windows-11-quick-settings", "windows-11"]);
-    unmount();
-
-    const hyprMessages: RuntimeMessage[] = [];
-    render(jsx(Hyprland, {}), (message) => hyprMessages.push(message));
-    await flush();
-    expect(lastCommit(hyprMessages)?.surfaces.map((s) => s.id)).toEqual(["hyprland"]);
-    unmount();
-
-    const noirMessages: RuntimeMessage[] = [];
-    render(jsx(Noir, {}), (message) => noirMessages.push(message));
-    await flush();
-    expect(lastCommit(noirMessages)?.surfaces.map((s) => s.id)).toEqual(["noir"]);
+    expect(closed).toBe(1);
   });
 });
