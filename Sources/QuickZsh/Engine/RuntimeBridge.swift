@@ -266,6 +266,13 @@ final class RuntimeBridge {
         if let explicit = env["QUICKZSH_BUN"], fm.isExecutableFile(atPath: explicit) {
             return explicit
         }
+        let bundledBun = URL(fileURLWithPath: ServiceManager.resolvedBinaryPath())
+            .deletingLastPathComponent()
+            .appendingPathComponent("bun")
+            .path
+        if fm.isExecutableFile(atPath: bundledBun) {
+            return bundledBun
+        }
         if let pathEnv = env["PATH"] {
             for dir in pathEnv.split(separator: ":") {
                 let candidate = "\(dir)/bun"

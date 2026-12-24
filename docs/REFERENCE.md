@@ -238,7 +238,7 @@ Most methods match prop names. Shorter aliases include `cls` (`className`), `bg`
 | Variable | Purpose |
 | --- | --- |
 | `QUICKZSH_CONFIG` | Path to a custom `shell.tsx` |
-| `QUICKZSH_BUN` | Explicit path to the `bun` executable |
+| `QUICKZSH_BUN` | Path to the `bun` executable. Without it, QuickZsh uses the Bun inside the app, then the one on your `PATH` |
 | `QUICKZSH_RUNTIME` | Path to a custom `runtime/` directory |
 | `QUICKZSH_SIGN_IDENTITY` | Code-signing identity used by `scripts/install.sh` |
 

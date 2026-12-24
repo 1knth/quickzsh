@@ -6,6 +6,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.3.2 - 2026-12-24
+
+### Changed
+- The welcome guide breaks each step into short numbered instructions, shows the exact line to change and has buttons to copy it.
+- The DMG includes Bun 1.4.5, so nothing else has to be installed first. A smaller `-without-bun` DMG uses the Bun you already have.
+
+### Fixed
+- The welcome guide's layout step is done only after Edit Layout is turned off, and tells you to turn it off.
+- The outline and shadow of the theme picker, and of other windows that animate in, appear and grow with the window instead of lagging behind it.
+- The theme picker, and other windows that spring open, no longer grow past their final size for a moment, which cut off their edges.
+
 ## 0.3.1 - 2026-12-24
 
 ### Added

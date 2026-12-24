@@ -2,7 +2,7 @@
 import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse } from "node:path";
-import { Button, Card, Column, Icon, Row, Spacer, Text, useInterval, useState } from "quickzsh";
+import { Box, Button, Card, Column, Icon, Row, Spacer, Stack, Text, useInterval, useState } from "quickzsh";
 import { openPath } from "./taskbar-apps";
 
 const STARTING_COLOR = "#34d399";
@@ -10,6 +10,7 @@ const SHIPPED_THEMES = ["home", "float", "taskbar"];
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
 const TEXT_WIDTH = 330;
+const NUMBER_WIDTH = 17;
 
 interface Progress {
   choseTheme: boolean;
@@ -17,11 +18,18 @@ interface Progress {
   movedCard: boolean;
 }
 
+interface Instruction {
+  text: string;
+  button?: { label: string; run: () => void };
+  copy?: string;
+  replaces?: string;
+  highlighted?: boolean;
+}
+
 interface Step {
   title: string;
-  text: string;
+  instructions: Instruction[];
   done: boolean;
-  action?: { label: string; run: () => void };
 }
 
 const GOOD_TO_KNOW = [
@@ -35,11 +43,11 @@ const GOOD_TO_KNOW = [
   ["wrench.and.screwdriver", "Problems", "A card at the bottom right names the broken file. In Terminal, quickzsh doctor checks your setup."],
 ] as const;
 
-function readProgress(configDir: string, widgetId: string): Progress {
+function readProgress(configDir: string, stateDir: string, widgetId: string): Progress {
   const themesDir = join(configDir, "themes");
-  const positionsFile = join(STATE_DIR, "positions.json");
+  const positionsFile = join(stateDir, "positions.json");
   return {
-    choseTheme: existsSync(join(STATE_DIR, "active-theme")),
+    choseTheme: existsSync(join(stateDir, "active-theme")),
     madeTheme: existsSync(themesDir) && readdirSync(themesDir).some((entry) => isOwnTheme(themesDir, entry)),
     movedCard: existsSync(positionsFile) && widgetId in JSON.parse(readFileSync(positionsFile, "utf8")),
   };
@@ -53,6 +61,60 @@ function isOwnTheme(themesDir: string, entry: string): boolean {
   const isUneditedCopy =
     existsSync(taskbar) && readFileSync(join(themesDir, entry), "utf8") === readFileSync(taskbar, "utf8");
   return !isUneditedCopy;
+}
+
+function isEditingLayout(): boolean {
+  return Bun.spawnSync(["quickzsh", "status"]).stdout.toString().includes("edit=on");
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    Bun.spawn(["pbcopy"], { stdin: new Blob([text]) });
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1200);
+  };
+  return <Button label={copied ? "Copied" : "Copy"} width={64} onClick={copy} />;
+}
+
+function LineChange({ before, after }: { before: string; after: string }) {
+  return (
+    <Column width={TEXT_WIDTH - NUMBER_WIDTH} radius={8} background="#1b1c21" clip>
+      <Row paddingX={10} paddingY={7}>
+        <Stack align="stretch">
+          <Text size={12} color="#8b8f99" monospace>
+            {before}
+          </Text>
+          <Box height={1} background="#8b8f99" />
+        </Stack>
+      </Row>
+      <Row paddingX={10} paddingY={7} background="#34d3991f">
+        <Text size={12} monospace>
+          {after}
+        </Text>
+      </Row>
+    </Column>
+  );
+}
+
+function InstructionRow({ number, instruction, color }: { number: number; instruction: Instruction; color: string }) {
+  const { text, button, copy, replaces, highlighted } = instruction;
+  return (
+    <Column align="end" gap={8}>
+      <Row align="center" width={TEXT_WIDTH} height={24}>
+        <Text size={12} weight="semibold" color="faint" width={NUMBER_WIDTH}>
+          {number}
+        </Text>
+        <Text size={12} color={highlighted ? color : "dim"} weight={highlighted ? "semibold" : "regular"}>
+          {text}
+        </Text>
+        <Spacer />
+        {button && <Button label={button.label} width={64} onClick={button.run} />}
+        {copy && <CopyButton text={copy} />}
+      </Row>
+      {copy && replaces && <LineChange before={replaces} after={copy} />}
+    </Column>
+  );
 }
 
 function StepRow({ step, open, color, onOpen }: { step: Step; open: boolean; color: string; onOpen: () => void }) {
@@ -72,54 +134,99 @@ function StepRow({ step, open, color, onOpen }: { step: Step; open: boolean; col
           {step.title}
         </Text>
       </Row>
-      {open && (
-        <Text size={12} color="dim" maxWidth={TEXT_WIDTH} maxLines={5}>
-          {step.text}
-        </Text>
-      )}
-      {open && step.action && <Button label={step.action.label} onClick={step.action.run} />}
+      {open &&
+        step.instructions.map((instruction, index) => (
+          <InstructionRow key={index} number={index + 1} instruction={instruction} color={color} />
+        ))}
     </Column>
   );
 }
 
-export function Welcome({ color, file }: { color: string; file: string }) {
+export function Welcome({
+  color,
+  file,
+  stateDir = STATE_DIR,
+}: {
+  color: string;
+  file: string;
+  stateDir?: string;
+}) {
   const widgetsDir = dirname(file);
   const configDir = dirname(widgetsDir);
   const { base, name: widgetId } = parse(file);
 
-  const [progress, setProgress] = useState(() => readProgress(configDir, widgetId));
+  const [progress, setProgress] = useState(() => readProgress(configDir, stateDir, widgetId));
+  const [editing, setEditing] = useState(() => progress.movedCard && isEditingLayout());
   const [openTitle, setOpenTitle] = useState("");
   const [skipped, setSkipped] = useState(false);
-  useInterval(() => setProgress(readProgress(configDir, widgetId)), 1000);
+  const placedCard = progress.movedCard && !editing;
+  useInterval(() => {
+    const next = readProgress(configDir, stateDir, widgetId);
+    if (next.movedCard && !placedCard) setEditing(isEditingLayout());
+    setProgress(next);
+  }, 1000);
 
   const steps: Step[] = [
     {
       title: "Switch themes",
-      text: "Press Alt+P, choose a theme with the arrow keys, then press Return.",
+      instructions: [
+        { text: "Press Alt+P" },
+        { text: "Choose a theme with the arrow keys" },
+        { text: "Press Return" },
+      ],
       done: progress.choseTheme,
     },
     {
       title: "Change this card",
-      text: `This card is a file: widgets/${base}. Open it, change the color to "#f472b6" and save. The card updates straight away.`,
+      instructions: [
+        { text: "Open this card's file", button: { label: "Open", run: () => openPath("-t", file) } },
+        {
+          text: "Replace the crossed-out line",
+          replaces: `const color = "${STARTING_COLOR}";`,
+          copy: 'const color = "#f472b6";',
+        },
+        { text: "Save, and this card turns pink" },
+      ],
       done: color !== STARTING_COLOR,
-      action: { label: "Open the file", run: () => openPath("-t", file) },
     },
     {
       title: "Make your own theme",
-      text: "In the themes folder, duplicate taskbar.tsx and name the copy mybar.tsx. Change its bar color to \"#2b1d3a\" and save. Then pick Mybar with Alt+P.",
+      instructions: [
+        {
+          text: "Open the themes folder",
+          button: { label: "Open", run: () => openPath(join(configDir, "themes")) },
+        },
+        { text: "Duplicate taskbar.tsx" },
+        { text: "Name the copy mybar.tsx", copy: "mybar.tsx" },
+        {
+          text: "Open it and replace the crossed-out line",
+          replaces: 'bar: "#17181cf5",',
+          copy: 'bar: "#2b1d3a",',
+        },
+        { text: "Save, then press Alt+P and choose Mybar" },
+      ],
       done: progress.madeTheme,
-      action: { label: "Show the folder", run: () => openPath(join(configDir, "themes")) },
     },
     {
-      title: "Move this card",
-      text: "Click the QuickZsh icon in the menu bar and choose Edit Layout. Drag this card somewhere else, then click the blue bar at the bottom to finish.",
-      done: progress.movedCard,
+      title: "Edit the layout",
+      instructions: [
+        {
+          text: "Turn on Edit Layout",
+          button: { label: "Turn on", run: () => Bun.spawn(["quickzsh", "edit", "on"]) },
+        },
+        { text: "Drag this card somewhere else" },
+        { text: "Click the blue bar at the bottom to turn it off", highlighted: editing },
+        { text: "Next time, use the QuickZsh icon in the menu bar" },
+      ],
+      done: placedCard,
     },
     {
       title: "Delete this guide",
-      text: `Move widgets/${base} to the Trash and this card goes away. Any theme or widget is removed the same way.`,
+      instructions: [
+        { text: "Show this card's file", button: { label: "Show", run: () => openPath("-R", file) } },
+        { text: "Move it to the Trash, and this card goes away" },
+      ],
       done: false,
-      action: { label: "Show the file", run: () => openPath("-R", file) },
     },
   ];
   const openStep = steps.find(({ title }) => title === openTitle) ?? steps.find(({ done }) => !done);

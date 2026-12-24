@@ -614,14 +614,16 @@ private final class GenericSurfaceView: NSView {
         let startSc = CGFloat(patch.scale ?? 1)
         let startOX = CGFloat(patch.offsetX ?? 0)
         let startOY = CGFloat(patch.offsetY ?? 0)
+        var motionWithoutOvershoot = config
+        motionWithoutOvershoot.damping = max(config.damping, 2 * sqrt(config.stiffness))
         surfaceOpacitySpring = SpringValue(startOp, config: config)
-        surfaceScaleSpring = SpringValue(startSc, config: config)
-        surfaceOffsetXSpring = SpringValue(startOX, config: config)
-        surfaceOffsetYSpring = SpringValue(startOY, config: config)
+        surfaceScaleSpring = SpringValue(startSc, config: motionWithoutOvershoot)
+        surfaceOffsetXSpring = SpringValue(startOX, config: motionWithoutOvershoot)
+        surfaceOffsetYSpring = SpringValue(startOY, config: motionWithoutOvershoot)
         surfaceOpacitySpring?.set(1, config: config)
-        surfaceScaleSpring?.set(1, config: config)
-        surfaceOffsetXSpring?.set(0, config: config)
-        surfaceOffsetYSpring?.set(0, config: config)
+        surfaceScaleSpring?.set(1)
+        surfaceOffsetXSpring?.set(0)
+        surfaceOffsetYSpring?.set(0)
         applySurfaceTransform(opacity: startOp, scale: startSc, offsetX: startOX, offsetY: startOY)
         startClock()
     }
@@ -672,12 +674,12 @@ private final class GenericSurfaceView: NSView {
             offsetY: surfaceOffsetYSpring?.value ?? 0
         )
         CATransaction.commit()
+        window?.invalidateShadow()
         if !active && exitCompletion == nil {
             surfaceOpacitySpring = nil
             surfaceScaleSpring = nil
             surfaceOffsetXSpring = nil
             surfaceOffsetYSpring = nil
-            window?.invalidateShadow()
         }
         return active
     }
