@@ -1,2 +1,2 @@
 export * from "./Kit";
-export * from "./ProfileSwitcher";
+export * from "./Themes";

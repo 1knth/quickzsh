@@ -84,7 +84,18 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
     cycleWorkspace: (deltaY) => connector?.cycleWorkspace?.(deltaY),
     setSpace: (top, bottom) => connector?.setSpace?.(top, bottom),
     leaveMode: () => connector?.leaveMode?.(),
+    focusTab: (tabId) => connector?.focusTab?.(tabId),
+    cycleTab: (deltaY) => connector?.cycleTab?.(deltaY),
   };
+}
+
+export function useReservedBottom(height: number): boolean {
+  const wm = useWindowManager();
+  useEffect(() => {
+    wm.setSpace(0, height);
+    return () => wm.setSpace(0, 0);
+  }, [height, wm.id]);
+  return !wm.connected;
 }
 
 export { createRingConnector, ringConnector, type RingConnectorOptions } from "./ring";
@@ -94,5 +105,6 @@ export {
   type WindowManagerConnector,
   type WindowManagerSnapshot,
   type WindowManagerState,
+  type WindowTab,
   type Workspace,
 } from "./types";

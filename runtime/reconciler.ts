@@ -20,6 +20,7 @@ import type {
   SystemStatsSnapshot,
   SystemTopic,
   UINode,
+  WindowsSnapshot,
 } from "./protocol";
 
 const EVENT_PROPS = new Set(["onClick", "onRightClick", "onScroll", "onHoverStart", "onHoverEnd", "onChange", "onCommit", "onClickOutside"]);
@@ -97,6 +98,8 @@ const controls = new Map<string, { current: ControlHandler }>();
 const systemListeners = new Map<string, Set<(value: any) => void>>();
 const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
+const hotkeyHandlers = new Map<string, () => void>();
+let lastSentHotkeys = "";
 const componentIds = new WeakMap<ComponentFn, number>();
 const visited = new Set<string>();
 const visitedProviders = new Set<string>();
@@ -375,6 +378,27 @@ export function useControl(surfaceId: string, handler: ControlHandler) {
   }, [surfaceId]);
 }
 
+export function useHotkeys(bindings: Record<string, () => void>) {
+  const latest = useRef(bindings);
+  latest.current = bindings;
+  const hotkeys = Object.keys(bindings);
+  useEffect(() => {
+    for (const hotkey of hotkeys) hotkeyHandlers.set(hotkey, () => latest.current[hotkey]?.());
+    return () => {
+      for (const hotkey of hotkeys) hotkeyHandlers.delete(hotkey);
+    };
+  }, [hotkeys.join(" ")]);
+}
+
+function syncHotkeys() {
+  if (!root) return;
+  const hotkeys = [...hotkeyHandlers.keys()].sort();
+  const key = hotkeys.join(" ");
+  if (key === lastSentHotkeys) return;
+  lastSentHotkeys = key;
+  root.send({ type: "hotkeys", hotkeys });
+}
+
 function syncSubscriptions() {
   if (!root) return;
   const topics: string[] = [];
@@ -554,6 +578,14 @@ export function useAppearance(): AppearanceSnapshot {
     dark: true,
     accentColor: "#007aff",
   });
+}
+
+export function useWindows(): WindowsSnapshot {
+  return useSystemTopic("windows", { trusted: true, apps: [] });
+}
+
+export function sendMessage(message: RuntimeMessage) {
+  (root?.send ?? sendToHost)(message);
 }
 
 function componentId(component: ComponentFn) {
@@ -1229,6 +1261,7 @@ function commit() {
     hook.cleanup = effect();
   }
   syncSubscriptions();
+  syncHotkeys();
 
   const usePatch = process.env.QUICKZSH_PATCH === "1" && hasSentInitialCommit && lastSurfaces !== null;
   if (usePatch) {
@@ -1273,6 +1306,8 @@ export function renderTree(vnode: VNode) {
 }
 
 export function unmount() {
+  if (lastSentHotkeys) root?.send({ type: "hotkeys", hotkeys: [] });
+  lastSentHotkeys = "";
   root = null;
   lastSurfaces = null;
   hasSentInitialCommit = false;
@@ -1290,6 +1325,7 @@ export function unmount() {
   providerValues.clear();
   handlers.clear();
   controls.clear();
+  hotkeyHandlers.clear();
   systemListeners.clear();
   systemCache.clear();
   lastSubscribedTopics = "";
@@ -1298,6 +1334,9 @@ export function unmount() {
 export async function handleMessage(message: HostMessage) {
   if (message.type === "event") {
     handlers.get(message.handlerId!)?.(message.value);
+  }
+  if (message.type === "hotkey") {
+    hotkeyHandlers.get(message.hotkey!)?.();
   }
   if (message.type === "system" && message.topic && message.data) {
     const payload = (message.data as Record<string, any>)[message.topic];

@@ -8,6 +8,7 @@ import Network
 
 final class SystemMonitor {
     var onUpdate: ((_ topic: String, _ payload: SystemDataPayload) -> Void)?
+    let windowMonitor = WindowMonitor()
 
     private var activeTopics: Set<String> = []
     private var appObserver: NSObjectProtocol?
@@ -39,6 +40,12 @@ final class SystemMonitor {
     private var lastAudio: AudioSnapshot?
     private var lastAppearance: AppearanceSnapshot?
 
+    init() {
+        windowMonitor.onUpdate = { [weak self] snapshot in
+            self?.onUpdate?("windows", SystemDataPayload(windows: snapshot))
+        }
+    }
+
     deinit {
         stop()
     }
@@ -56,6 +63,7 @@ final class SystemMonitor {
         if removed.contains("network") { stopNetwork() }
         if removed.contains("audio") { stopAudio() }
         if removed.contains("appearance") { stopAppearance() }
+        if removed.contains("windows") { windowMonitor.publishesUpdates = false }
 
         if added.contains("frontApp") { startFrontApp() }
         if added.contains("battery") { startBattery() }
@@ -65,6 +73,7 @@ final class SystemMonitor {
         if added.contains("network") { startNetwork() }
         if added.contains("audio") { startAudio() }
         if added.contains("appearance") { startAppearance() }
+        if added.contains("windows") { windowMonitor.publishesUpdates = true }
     }
 
     func stop() {
@@ -77,6 +86,8 @@ final class SystemMonitor {
         stopNetwork()
         stopAudio()
         stopAppearance()
+        windowMonitor.publishesUpdates = false
+        windowMonitor.reservedBottom = ReservedBottom()
     }
 
     private func startFrontApp() {

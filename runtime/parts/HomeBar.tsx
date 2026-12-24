@@ -12,32 +12,20 @@ import {
   useClock,
   useFrontApp,
   useNetwork,
+  useReservedBottom,
   useState,
   useSystemStats,
   useWindowManager,
 } from "quickzsh";
+import { HOME_COLORS, type AccentColors } from "./colors";
 import { ControlCenter } from "./ControlCenter";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 
-const BAR_HEIGHT = 30;
 const WORKSPACE_WIDTH = 26;
-const BAR_BG = "#22383a";
-const TEXT = "#f0f4f0";
-const DIM = "#aebfbb";
-const ALERT = "#ff9f8a";
-const HOVER = "#ffffff17";
-const SELECTED = "#ffffff26";
-const RIM = "#ffffff2b";
 
-const PALETTE = {
-  background: "#1b2d2ff2",
-  borderColor: RIM,
-  accent: "#7fb8a0",
-  badge: "#d5e8df",
-  onBadge: "#1d3133",
-};
-
-export function HomeBar() {
+export function HomeBar({ height = 30, colors: customColors }: { height?: number; colors?: Partial<AccentColors> }) {
+  const colors = { ...HOME_COLORS, ...customColors };
+  const keepWindowsClear = useReservedBottom(height);
   const wm = useWindowManager();
   const { name: app } = useFrontApp();
   const stats = useSystemStats();
@@ -61,17 +49,18 @@ export function HomeBar() {
         marginX={0}
         marginY={0}
         width="100%"
-        height={BAR_HEIGHT}
+        height={height}
         radius={0}
         level="floating"
-        background={BAR_BG}
+        background={colors.bar}
         rememberPosition={false}
+        reserveSpace={keepWindowsClear}
       >
-        <Stack height={BAR_HEIGHT} align="stretch" justify="start">
-          <Box height={1} background={RIM} />
-          <Row height={BAR_HEIGHT} align="center" gap={8} paddingLeft={8} paddingRight={6}>
+        <Stack height={height} align="stretch" justify="start">
+          <Box height={1} background={colors.lines} />
+          <Row height={height} align="center" gap={8} paddingLeft={8} paddingRight={6}>
             {wm.workspaces.length > 0 && (
-              <Row height={BAR_HEIGHT} onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}>
+              <Row height={height} onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}>
                 {focusedIndex >= 0 && (
                   <Box
                     position="absolute"
@@ -80,7 +69,7 @@ export function HomeBar() {
                     width={24}
                     height={22}
                     radius={7}
-                    background={SELECTED}
+                    background={colors.selected}
                     spring="snappy"
                   />
                 )}
@@ -88,7 +77,7 @@ export function HomeBar() {
                   <Row
                     key={workspace.name}
                     width={WORKSPACE_WIDTH}
-                    height={BAR_HEIGHT}
+                    height={height}
                     align="center"
                     justify="center"
                     opacity={workspace.focused || workspace.urgent ? 1 : 0.65}
@@ -98,29 +87,29 @@ export function HomeBar() {
                     <Text
                       size={12.5}
                       weight={workspace.focused ? "semibold" : "medium"}
-                      color={workspace.urgent ? ALERT : TEXT}
+                      color={workspace.urgent ? colors.warning : colors.text}
                       tabular
                     >
                       {workspace.label}
                     </Text>
                     {workspace.urgent && (
-                      <Box position="absolute" x={18} y={6} width={5} height={5} radius={2.5} background={ALERT} />
+                      <Box position="absolute" x={18} y={6} width={5} height={5} radius={2.5} background={colors.warning} />
                     )}
                   </Row>
                 ))}
               </Row>
             )}
-            <Row height={22} align="center" gap={6} paddingX={9} radius={6} background="#ffffff14">
-              <Icon name="macwindow" size={11.5} weight="semibold" color={PALETTE.accent} />
-              <Text size={12.5} weight="semibold" color={TEXT} maxWidth={220}>
+            <Row height={22} align="center" gap={6} paddingX={9} radius={6} background={colors.hover}>
+              <Icon name="macwindow" size={11.5} weight="semibold" color={colors.accent} />
+              <Text size={12.5} weight="semibold" color={colors.text} maxWidth={220}>
                 {app || "Desktop"}
               </Text>
             </Row>
             <Spacer />
             {wm.mode && (
-              <Row align="center" gap={5} height={20} paddingX={8} radius={6} background={PALETTE.badge}>
-                <Icon name="keyboard" size={11} weight="bold" color={PALETTE.onBadge} />
-                <Text size={11.5} weight="semibold" color={PALETTE.onBadge}>
+              <Row align="center" gap={5} height={20} paddingX={8} radius={6} background={colors.badge}>
+                <Icon name="keyboard" size={11} weight="bold" color={colors.badgeText} />
+                <Text size={11.5} weight="semibold" color={colors.badgeText}>
                   {wm.mode}
                 </Text>
               </Row>
@@ -131,15 +120,15 @@ export function HomeBar() {
               align="center"
               gap={11}
               paddingX={10}
-              background={open ? SELECTED : "clear"}
-              hover={{ background: open ? SELECTED : HOVER }}
+              background={open ? colors.selected : "clear"}
+              hover={{ background: open ? colors.selected : colors.hover }}
               spring="snappy"
               onClick={() => setOpen((wasOpen) => !wasOpen)}
             >
               {stats.cpu >= 85 && (
                 <Row align="center" gap={4}>
-                  <Icon name="cpu" size={12} weight="semibold" color={ALERT} />
-                  <Text size={12} weight="semibold" color={ALERT} tabular>
+                  <Icon name="cpu" size={12} weight="semibold" color={colors.warning} />
+                  <Text size={12} weight="semibold" color={colors.warning} tabular>
                     {`${Math.round(stats.cpu)}%`}
                   </Text>
                 </Row>
@@ -148,13 +137,13 @@ export function HomeBar() {
                 name={network.connected ? "wifi" : "wifi.slash"}
                 size={12.5}
                 weight="semibold"
-                color={network.connected ? TEXT : ALERT}
+                color={network.connected ? colors.text : colors.warning}
               />
               <Icon
                 name={speakerIcon(audio.volume, audio.muted)}
                 size={12.5}
                 weight="semibold"
-                color={TEXT}
+                color={colors.text}
               />
               {battery.hasBattery && (
                 <Row align="center" gap={5}>
@@ -163,20 +152,20 @@ export function HomeBar() {
                     width={22}
                     size={12.5}
                     weight="semibold"
-                    color={lowBattery ? ALERT : TEXT}
+                    color={lowBattery ? colors.warning : colors.text}
                   />
-                  <Text size={12.5} weight="semibold" color={lowBattery ? ALERT : TEXT} tabular>
+                  <Text size={12.5} weight="semibold" color={lowBattery ? colors.warning : colors.text} tabular>
                     {`${battery.percent}%`}
                   </Text>
                 </Row>
               )}
-              <Text size={12.5} weight="medium" color={DIM}>
+              <Text size={12.5} weight="medium" color={colors.mutedText}>
                 {shortDate(now)}
               </Text>
-              <Text size={12.5} weight="semibold" color={TEXT} tabular>
+              <Text size={12.5} weight="semibold" color={colors.text} tabular>
                 {shortTime(now)}
               </Text>
-              <Icon name="switch.2" size={12.5} weight="semibold" color={TEXT} />
+              <Icon name="switch.2" size={12.5} weight="semibold" color={colors.text} />
             </Row>
           </Row>
         </Stack>
@@ -184,8 +173,8 @@ export function HomeBar() {
       {open && (
         <ControlCenter
           at="bottom-right"
-          marginY={BAR_HEIGHT + 8}
-          palette={PALETTE}
+          marginY={height + 8}
+          colors={colors}
           onClose={() => setOpen(false)}
         />
       )}

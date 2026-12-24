@@ -28,7 +28,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
 | `quickzsh edit [on\|off]` | Toggle visual drag-to-place mode |
 | `quickzsh edit reset [id]` | Forget saved position for one window, or all windows |
-| `quickzsh profile [id\|list\|toggle\|...]` | Open/close the profile picker (`toggle`, `open`, `close`, `previous`, `next`, `choose`), list profiles, or switch directly by id |
+| `quickzsh theme [id\|list\|toggle\|...]` | Open/close the theme picker (`toggle`, `open`, `close`, `previous`, `next`, `choose`), list themes, or switch directly by id. `quickzsh profile` still works |
 | `quickzsh status` | Print daemon PID, config path, edit state, and mounted windows |
 | `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, and Spotify `.env` |
 | `quickzsh list` | List mounted window ids |
@@ -57,6 +57,8 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
 | `onClickOutside` | | Called when the user clicks anywhere outside the window |
 | `draggable` | `false` | Allow dragging outside edit mode |
+| `reserveSpace` | `false` | Shorten windows that would sit under this bottom bar (needs Accessibility) |
+| `replacesDock` | `false` | Hide the Dock while this window is on screen; restarts the Dock |
 | `rememberPosition` | `true` | `false` prevents dragging in edit mode and ignores saved positions |
 | `glass` / `blur` | | `true` (`"hud"`), `false` (off), or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
 | `appearance` | System | Force `"dark"` or `"light"` |
@@ -78,7 +80,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | --- | --- | --- |
 | `Shell` | `children` | Root wrapper fragment |
 | `Widgets` | *(none)* | Mounts active files from `widgets/` |
-| `ProfileSwitcher` | `profiles`, `current`, `onSwitch`, `open?`, `onClose?` | Neutral visual profile picker (`useProfile(profiles)` handles persistence and per-profile CSS); customizable via `#profiles` in CSS |
+| `Themes` | `initial?`, `hotkey?` | Shows the active theme from `themes/` and the picker, opened by `hotkey` such as `"alt+p"`. `initial` is the theme used until one is chosen. Style with `#themes` |
 | `Row`, `Column` | Style props + `children` | Horizontal or vertical flex layout |
 | `Stack` | Style props + `children` | Overlapping children, centered |
 | `Box` | Style props + `children` | Single-child container (background, border, clip, fixed size). Use `Row`, `Column`, or `Stack` for multiple children |
@@ -163,9 +165,11 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 ### State and context
 
-`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, `useInterval(callback, intervalMs)`, and `useProfile(profiles)` (persists active profile and applies its `css`).
+`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, and `useInterval(callback, intervalMs)`.
 
 ### Control
+
+`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space` or `tab`. No macOS permission is needed.
 
 `useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
 
@@ -175,7 +179,8 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 | Export | Purpose |
 | --- | --- |
-| `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode }`. Optional actions safely no-op if unsupported. |
+| `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, tabs, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode, focusTab, cycleTab }`. Optional actions safely no-op if unsupported. |
+| `useReservedBottom(height)` | Keeps windows clear of a bottom bar. Asks the connected window manager for a gap; with none connected returns `true`, to pass as the window's `reserveSpace` |
 | `setWindowManager(id \| null)` | Pin a specific connector id (e.g. `"ring"`), `"none"` to disable WM integration, or `null` to auto-detect. |
 | `registerWindowManager(connector)` | Register a custom `WindowManagerConnector` at runtime (or replace one by `id`). |
 | `unregisterWindowManager(id)` | Remove a registered connector by `id`. |
@@ -201,7 +206,7 @@ Read by `Pill`, `Card`, `Ring`, `Bar`, and `Badge` from `:root`:
 | `--pill-px`, `--pill-py` | `12px`, `7px` | Pill horizontal and vertical padding |
 | `--card-pad` | `14px` | Card padding |
 
-Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getThemeNumber`. Profiles can layer additional CSS on top of `style.css` via `setProfileCss(css)` (with `setBaseCss(css)` for component defaults below `style.css`).
+Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getThemeNumber`. A theme's `css` is layered on top of `style.css` (with `setBaseCss(css)` for component defaults below `style.css`).
 
 ### Supported selectors
 

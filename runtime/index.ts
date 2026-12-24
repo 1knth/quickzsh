@@ -1,7 +1,7 @@
 export { Fragment, type Child, type ComponentFn, type VNode } from "./jsx-runtime";
 export * from "./builder";
 export * from "./components";
-export { getThemeNumber, getThemeVar, parseStylesheet, setBaseCss, setProfileCss, setStylesheet } from "./css";
+export { getThemeNumber, getThemeVar, parseStylesheet, setBaseCss, setThemeCss, setStylesheet } from "./css";
 export * from "./primitives";
 export type * from "./protocol";
 export {
@@ -23,6 +23,7 @@ export {
   useEffect,
   useFile,
   useFrontApp,
+  useHotkeys,
   useInterval,
   useMemo,
   useNetwork,
@@ -30,10 +31,12 @@ export {
   useScreen,
   useState,
   useSystemStats,
+  useWindows,
   type Context,
   type ControlHandler,
   type FileSnapshot,
   type Send,
 } from "./reconciler";
 export { setWidgets, Widgets, type LoadedWidget } from "./widgets";
+export * from "./windows";
 export * from "./wm";

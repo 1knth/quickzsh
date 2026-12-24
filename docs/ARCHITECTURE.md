@@ -32,7 +32,8 @@
 | [`runtime/reconciler.ts`](../runtime/reconciler.ts) | Functional component reconciler, path-keyed hook state (`useState`, `useEffect`, `useMemo`, `useRef`, `useCallback`, `createContext`, `useContext`, `useInterval`, `useClock`, `useFile`, `useCommand`, `useControl`, `useScreen`, `useFrontApp`, `useBattery`, `useSystemStats`, `useDisk`, `useNetwork`, `useAudio`, `useAppearance`), dirty-subtree bailout, event handler registry, incremental `NodePatch` diffing, and NDJSON stdio transport. |
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
-| [`runtime/components/ProfileSwitcher.tsx`](../runtime/components/ProfileSwitcher.tsx) | Neutral `<ProfileSwitcher>` overlay, `useProfile` hook, and active-profile persistence. |
+| [`runtime/components/Themes.tsx`](../runtime/components/Themes.tsx) | `<Themes>`: shows the active theme from `themes/`, the picker, and remembers the choice. |
+| [`runtime/parts/`](../runtime/parts/index.ts) | Ready-made parts for themes: `Taskbar`, `HomeBar`, `FloatBar`, `NotchIsland` and their menus. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in `ring-wm` connector (`ring.ts`). |
 | [`runtime/css.ts`](../runtime/css.ts) | Custom CSS parser, `:root` variable resolver, specificity sorter, selector matcher (`#id`, `.class`, tag, descendant, `:hover`, `:active`), and declaration compiler. |
 | [`runtime/builder.ts`](../runtime/builder.ts) | Immutable chainable builder API (`pill`, `card`, `surface`, `overlay`, `row`, `col`, etc.) for non-JSX `.ts` widgets. |
@@ -43,7 +44,7 @@
 
 | File | Responsibility |
 | --- | --- |
-| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | CLI entrypoint (`start`, `stop`, `restart`, `run`, `reload`, `init`, `config`, `new`, `widgets`, `edit`, `profile`, `status`, `list`, `ctl`, `logs`, `service`), single-instance lock, fd cleanup (`close(3..<64)`), signal handlers, and `AppDelegate`. |
+| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | CLI entrypoint (`start`, `stop`, `restart`, `run`, `reload`, `init`, `config`, `new`, `widgets`, `edit`, `theme`, `status`, `list`, `ctl`, `logs`, `service`), single-instance lock, fd cleanup (`close(3..<64)`), signal handlers, and `AppDelegate`. |
 | [`Sources/QuickZsh/Core/ServiceManager.swift`](../Sources/QuickZsh/Core/ServiceManager.swift) | Background daemon startup/shutdown, log viewer, and LaunchAgent (`com.quickzsh.agent`) installation with deterministic `PATH`. |
 | [`Sources/QuickZsh/Core/ControlServer.swift`](../Sources/QuickZsh/Core/ControlServer.swift) | Single-instance `flock` lock and non-blocking Unix domain socket (`$TMPDIR/quickzsh-$UID.sock`) for CLI IPC. |
 | [`Sources/QuickZsh/Core/Spring.swift`](../Sources/QuickZsh/Core/Spring.swift) | `SpringConfig` (`CASpringAnimation` factory + RK4 `SpringValue`), `SpringColor`, and `CADisplayLink`-backed `DisplayClock`. |
@@ -85,7 +86,7 @@ Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
 - **`style.css` only:** Recompiles the stylesheet in-process and forces a diff commit—all hook state survives.
 - **Top-level `widgets/*.tsx` / `.ts`:** Re-imports only the changed widget file with a cache-busting query string and reconciles—healthy widgets keep their state, and broken widgets retain their last working component alongside an inline error card.
 - **`shell.tsx`:** Unmounts and re-imports the entry module in-process (resetting hook state).
-- **Shared files (`components/`, `widgets/_*`, subfolders) or `quickzsh reload`:** Sends `reloadRequest`, causing `RuntimeBridge` to tear down the worker, reset `SystemMonitor` subscriptions, and spawn a fresh Bun process.
+- **Shared files (`themes/`, `widgets/_*`, subfolders) or `quickzsh reload`:** Sends `reloadRequest`, causing `RuntimeBridge` to tear down the worker, reset `SystemMonitor` subscriptions, and spawn a fresh Bun process.
 
 If the Bun worker exits unexpectedly, `RuntimeBridge` restarts it automatically with exponential backoff (`0.5 s` up to `5.0 s`).
 
@@ -117,5 +118,5 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 
 ## Testing & Verification Boundaries
 
-- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/profiles.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and profile switching/theming (43 tests).
+- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching.
 - **Manual:** Native AppKit/Core Animation rendering, multi-display percentage widths, edit-mode snapping, macOS Space transitions, and TCC permission prompts (`Bluetooth`, `Apple Events`) have no automated test harness and are verified on macOS hardware.

@@ -7,19 +7,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 ### Added
-- Single-page onboarding guide in `docs/GETTING_STARTED.md` covering install, starter profiles, config layout, common customizations, hotkeys, WM connectors, and troubleshooting.
+- System-wide shortcuts through `useHotkeys`; `Alt+P` opens the theme picker without a window manager.
+- Single-page onboarding guide in `docs/GETTING_STARTED.md` covering install, starter themes, config layout, common customizations, hotkeys, WM connectors, and troubleshooting.
 - `quickzsh doctor` CLI command to verify macOS version, Bun, runtime bundle, PATH, config, running daemon, code signing, optional `ring-wm` detection, and optional Spotify `.env`.
 - One-step `./scripts/install.sh` onboarding: upfront prerequisite checks (`macOS 14+`, `swift`, `bun`), automatic first-run `quickzsh init` (`--no-init` to skip), `PATH` guidance, and next-steps summary.
-- Built-in neutral `<ProfileSwitcher>` and `useProfile` hook exported from `"quickzsh"`, with CSS-layered theming (`base < style.css < profile.css`) and active-profile persistence.
-- Two complete starter profiles in `examples/profiles/`: **Home** (notch island, teal bottom status bar, interactive Control Center, drop-in widgets) and **Float** (flush notch-side top modules with live CPU sparkline, Control Center, drop-in widgets).
+- One-file themes: any `.tsx` or `.jsx` file in `themes/` that exports a component appears in the picker by itself. `Taskbar`, `HomeBar`, `FloatBar` and `NotchIsland` are importable from `"quickzsh/parts"`.
+- Three starter themes: **Home** (notch island and bottom bar), **Float** (top bar around the notch) and **Taskbar** (app buttons with window control; hiding the Dock is off by default).
+- `useReservedBottom` keeps windows clear of a bottom bar with or without a window manager, on every display the bar covers.
+- Window tabs (`tabs`, `focusTab`, `cycleTab`) in `useWindowManager()`.
 - Native window manager connector API (`useWindowManager`, `registerWindowManager`, `unregisterWindowManager`, `setWindowManager`, `getWindowManager`, `listWindowManagers`) with a built-in auto-detecting [ring-wm](https://github.com/1knth/ring-wm) connector (`runtime/wm/ring.ts`).
 - Step-by-step Spotify API setup guide for `NotchIsland` in `docs/NOTCH_ISLAND.md`.
 - Contributor guide (`CONTRIBUTING.md`) and pull request template (`.github/PULL_REQUEST_TEMPLATE.md`) covering PR conventions and adding new window manager connectors.
 
 ### Fixed
+- The Dock opens above the Taskbar and takes clicks unless `hideDock` is on.
+- Clicking a child that has a `press` effect now triggers its parent's `onClick`.
+- Control-click works as a right-click.
+- Stop relaunching Ring every second while it is installed but not running.
 - Keep the outer surface layer transparent during `enter` and `exit` transitions so pop-up and zoom animations scale cleanly without leaving a static dark box behind them, and apply initial enter state before ordering panels front.
-- Fade a surface's window shadow together with its content on `exit`, so closing `<ProfileSwitcher>` no longer leaves its outline on screen.
-- Render `<ProfileSwitcher>` selection rings above card thumbnails with spring focus transitions instead of sliding a ring behind the row.
+- Fade a surface's window shadow together with its content on `exit`, so closing the theme picker no longer leaves its outline on screen.
+- Render the theme picker selection rings above card thumbnails with spring focus transitions instead of sliding a ring behind the row.
 - Apply CSS registered during initial component render on the same commit.
 - Align the **Float** bar flush beside the MacBook notch at `y = 0` with `topSpace: 0` and immediately seed its CPU sparkline.
 

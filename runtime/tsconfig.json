@@ -11,7 +11,8 @@
       "quickzsh": ["./index.ts"],
       "quickzsh/jsx-runtime": ["./jsx-runtime.ts"],
       "quickzsh/jsx-dev-runtime": ["./jsx-runtime.ts"],
-      "quickzsh/components": ["./components/index.ts"]
+      "quickzsh/components": ["./components/index.ts"],
+      "quickzsh/parts": ["./parts/index.ts"]
     }
   }
 }

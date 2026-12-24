@@ -15,30 +15,19 @@ import {
   useNetwork,
   useSystemStats,
   type Child,
+  type ScreenTarget,
 } from "quickzsh";
+import type { AccentColors } from "./colors";
 import { batteryIcon, openSettings, setVolume, speakerIcon, toggleMute } from "./system";
 
 const PANEL_WIDTH = 316;
 const CONTENT_WIDTH = PANEL_WIDTH - 24;
 const TILE_WIDTH = (CONTENT_WIDTH - 8) / 2;
-const CARD_BG = "#ffffff12";
-const HOVER = "#ffffff18";
-const LINE = "#ffffff18";
-const TEXT = "#f0f4f0";
-const DIM = "#aebfbb";
-const ALERT = "#ff9f8a";
-
-export interface ControlCenterPalette {
-  background: string;
-  borderColor: string;
-  accent: string;
-  badge: string;
-  onBadge: string;
-}
+const CARD = "#ffffff12";
 
 function PanelCard({ width, children }: { width?: number; children?: Child }) {
   return (
-    <Column width={width} align="stretch" padding={10} radius={12} background={CARD_BG} gap={6}>
+    <Column width={width} align="stretch" padding={10} radius={12} background={CARD} gap={6}>
       {children}
     </Column>
   );
@@ -49,14 +38,14 @@ function ToggleRow({
   title,
   detail,
   on,
-  palette,
+  colors,
   onClick,
 }: {
   icon: string;
   title: string;
   detail: string;
   on: boolean;
-  palette: ControlCenterPalette;
+  colors: AccentColors;
   onClick: () => void;
 }) {
   return (
@@ -66,23 +55,23 @@ function ToggleRow({
       gap={9}
       paddingX={6}
       radius={9}
-      hover={{ background: HOVER }}
+      hover={{ background: colors.hover }}
       onClick={onClick}
     >
       <Stack
         width={28}
         height={28}
         radius={14}
-        background={on ? palette.badge : "#ffffff17"}
+        background={on ? colors.badge : "#ffffff17"}
         press={{ scale: 0.94 }}
       >
-        <Icon name={icon} size={13} weight="semibold" color={on ? palette.onBadge : TEXT} />
+        <Icon name={icon} size={13} weight="semibold" color={on ? colors.badgeText : colors.text} />
       </Stack>
       <Column flex={1} gap={1}>
-        <Text size={12.5} weight="semibold" color={TEXT}>
+        <Text size={12.5} weight="semibold" color={colors.text}>
           {title}
         </Text>
-        <Text size={11} color={DIM} maxWidth={86}>
+        <Text size={11} color={colors.mutedText} maxWidth={86}>
           {detail}
         </Text>
       </Column>
@@ -96,25 +85,27 @@ function StatItem({
   value,
   detail,
   alert = false,
+  colors,
 }: {
   icon: string;
   label: string;
   value: string;
   detail: string;
   alert?: boolean;
+  colors: AccentColors;
 }) {
   return (
     <Column flex={1} align="center" gap={3}>
       <Row align="center" gap={4}>
-        <Icon name={icon} size={11} weight="semibold" color={alert ? ALERT : DIM} />
-        <Text size={10.5} weight="medium" color={DIM}>
+        <Icon name={icon} size={11} weight="semibold" color={alert ? colors.warning : colors.mutedText} />
+        <Text size={10.5} weight="medium" color={colors.mutedText}>
           {label}
         </Text>
       </Row>
-      <Text size={14} weight="semibold" color={alert ? ALERT : TEXT} tabular>
+      <Text size={14} weight="semibold" color={alert ? colors.warning : colors.text} tabular>
         {value}
       </Text>
-      <Text size={10} color={DIM} tabular>
+      <Text size={10} color={colors.mutedText} tabular>
         {detail}
       </Text>
     </Column>
@@ -124,12 +115,14 @@ function StatItem({
 export function ControlCenter({
   at,
   marginY,
-  palette,
+  screen,
+  colors,
   onClose,
 }: {
   at: "top-right" | "bottom-right";
   marginY: number;
-  palette: ControlCenterPalette;
+  screen?: ScreenTarget;
+  colors: AccentColors;
   onClose: () => void;
 }) {
   const audio = useAudio();
@@ -138,7 +131,7 @@ export function ControlCenter({
   const stats = useSystemStats();
   const disk = useDisk();
 
-  const batteryColor = battery.percent <= 15 && !battery.charging ? ALERT : TEXT;
+  const batteryColor = battery.percent <= 15 && !battery.charging ? colors.warning : colors.text;
   const batteryDetail = battery.charging
     ? "Charging"
     : battery.pluggedIn
@@ -158,12 +151,13 @@ export function ControlCenter({
       at={at}
       marginX={10}
       marginY={marginY}
+      screen={screen}
       width={PANEL_WIDTH}
       radius={18}
-      background={palette.background}
+      background={colors.menus}
       blur="hud"
       shadow
-      borderColor={palette.borderColor}
+      borderColor={colors.lines}
       borderWidth={1}
       rememberPosition={false}
       enter={at === "bottom-right" ? "slide-up" : "slide-down"}
@@ -178,7 +172,7 @@ export function ControlCenter({
               title="Wi-Fi"
               detail={network.connected ? network.interfaceName || "Connected" : "Offline"}
               on={network.connected}
-              palette={palette}
+              colors={colors}
               onClick={() => openAndClose("com.apple.wifi-settings-extension")}
             />
             <ToggleRow
@@ -186,7 +180,7 @@ export function ControlCenter({
               title="Sound"
               detail={audio.muted ? "Muted" : `${audio.volume}%`}
               on={!audio.muted}
-              palette={palette}
+              colors={colors}
               onClick={toggleMute}
             />
           </PanelCard>
@@ -196,7 +190,7 @@ export function ControlCenter({
               paddingX={4}
               paddingY={2}
               radius={8}
-              hover={{ background: HOVER }}
+              hover={{ background: colors.hover }}
               onClick={() => openAndClose("com.apple.Battery-Settings.extension")}
             >
               <Icon
@@ -210,7 +204,7 @@ export function ControlCenter({
               <Text size={22} weight="semibold" color={batteryColor} tabular>
                 {battery.hasBattery ? `${battery.percent}%` : "AC"}
               </Text>
-              <Text size={11} color={DIM}>
+              <Text size={11} color={colors.mutedText}>
                 {battery.hasBattery ? batteryDetail : "Desktop power"}
               </Text>
             </Column>
@@ -219,43 +213,44 @@ export function ControlCenter({
 
         <PanelCard>
           <Row align="center" justify="between" paddingX={2}>
-            <Text size={12.5} weight="semibold" color={TEXT}>
+            <Text size={12.5} weight="semibold" color={colors.text}>
               Output
             </Text>
-            <Text size={12} color={DIM} tabular>
+            <Text size={12} color={colors.mutedText} tabular>
               {audio.muted ? "Muted" : `${audio.volume}%`}
             </Text>
           </Row>
           <Slider
             width={CONTENT_WIDTH - 20}
             value={audio.muted ? 0 : audio.volume / 100}
-            fillColor={palette.accent}
+            fillColor={colors.accent}
             trackColor="#00000040"
             knobSize={16}
             showKnobOnHover={false}
             onCommit={(value) => setVolume(value * 100)}
           />
-          <Box height={1} background={LINE} />
+          <Box height={1} background={colors.lines} />
           <Row
             height={28}
             align="center"
             gap={8}
             paddingX={4}
             radius={8}
-            hover={{ background: HOVER }}
+            hover={{ background: colors.hover }}
             onClick={() => openAndClose("com.apple.Sound-Settings.extension")}
           >
-            <Icon name="speaker.wave.2" size={12.5} color={DIM} />
-            <Text flex={1} size={12} weight="medium" color={TEXT} maxWidth={210}>
+            <Icon name="speaker.wave.2" size={12.5} color={colors.mutedText} />
+            <Text flex={1} size={12} weight="medium" color={colors.text} maxWidth={210}>
               {audio.deviceName || "System Output"}
             </Text>
-            <Icon name="chevron.right" size={10} weight="semibold" color={DIM} />
+            <Icon name="chevron.right" size={10} weight="semibold" color={colors.mutedText} />
           </Row>
         </PanelCard>
 
         <PanelCard>
           <Row gap={6}>
             <StatItem
+              colors={colors}
               icon="cpu"
               label="CPU"
               value={`${Math.round(stats.cpu)}%`}
@@ -263,12 +258,14 @@ export function ControlCenter({
               alert={stats.cpu >= 85}
             />
             <StatItem
+              colors={colors}
               icon="memorychip"
               label="Memory"
               value={`${stats.memoryUsedGB.toFixed(1)} GB`}
               detail={`of ${Math.round(stats.memoryTotalGB)} GB`}
             />
             <StatItem
+              colors={colors}
               icon="internaldrive"
               label="Storage"
               value={`${Math.round(disk.freeGB)} GB`}
@@ -284,12 +281,12 @@ export function ControlCenter({
           justify="center"
           gap={7}
           radius={9}
-          background={CARD_BG}
-          hover={{ background: HOVER }}
+          background={CARD}
+          hover={{ background: colors.hover }}
           onClick={() => openAndClose()}
         >
-          <Icon name="gearshape.fill" size={12} color={DIM} />
-          <Text size={12} weight="medium" color={TEXT}>
+          <Icon name="gearshape.fill" size={12} color={colors.mutedText} />
+          <Text size={12} weight="medium" color={colors.text}>
             System Settings
           </Text>
         </Row>

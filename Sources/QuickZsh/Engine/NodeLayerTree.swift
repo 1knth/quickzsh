@@ -799,7 +799,7 @@ final class NodeLayerTree {
                 onEvent?(handler, Double(idx))
             }
         } else if clickHit(point) === entry {
-            fire(entry.node.onClick)
+            fire(clickHandler(for: entry))
         }
         if let btn = entry.layer as? SymbolButtonLayer {
             btn.isPressed = false
@@ -811,6 +811,10 @@ final class NodeLayerTree {
         }
         updateInteractiveSprings(for: entry)
         return true
+    }
+
+    private func clickHandler(for entry: Entry) -> String? {
+        entry.node.onClick ?? entry.parent.flatMap(clickHandler)
     }
 
     private func activePatch(for entry: Entry) -> VisualPatch? {
@@ -1818,8 +1822,15 @@ final class NodeLayerTree {
                 : source
             let fileURL = URL(fileURLWithPath: expanded)
             DispatchQueue.global(qos: .utility).async { [weak self] in
-                let cgImage = (try? Data(contentsOf: fileURL))
-                    .flatMap { NSImage(data: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+                let cgImage: CGImage?
+                if fileURL.pathExtension == "app" {
+                    var iconRect = CGRect(x: 0, y: 0, width: 128, height: 128)
+                    cgImage = NSWorkspace.shared.icon(forFile: fileURL.path)
+                        .cgImage(forProposedRect: &iconRect, context: nil, hints: nil)
+                } else {
+                    cgImage = (try? Data(contentsOf: fileURL))
+                        .flatMap { NSImage(data: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+                }
                 DispatchQueue.main.async {
                     self?.finishImageLoad(cgImage, for: source)
                 }

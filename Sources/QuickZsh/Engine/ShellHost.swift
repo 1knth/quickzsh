@@ -4,6 +4,7 @@ import Foundation
 final class ShellHost {
     private let bridge: RuntimeBridge
     private let systemMonitor = SystemMonitor()
+    private let hotkeyCenter = HotkeyCenter()
     private var controlServer: ControlServer?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
@@ -42,6 +43,18 @@ final class ShellHost {
         bridge.onSubscribe = { [weak self] topics in
             self?.systemMonitor.updateSubscriptions(topics)
         }
+        bridge.onWindowCommand = { [weak self] command in
+            self?.systemMonitor.windowMonitor.perform(command)
+        }
+        bridge.onHotkeys = { [weak self] hotkeys in
+            guard let self else { return }
+            for hotkey in self.hotkeyCenter.update(hotkeys) {
+                self.bridge.onLog?("error", "Shortcut '\(hotkey)' is misspelled or already taken")
+            }
+        }
+        hotkeyCenter.onPress = { [weak self] hotkey in
+            self?.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
+        }
         systemMonitor.onUpdate = { [weak self] topic, payload in
             self?.bridge.send(HostMessage(type: "system", topic: topic, data: payload))
         }
@@ -65,6 +78,7 @@ final class ShellHost {
         hideErrorToast(animated: false)
         hideEditBanner(animated: false)
         SurfacePositionStore.flushNow()
+        DockGuard.setHidden(false)
         systemMonitor.stop()
         controlServer?.stop()
         bridge.stop()
@@ -94,6 +108,7 @@ final class ShellHost {
             }
             applySurfaceDescriptor(desc)
         }
+        syncDesktop()
     }
 
     private func applyPatch(_ patch: PatchPayload) {
@@ -119,6 +134,19 @@ final class ShellHost {
             lastDescriptors[sp.id] = desc
             surface.updatePatched(ops: sp.ops, nextRoot: nextRoot)
         }
+        if !patch.remove.isEmpty || !patch.replace.isEmpty {
+            syncDesktop()
+        }
+    }
+
+    private func syncDesktop() {
+        let specs = lastDescriptors.values.compactMap(\.surface)
+        DockGuard.setHidden(specs.contains { $0.replacesDock == true })
+        let bars = specs.filter { $0.reserveSpace == true }
+        systemMonitor.windowMonitor.reservedBottom = ReservedBottom(
+            primary: bars.compactMap(\.height).max() ?? 0,
+            otherDisplays: bars.filter { $0.screen == "all" }.compactMap(\.height).max() ?? 0
+        )
     }
 
     private func applySurfaceDescriptor(_ desc: SurfaceDescriptor) {

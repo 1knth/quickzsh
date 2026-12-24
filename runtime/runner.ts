@@ -3,6 +3,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { setStylesheet } from "./css";
 import type { HostMessage } from "./protocol";
 import { forceCommit, handleMessage, sendToHost, unmount } from "./reconciler";
+import { setThemes, type Theme, type ThemeProblem } from "./components/Themes";
 import { setWidgets, type LoadedWidget } from "./widgets";
 
 const RELOAD_DEBOUNCE_MS = 15;
@@ -21,6 +22,7 @@ const entry = realpathSync(resolvedArgument);
 const entryDirectory = dirname(entry);
 const entryFilename = basename(entry);
 const widgetsDir = join(entryDirectory, "widgets");
+const themesDir = join(entryDirectory, "themes");
 const cssPath = join(entryDirectory, "style.css");
 
 console.log = console.info = console.debug = console.error;
@@ -38,8 +40,8 @@ function logError(error: unknown) {
 let reloadSeq = 0;
 const widgetCache = new Map<string, { mtimeMs: number; widget: LoadedWidget }>();
 
-function isActiveWidgetFile(file: string): boolean {
-  return !file.startsWith(".") && !file.startsWith("_") && /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file);
+function isActiveFile(file: string): boolean {
+  return !file.startsWith(".") && !file.startsWith("_") && /\.[jt]sx?$/.test(file) && !/\.test\.[jt]sx?$/.test(file);
 }
 
 async function importWidget(file: string, cacheBust: boolean, previous?: LoadedWidget): Promise<LoadedWidget> {
@@ -67,7 +69,7 @@ async function loadWidgets(changedFiles?: Set<string>): Promise<LoadedWidget[]> 
     return [];
   }
 
-  const files = readdirSync(widgetsDir).filter(isActiveWidgetFile).sort();
+  const files = readdirSync(widgetsDir).filter(isActiveFile).sort();
   const currentSet = new Set(files);
   for (const cachedFile of widgetCache.keys()) {
     if (!currentSet.has(cachedFile)) widgetCache.delete(cachedFile);
@@ -100,6 +102,41 @@ async function loadWidgets(changedFiles?: Set<string>): Promise<LoadedWidget[]> 
   return loaded;
 }
 
+function findThemeFiles(): { id: string; path: string }[] {
+  if (!existsSync(themesDir)) return [];
+  const found: { id: string; path: string }[] = [];
+  for (const entry of readdirSync(themesDir, { withFileTypes: true })) {
+    const path = join(themesDir, entry.name);
+    if (entry.isDirectory()) {
+      const index = readdirSync(path).find((file) => /^index\.[jt]sx?$/.test(file));
+      if (index) found.push({ id: entry.name, path: join(path, index) });
+    } else if (isActiveFile(entry.name)) {
+      found.push({ id: basename(entry.name, extname(entry.name)), path });
+    }
+  }
+  return found.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+async function loadThemes() {
+  const themes: Theme[] = [];
+  const problems: ThemeProblem[] = [];
+  for (const { id, path } of findThemeFiles()) {
+    try {
+      const { default: exported, summary, preview, css } = await import(path);
+      if (exported === undefined) {
+        problems.push({ id, problem: `This theme needs an "export default" in front of the component to show.` });
+        continue;
+      }
+      const Component = typeof exported === "function" ? exported : () => exported;
+      themes.push({ id, Component, summary, preview, css });
+    } catch (error) {
+      sendToHost({ type: "log", level: "warn", message: `Theme '${id}' failed to load: ${Bun.inspect(error)}` });
+      problems.push({ id, problem: describeError(error) });
+    }
+  }
+  setThemes(themes, problems);
+}
+
 function loadCss() {
   setStylesheet(existsSync(cssPath) ? readFileSync(cssPath, "utf8") : "");
 }
@@ -108,6 +145,7 @@ async function load() {
   try {
     loadCss();
     setWidgets(await loadWidgets());
+    await loadThemes();
     await import(entry);
   } catch (error) {
     logError(error);
@@ -137,7 +175,7 @@ async function handleFileChanges(changes: Set<string>) {
     }
     if (normalized.startsWith("widgets/")) {
       const sub = normalized.slice("widgets/".length);
-      if (!sub.includes("/") && isActiveWidgetFile(sub)) {
+      if (!sub.includes("/") && isActiveFile(sub)) {
         changedWidgets.add(sub);
         continue;
       }
@@ -177,7 +215,7 @@ let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 const pendingChanges = new Set<string>();
 watch(entryDirectory, { recursive: true }, (_event, filename) => {
   if (!filename || filename.includes("node_modules")) return;
-  if (!/\.(tsx?|css)$/.test(filename) && filename !== "widgets") return;
+  if (!/\.([jt]sx?|css)$/.test(filename) && filename !== "widgets") return;
   pendingChanges.add(filename);
   clearTimeout(reloadTimer);
   reloadTimer = setTimeout(() => {
@@ -208,6 +246,7 @@ for await (const chunk of process.stdin) {
       }
       if (message.type === "shutdown") {
         unmount();
+        await Bun.sleep(0);
         process.exit(0);
       }
       if (message.type === "reload") sendToHost({ type: "reloadRequest" });
