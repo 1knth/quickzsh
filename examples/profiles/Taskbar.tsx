@@ -26,7 +26,7 @@ import { ControlCenter } from "./ControlCenter";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 import { openPath, useTaskbarApps, type TaskbarApp } from "./taskbar-apps";
 import { AppMenu, StartMenu, WindowList } from "./TaskbarPopups";
-import { ALERT, BACKGROUND, DIM, HOVER, LINE, PANEL, SELECTED, TEXT } from "./taskbar-theme";
+import { ALERT, BACKGROUND, DIM, HIDE_DOCK, HOVER, LINE, PANEL, SELECTED, TEXT } from "./taskbar-theme";
 
 export const BAR_HEIGHT = 44;
 const EDGE = 6;
@@ -218,7 +218,7 @@ export function Taskbar() {
         level="status"
         background={BACKGROUND}
         rememberPosition={false}
-        replacesDock
+        replacesDock={HIDE_DOCK}
         reserveSpace={!wm.connected}
       >
         <Stack height={BAR_HEIGHT} align="stretch" justify="start">

@@ -1,3 +1,5 @@
+export const HIDE_DOCK = false;
+
 export const BACKGROUND = "#17181cf5";
 export const PANEL = "#1d1f24fa";
 export const TEXT = "#f3f4f6";

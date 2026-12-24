@@ -182,7 +182,7 @@ export const PROFILES: Profile[] = [
   {
     id: "taskbar",
     name: "Taskbar",
-    summary: "Dock replacement with window control",
+    summary: "App buttons with window control",
     components: [Taskbar, Widgets],
     preview: TASKBAR_PREVIEW,
     topSpace: 0,

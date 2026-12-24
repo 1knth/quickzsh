@@ -286,7 +286,7 @@ describe("taskbar", () => {
     await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps: [app] } } });
     await flush();
     const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
-    expect(bar.surface).toMatchObject({ replacesDock: true, reserveSpace: true, screen: "primary" });
+    expect(bar.surface).toMatchObject({ replacesDock: false, reserveSpace: true, screen: "primary" });
     const button = findNode(bar.root, (node) => !!node.onRightClick && !!findNode(node, (child) => child.src === app.path))!;
     await handleMessage({ type: "event", handlerId: button.onClick });
     await flush();
