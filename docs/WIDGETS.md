@@ -200,7 +200,7 @@ Layout geometry (`width`, `height`, `x`, `y`, `radius`), `opacity`, `scale`, `ro
 
 - **`enter` / `exit`:** `"fade"`, `"pop"`, `"zoom"`, `"slide-up"`, `"slide-down"`, `"slide-left"`, `"slide-right"`, or `{ opacity, scale, rotate, x, y }`.
 - **`hover` / `press`:** `{ scale, background, borderColor, opacity, radius, rotate, x, y }`, or `:hover` and `:active` in CSS.
-- **`spring`:** `"open"`, `"close"`, `"snappy"`, `"crisp"`, `"soft"`, `"bouncy"`, `"gentle"`, `"wobbly"`, `"none"`, `{ duration, bounce }`, or `{ stiffness, damping }`. Use `delay` (seconds) to stagger.
+- **`spring`:** `"open"`, `"close"`, `"snappy"`, `"crisp"`, `"soft"`, `"bouncy"`, `"gentle"`, `"wobbly"`, `"none"`, `{ duration, bounce }`, or `{ stiffness, damping }`. Use `delay` (seconds) to stagger. Windows move and grow into place without bouncing, because anything past their edge would be cut off.
 - **`animate`:** Continuous ambient loops: `"pulse"`, `"breathe"`, `"spin"`, `"float"`, `"wiggle"`, with optional `animateDuration` (seconds).
 
 ## Drawing on screen (`Overlay`)
