@@ -787,8 +787,17 @@ function matchesChain(parts: SimpleSelector[], target: CssElementInfo, ancestors
   return partIndex < 0;
 }
 
+let baseCss = "";
+let userCss = "";
+let profileCss = "";
 let activeSheet: CompiledStylesheet = EMPTY_SHEET;
 let cssVersion = 0;
+
+function recompileSheet() {
+  cssVersion++;
+  const combined = [baseCss, userCss, profileCss].filter((part) => part.trim().length > 0).join("\n");
+  activeSheet = combined ? compileStylesheet(parseStylesheet(combined)) : EMPTY_SHEET;
+}
 
 export function hasCssRules(): boolean {
   return activeSheet.rules.length > 0;
@@ -798,9 +807,21 @@ export function getCssVersion(): number {
   return cssVersion;
 }
 
+export function setBaseCss(css: string) {
+  if (css === baseCss) return;
+  baseCss = css;
+  recompileSheet();
+}
+
 export function setStylesheet(css: string) {
-  cssVersion++;
-  activeSheet = css.trim() ? compileStylesheet(parseStylesheet(css)) : EMPTY_SHEET;
+  userCss = css;
+  recompileSheet();
+}
+
+export function setProfileCss(css: string) {
+  if (css === profileCss) return;
+  profileCss = css;
+  recompileSheet();
 }
 
 export function getThemeVar(name: string, fallback: string): string {

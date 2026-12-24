@@ -38,7 +38,7 @@ quickzsh reload
 ### What installation does
 
 - **`./scripts/install.sh`** builds a release binary, bundles `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, and installs a per-user LaunchAgent (`~/Library/LaunchAgents/com.quickzsh.agent.plist`) so quickzsh starts now and at login. Pass `--no-service` to skip the login item.
-- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the visual profile switcher and profile definitions). Existing files are never overwritten.
+- **`quickzsh init`** creates `~/.config/quickzsh/` with `shell.tsx`, `style.css`, `tsconfig.json`, `widgets/`, `components/NotchIsland.tsx`, and `profiles/` (the visual profile switcher plus the **Home** and **Float** profiles with Control Center). Existing files are never overwritten.
 - If your terminal cannot find `quickzsh`, add `~/.local/bin` to your `PATH`.
 
 ### Code signing and macOS permissions
@@ -76,15 +76,20 @@ To reposition it visually, run `quickzsh edit`, drag the window (with snap guide
 
 ## Switch profiles
 
-Group components and widgets into named profiles in `~/.config/quickzsh/profiles/index.tsx` and switch between them at runtime. `quickzsh init` ships with one example `home` profile (notch island and drop-in widgets)—add more entries to `PROFILES` to switch between layouts:
+`quickzsh init` ships with two complete profiles in `~/.config/quickzsh/profiles/index.tsx` so switching works right away:
+
+- **`home`:** Notch island, teal bottom status bar, interactive Control Center (Wi-Fi, mute/volume slider, battery, CPU/memory/storage), and your drop-in widgets.
+- **`float`:** Flush left-and-right floating top bar (leaving the center clear for MacBook notches) with a live CPU sparkline, interactive Control Center, and your drop-in widgets.
 
 ```bash
 quickzsh profile            # open or close the visual profile picker
-quickzsh profile home       # switch directly by profile id
+quickzsh profile float      # switch directly by profile id (home, float)
 quickzsh profile list       # list available profiles
 ```
 
-The active profile persists in `~/Library/Application Support/quickzsh/active-profile`. To drive the picker from any hotkey tool, bind `quickzsh profile toggle`, `previous`, `next`, and `choose`. Each profile can set an SF Symbol `icon` + `accent` or an optional `preview` image path for its card.
+- **Styling profiles and the switcher:** Each profile can include its own `css` block (setting `:root` variables like `--accent`, `--glass`, `--radius`, and `#profiles` rules) and a `preview` image path or JSX card. You can also restyle the switcher globally in `~/.config/quickzsh/style.css` using `#profiles`, `#profiles .card`, `#profiles .ring`, `#profiles .name`, `#profiles .summary`, and `#profiles .check`.
+- **Persistence & hotkeys:** The active profile saves to `~/Library/Application Support/quickzsh/active-profile`. Bind `quickzsh profile toggle`, `previous`, `next`, and `choose` in any hotkey tool.
+- **Optional Ring integration:** Both profiles work standalone on any Mac. If Ring is installed and running, workspaces, binding-mode badges, fullscreen bar hiding, `mode "profiles"`, and per-profile window gaps activate automatically.
 
 ## What to expect
 
@@ -102,7 +107,7 @@ The active profile persists in `~/Library/Application Support/quickzsh/active-pr
 - **Curated CSS subset:** `style.css` supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and CSS variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private macOS APIs for two optional behaviors:** Automatic hiding on full-screen Spaces and `suppressMenuBar` dynamically load private `SkyLight.framework` symbols at runtime. If a future macOS release removes or changes them, quickzsh stays running and degrades gracefully without those behaviors.
 - **Minimal LaunchAgent environment:** When started at login, quickzsh does not source your `.zshrc` or `.bash_profile`. Commands run via `useCommand` only see `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths—use full paths for anything else.
-- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profile switcher are covered by `bun test` (41 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
+- **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profiles are covered by `bun test` (43 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
 
 ## Everyday commands
 

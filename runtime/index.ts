@@ -1,7 +1,7 @@
 export { Fragment, type Child, type ComponentFn, type VNode } from "./jsx-runtime";
 export * from "./builder";
 export * from "./components";
-export { getThemeNumber, getThemeVar, parseStylesheet, setStylesheet } from "./css";
+export { getThemeNumber, getThemeVar, parseStylesheet, setBaseCss, setProfileCss, setStylesheet } from "./css";
 export * from "./primitives";
 export type * from "./protocol";
 export {

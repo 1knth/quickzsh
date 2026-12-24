@@ -5,6 +5,7 @@ import {
   Icon,
   Image,
   Row,
+  setBaseCss,
   Stack,
   Surface,
   Text,
@@ -13,15 +14,44 @@ import {
   useState,
 } from "quickzsh";
 import { PROFILES, type Profile } from ".";
+import { ring, useRing } from "./ring";
 
 const PADDING = 20;
 const GAP = 16;
 const CARD_WIDTH = 216;
 const PREVIEW_HEIGHT = 122;
 const OUTLINE = 5;
-const TEXT = "#f0f4f0";
-const DIM = "#aebfbb";
-const RIM = "#ffffff2b";
+
+const SWITCHER_BASE_CSS = `
+#profiles {
+  background: #131618f0;
+  border-color: #ffffff26;
+  border-width: 1px;
+  border-radius: 24px;
+  blur: hud;
+  shadow: true;
+}
+#profiles .card {
+  background: #1d2226;
+  border-color: #ffffff14;
+  border-width: 1px;
+  border-radius: 10px;
+}
+#profiles .ring {
+  border-color: #f0f4f0;
+  border-width: 2px;
+  border-radius: 15px;
+}
+#profiles .name {
+  color: #f0f4f0;
+}
+#profiles .summary {
+  color: #9eb0aa;
+}
+#profiles .check {
+  color: var(--accent, #34d399);
+}
+`;
 
 export interface ProfileSwitcherProps {
   profiles?: Profile[];
@@ -42,34 +72,27 @@ function Card({
 }) {
   return (
     <Column width={CARD_WIDTH} gap={14} press={{ scale: 0.97 }} onClick={onClick}>
-      {profile.preview ? (
+      {typeof profile.preview === "string" ? (
         <Image src={profile.preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
+      ) : profile.preview ? (
+        <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
+          {profile.preview}
+        </Stack>
       ) : (
-        <Stack
-          width={CARD_WIDTH}
-          height={PREVIEW_HEIGHT}
-          radius={10}
-          background="#1d2226"
-          borderColor="#ffffff12"
-          borderWidth={1}
-        >
+        <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
           <Stack width={52} height={52} radius={16} background="#ffffff0f">
-            <Icon
-              name={profile.icon ?? "rectangle.stack"}
-              size={24}
-              color={profile.accent ?? TEXT}
-            />
+            <Icon name={profile.icon ?? "rectangle.stack"} size={24} color="#f0f4f0" />
           </Stack>
         </Stack>
       )}
       <Column gap={3} paddingX={2}>
         <Row align="center" gap={6}>
-          <Text size={14} weight="semibold" color={TEXT}>
+          <Text className="name" size={14} weight="semibold">
             {profile.name}
           </Text>
-          {active && <Icon name="checkmark" size={10} weight="bold" color={TEXT} />}
+          {active && <Icon className="check" name="checkmark" size={10} weight="bold" />}
         </Row>
-        <Text size={12} color={DIM}>
+        <Text className="summary" size={12}>
           {profile.summary}
         </Text>
       </Column>
@@ -84,20 +107,25 @@ export function ProfileSwitcher({
   open: externalOpen = false,
   onClose,
 }: ProfileSwitcherProps) {
+  setBaseCss(SWITCHER_BASE_CSS);
+
+  const ringMode = useRing().mode === "profiles";
+  const controlledOpen = externalOpen || ringMode;
   const currentIndex = Math.max(
     0,
     profiles.findIndex((profile) => profile.id === current.id),
   );
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(currentIndex);
-  const visible = open || externalOpen;
+  const visible = open || controlledOpen;
 
   useEffect(() => {
-    if (externalOpen) setSelected(currentIndex);
-  }, [externalOpen]);
+    if (controlledOpen) setSelected(currentIndex);
+  }, [controlledOpen]);
 
   const close = () => {
     setOpen(false);
+    if (ringMode) ring.leaveMode();
     onClose?.();
   };
 
@@ -172,11 +200,6 @@ export function ProfileSwitcher({
       id="profiles"
       at="center"
       level="overlay"
-      radius={24}
-      background="#131618"
-      shadow
-      borderColor={RIM}
-      borderWidth={1}
       rememberPosition={false}
       enter="pop"
       exit="fade"
@@ -184,14 +207,12 @@ export function ProfileSwitcher({
     >
       <Stack align="start" justify="start">
         <Box
+          className="ring"
           position="absolute"
           x={PADDING + selected * (CARD_WIDTH + GAP) - OUTLINE}
           y={PADDING - OUTLINE}
           width={CARD_WIDTH + OUTLINE * 2}
           height={PREVIEW_HEIGHT + OUTLINE * 2}
-          radius={10 + OUTLINE}
-          borderColor={TEXT}
-          borderWidth={2}
           spring="snappy"
         />
         <Row padding={PADDING} gap={GAP}>

@@ -185,7 +185,7 @@ Read by `Pill`, `Card`, `Ring`, `Bar`, and `Badge` from `:root`:
 | `--pill-px`, `--pill-py` | `12px`, `7px` | Pill horizontal and vertical padding |
 | `--card-pad` | `14px` | Card padding |
 
-Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getThemeNumber`.
+Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getThemeNumber`. Profiles can layer additional CSS on top of `style.css` via `setProfileCss(css)` (with `setBaseCss(css)` for component defaults below `style.css`).
 
 ### Supported selectors
 
