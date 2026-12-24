@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+- **Workspace dock** theme for people with ring-wm installed: a card for each workspace with its windows as clickable icons, and an Arrange menu for layouts. It is hidden from the theme picker when ring-wm is not installed. To add it to an existing setup, see [Add the Workspace dock theme](docs/GETTING_STARTED.md#add-the-workspace-dock-theme).
+- A theme file can export `available`. When it is `false`, the theme is not loaded.
+- `useWindowManager()` reports each workspace's windows, the current layout and its shortcuts, and can focus a window, set the layout and toggle full screen.
+
+### Changed
+- Bars keep windows clear through ring-wm's `reserve` command, so your own Ring gaps stay as you set them and the space is given back if QuickZsh stops. ring-wm 0.1 doesn't have the command, so there QuickZsh still sets the top and bottom gaps.
+
 ## 0.3.2 - 2026-12-24
 
 ### Changed

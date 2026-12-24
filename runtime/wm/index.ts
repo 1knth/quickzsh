@@ -86,6 +86,9 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
     leaveMode: () => connector?.leaveMode?.(),
     focusTab: (tabId) => connector?.focusTab?.(tabId),
     cycleTab: (deltaY) => connector?.cycleTab?.(deltaY),
+    focusWindow: (id) => connector?.focusWindow?.(id),
+    setLayout: (layout) => connector?.setLayout?.(layout),
+    toggleFullscreen: () => connector?.toggleFullscreen?.(),
   };
 }
 
@@ -101,10 +104,12 @@ export function useReservedBottom(height: number): boolean {
 export { createRingConnector, ringConnector, type RingConnectorOptions } from "./ring";
 export {
   EMPTY_WINDOW_MANAGER_STATE,
+  type WindowLayout,
   type WindowManagerActions,
   type WindowManagerConnector,
   type WindowManagerSnapshot,
   type WindowManagerState,
   type WindowTab,
   type Workspace,
+  type WorkspaceWindow,
 } from "./types";

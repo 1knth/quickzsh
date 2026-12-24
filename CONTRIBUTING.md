@@ -29,7 +29,8 @@ If you changed Swift host code or files under `runtime/`, rebuild and install lo
    - `isAvailable()`: fast synchronous check (such as checking for the WM binary). Must never spawn processes or start timers.
    - `getState()` / `subscribe(listener)`: return `{ connected, workspaces, tabs, mode, fullscreen }` and push updates while subscribed.
    - `focusWorkspace(name)`: switch to the given workspace.
-   - Optional methods (omit if the WM doesn't support them): `cycleWorkspace(deltaY)`, `setSpace(top, bottom)`, `leaveMode()`, `focusTab(id)`, `cycleTab(deltaY)`.
+   - Optional methods (omit if the WM doesn't support them): `cycleWorkspace(deltaY)`, `setSpace(top, bottom)`, `leaveMode()`, `focusTab(id)`, `cycleTab(deltaY)`, `focusWindow(id)`, `setLayout(layout)`, `toggleFullscreen()`.
+   - Optional state (leave out what the WM doesn't report): `layout`, `shortcuts`, and `windows` on each workspace.
 2. **Register it in `runtime/wm/index.ts`** in the `connectors` array and re-export the connector.
 3. **Add tests in `runtime/wm.test.ts`** covering:
    - Staying completely inert when `isAvailable()` is `false` (no sockets, timers, or spawned processes).
