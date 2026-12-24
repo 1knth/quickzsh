@@ -90,7 +90,9 @@ quickzsh profile list       # list available profiles
 - **Built-in switcher:** `<ProfileSwitcher>` and `useProfile(PROFILES)` ship directly from `"quickzsh"` with a neutral dark-glass style out of the box—just pass your `PROFILES` template array.
 - **Styling profiles and the switcher:** Each profile can include its own `css` block (setting `:root` variables like `--accent`, `--glass`, `--radius`, and `#profiles` rules) and a `preview` image path or JSX card. You can also restyle the switcher globally in `~/.config/quickzsh/style.css` using `#profiles`, `#profiles .card`, `#profiles .ring`, `#profiles .name`, `#profiles .summary`, and `#profiles .check`.
 - **Persistence & hotkeys:** The active profile saves to `~/Library/Application Support/quickzsh/active-profile`. Bind `quickzsh profile toggle`, `previous`, `next`, and `choose` in any hotkey tool.
-- **Optional Ring integration:** Both profiles work standalone on any Mac. If Ring is installed and running, workspaces, binding-mode badges, fullscreen bar hiding, `mode "profiles"`, and per-profile window gaps activate automatically.
+
+> [!NOTE]
+> **Optional [ring-wm](https://github.com/1knth/ring-wm) integration:** `ring-wm` is a separate macOS tiling window manager and is **not bundled** with `quickzsh`. Both profiles, the notch island, the interactive Control Center, and the profile switcher work standalone on any Mac. Without [ring-wm](https://github.com/1knth/ring-wm) running, workspace buttons and binding-mode badges stay hidden and macOS windows will not automatically reserve gap space around the bars. When `ring-wm` is installed and running, workspaces, mode badges, fullscreen bar hiding, `mode "profiles"` keyboard control, and per-profile window gaps activate automatically.
 
 ## What to expect
 
@@ -108,6 +110,7 @@ quickzsh profile list       # list available profiles
 - **Curated CSS subset:** `style.css` supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and CSS variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private macOS APIs for two optional behaviors:** Automatic hiding on full-screen Spaces and `suppressMenuBar` dynamically load private `SkyLight.framework` symbols at runtime. If a future macOS release removes or changes them, quickzsh stays running and degrades gracefully without those behaviors.
 - **Minimal LaunchAgent environment:** When started at login, quickzsh does not source your `.zshrc` or `.bash_profile`. Commands run via `useCommand` only see `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths—use full paths for anything else.
+- **No automatic window-gap reservation on plain macOS:** `quickzsh` draws floating panels and does not resize other apps' windows on its own; automatic bar spacing and workspace indicators require a window manager such as [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled).
 - **No automated Swift UI tests:** The TypeScript reconciler, CSS engine, builder, protocol serialization, and profiles are covered by `bun test` (43 tests). Native AppKit/Core Animation rendering, multi-display sizing, and macOS Space transitions are tested manually.
 
 ## Everyday commands
