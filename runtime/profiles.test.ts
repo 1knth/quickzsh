@@ -312,4 +312,18 @@ describe("taskbar", () => {
     await handleMessage({ type: "event", handlerId: leftHalf.onClick });
     expect(messages).toContainEqual({ type: "window", action: "place", windowId: 7, frame: [0, 0, 0.5, 1] });
   });
+
+  test("the right-click menu outlives the hover timers and quits the app", async () => {
+    const { messages, button } = await clickNotes(notes);
+    await handleMessage({ type: "event", handlerId: button.onHoverStart });
+    await Bun.sleep(400);
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-windows")).toBe(true);
+    await handleMessage({ type: "event", handlerId: button.onRightClick });
+    await handleMessage({ type: "event", handlerId: button.onHoverEnd });
+    await Bun.sleep(400);
+    const menu = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar-menu")!;
+    const quit = findNode(menu.root, (node) => !!node.onClick && node.children?.[0]?.name === "power")!;
+    await handleMessage({ type: "event", handlerId: quit.onClick });
+    expect(messages).toContainEqual({ type: "window", action: "quit", pid: 42 });
+  });
 });

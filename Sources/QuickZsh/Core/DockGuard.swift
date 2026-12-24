@@ -44,6 +44,7 @@ enum DockGuard {
         CFPreferencesSetAppValue(autohideKey as CFString, autohide as CFPropertyList?, dockDomain)
         CFPreferencesSetAppValue(delayKey as CFString, delay as CFPropertyList?, dockDomain)
         CFPreferencesAppSynchronize(dockDomain)
+        WallpaperCover.showDuringDockRestart()
         let restart = Process()
         restart.executableURL = URL(fileURLWithPath: "/usr/bin/killall")
         restart.arguments = ["Dock"]
