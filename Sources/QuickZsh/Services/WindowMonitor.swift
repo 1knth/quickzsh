@@ -77,7 +77,7 @@ final class WindowMonitor {
 
     private static let maxAttachAttempts = 8
     private static let fullscreenTransitionTime: TimeInterval = 1.5
-    private static let windowAnimationSettleTime: TimeInterval = 0.45
+    private static let windowAnimationSettleDelays: [TimeInterval] = [0.45, 1.0]
     private static let appNotifications = [
         kAXWindowCreatedNotification,
         kAXFocusedWindowChangedNotification,
@@ -195,8 +195,10 @@ final class WindowMonitor {
                 DispatchQueue.main.async {
                     self.markDirty(pid)
                     if command.action == "focus" || command.action == "minimize" {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + Self.windowAnimationSettleTime) { [weak self] in
-                            self?.markDirty(pid)
+                        for delay in Self.windowAnimationSettleDelays {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                                self?.markDirty(pid)
+                            }
                         }
                     }
                 }
@@ -230,7 +232,8 @@ final class WindowMonitor {
             let status = Self.minimizeAction(
                 setAttribute: { self.set(element, kAXMinimizedAttribute, kCFBooleanTrue) },
                 pressButton: {
-                    guard let button = self.copyValue(element, kAXMinimizeButtonAttribute) else { return nil }
+                    guard let button = self.copyValue(element, kAXMinimizeButtonAttribute),
+                          CFGetTypeID(button) == AXUIElementGetTypeID() else { return nil }
                     return AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
                 }
             )
@@ -372,7 +375,7 @@ final class WindowMonitor {
         func isValidWindow(_ candidate: WindowCandidate<Element>) -> Bool {
             if let role = candidate.role, role != kAXWindowRole { return false }
             guard candidate.subrole == kAXStandardWindowSubrole || candidate.subrole == kAXDialogSubrole else { return false }
-            if !candidate.minimized, let size = candidate.size, size.width <= 0 || size.height <= 0 { return false }
+            if !candidate.minimized, let size = candidate.size, size.width <= 1 || size.height <= 1 { return false }
             return true
         }
 
