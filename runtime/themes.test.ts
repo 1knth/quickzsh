@@ -428,6 +428,62 @@ describe("taskbar", () => {
     expect(inactive.messages).toContainEqual({ type: "window", action: "focus", windowId: 7 });
   });
 
+  async function mountTaskbar() {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, {}), (message) => messages.push(message));
+    await flush();
+    const pushApps = async (apps: RunningAppSnapshot[]) => {
+      await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps } } });
+      await flush();
+    };
+    const click = async (path: string) => {
+      const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+      const button = findNode(bar.root, (node) => !!node.onRightClick && !!findNode(node, (child) => child.src === path))!;
+      await handleMessage({ type: "event", handlerId: button.onClick });
+      await flush();
+      return button;
+    };
+    return { messages, pushApps, click };
+  }
+
+  test("clicking toggles a single window between minimized and open, and focuses hidden apps", async () => {
+    const { messages, pushApps, click } = await mountTaskbar();
+    const windowActions = () =>
+      messages
+        .filter((m): m is Extract<RuntimeMessage, { type: "window" }> => m.type === "window")
+        .map(({ action, windowId }) => `${action}:${windowId}`);
+
+    await pushApps([{ ...notes, active: false, windows: [{ ...window, focused: false, minimized: true }] }]);
+    await click(notes.path);
+
+    await pushApps([{ ...notes, active: true, windows: [{ ...window, focused: true, minimized: false }] }]);
+    await click(notes.path);
+
+    await pushApps([{ ...notes, active: true, windows: [{ ...window, focused: false, minimized: true }] }]);
+    await click(notes.path);
+
+    await pushApps([{ ...notes, active: true, hidden: true, windows: [{ ...window, focused: true, minimized: false }] }]);
+    await click(notes.path);
+
+    expect(windowActions()).toEqual(["focus:7", "minimize:7", "focus:7", "focus:7"]);
+  });
+
+  test("clicking an active app opens the window list when multiple windows exist and minimizes once pruned to one", async () => {
+    const { messages, pushApps, click } = await mountTaskbar();
+    const secondWindow = { id: 8, title: "Scratch", focused: false, minimized: false, fullscreen: false };
+
+    await pushApps([{ ...notes, windows: [window, secondWindow] }]);
+    await click(notes.path);
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-windows")).toBe(true);
+    expect(messages.filter((m) => m.type === "window")).toEqual([]);
+
+    await pushApps([notes]);
+    await click(notes.path);
+    expect(messages).toContainEqual({ type: "window", action: "minimize", windowId: 7 });
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-windows")).toBe(false);
+  });
+
   test("right-clicking opens a menu that places the window", async () => {
     const { messages, button } = await clickNotes(notes);
     await handleMessage({ type: "event", handlerId: button.onRightClick });

@@ -216,7 +216,7 @@ export function Taskbar({
     if (!target) {
       openPath(app.path);
       show(null);
-    } else if (!app.running!.active || target.minimized) {
+    } else if (!app.running!.active || app.running!.hidden || target.minimized) {
       controlWindow(target.id, "focus");
       show(null);
     } else if (windows.length === 1) {

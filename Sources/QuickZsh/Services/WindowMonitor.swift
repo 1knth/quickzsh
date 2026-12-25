@@ -20,6 +20,28 @@ final class WindowMonitor {
         }
     }
 
+    struct AccessState: Equatable {
+        let fullAccess: Bool
+        let anyAccess: Bool
+    }
+
+    struct WindowCandidate<Element> {
+        let element: Element
+        let windowID: CGWindowID?
+        let role: String?
+        let subrole: String?
+        let minimized: Bool
+        let size: CGSize?
+        let cachedID: Int?
+    }
+
+    struct ReconciledWindow<Element> {
+        let element: Element
+        let windowID: CGWindowID?
+        let minimized: Bool
+        let cachedID: Int?
+    }
+
     private struct Overlap {
         let frame: CGRect
         let since: Date
@@ -30,6 +52,7 @@ final class WindowMonitor {
         let element: AXUIElement
         let snapshot: WindowSnapshot
         let overlap: Overlap?
+        let observedWindow: Bool
     }
 
     private struct TrackedApp {
@@ -50,8 +73,11 @@ final class WindowMonitor {
         }
     }
 
+    private typealias AXGetWindowFn = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+
     private static let maxAttachAttempts = 8
     private static let fullscreenTransitionTime: TimeInterval = 1.5
+    private static let windowAnimationSettleDelays: [TimeInterval] = [0.45, 1.0]
     private static let appNotifications = [
         kAXWindowCreatedNotification,
         kAXFocusedWindowChangedNotification,
@@ -60,6 +86,24 @@ final class WindowMonitor {
         kAXWindowDeminiaturizedNotification,
         kAXWindowResizedNotification,
     ]
+    private static let windowNotifications = [
+        kAXUIElementDestroyedNotification,
+        kAXWindowMiniaturizedNotification,
+        kAXWindowDeminiaturizedNotification,
+    ]
+    private static let allAppsTarget: (key: String, value: CFString)? = {
+        func constant(_ name: String) -> CFString? {
+            guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), name) else { return nil }
+            return symbol.assumingMemoryBound(to: CFString?.self).pointee
+        }
+        guard let key = constant("kAXTrustedCheckOptionTargetBundleIdentifier"),
+              let value = constant("kAXTrustedCheckTargetAllApplications") else { return nil }
+        return (key as String, value)
+    }()
+    private static let axGetWindow: AXGetWindowFn? = {
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "_AXUIElementGetWindow") else { return nil }
+        return unsafeBitCast(symbol, to: AXGetWindowFn.self)
+    }()
 
     private var active = false
     private var workspaceObservers: [NSObjectProtocol] = []
@@ -68,6 +112,8 @@ final class WindowMonitor {
     private var everythingDirty = false
     private var dirtyPids: Set<pid_t> = []
     private var lastSnapshot: WindowsSnapshot?
+    private var lastActiveRegularPid: pid_t?
+    private var lastHadAnyAccess = false
 
     private let accessibilityQueue = DispatchQueue(label: "com.quickzsh.windows", qos: .userInitiated)
     private var trackedApps: [pid_t: TrackedApp] = [:]
@@ -119,6 +165,8 @@ final class WindowMonitor {
 
     private func stop() {
         active = false
+        lastActiveRegularPid = nil
+        lastHadAnyAccess = false
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
@@ -132,8 +180,7 @@ final class WindowMonitor {
 
     func perform(_ command: WindowCommand) {
         if command.action == "request-access" {
-            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+            _ = Self.checkTrustedForAllApplications(prompt: true)
             return
         }
         if let pid = command.pid {
@@ -144,8 +191,17 @@ final class WindowMonitor {
         accessibilityQueue.async { [self] in
             for (pid, app) in trackedApps {
                 guard let window = app.windows.first(where: { $0.snapshot.id == command.windowId }) else { continue }
-                performWindowAction(command, on: window, in: app, layout: layout)
-                DispatchQueue.main.async { self.markDirty(pid) }
+                performWindowAction(command, on: window, in: app, pid: pid, layout: layout)
+                DispatchQueue.main.async {
+                    self.markDirty(pid)
+                    if command.action == "focus" || command.action == "minimize" {
+                        for delay in Self.windowAnimationSettleDelays {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                                self?.markDirty(pid)
+                            }
+                        }
+                    }
+                }
                 return
             }
         }
@@ -165,24 +221,41 @@ final class WindowMonitor {
         _ command: WindowCommand,
         on window: TrackedWindow,
         in app: TrackedApp,
+        pid: pid_t,
         layout: DesktopLayout
     ) {
         let element = window.element
         switch command.action {
         case "focus":
-            bringForward(element, in: app)
+            bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
         case "minimize":
-            set(element, kAXMinimizedAttribute, kCFBooleanTrue)
+            let status = Self.minimizeAction(
+                setAttribute: { self.set(element, kAXMinimizedAttribute, kCFBooleanTrue) },
+                pressButton: {
+                    guard let button = self.copyValue(element, kAXMinimizeButtonAttribute),
+                          CFGetTypeID(button) == AXUIElementGetTypeID() else { return nil }
+                    return AXUIElementPerformAction(button as! AXUIElement, kAXPressAction as CFString)
+                }
+            )
+            if status != .success {
+                Self.logAXError("minimize", pid: pid, windowId: window.snapshot.id, error: status)
+            }
         case "close":
             if let closeButton = copyValue(element, kAXCloseButtonAttribute) {
-                AXUIElementPerformAction(closeButton as! AXUIElement, kAXPressAction as CFString)
+                let status = AXUIElementPerformAction(closeButton as! AXUIElement, kAXPressAction as CFString)
+                if status != .success {
+                    Self.logAXError("close", pid: pid, windowId: window.snapshot.id, error: status)
+                }
             }
         case "fullscreen":
-            bringForward(element, in: app)
-            set(element, "AXFullScreen", window.snapshot.fullscreen ? kCFBooleanFalse : kCFBooleanTrue)
+            bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
+            let status = set(element, "AXFullScreen", window.snapshot.fullscreen ? kCFBooleanFalse : kCFBooleanTrue)
+            if status != .success {
+                Self.logAXError("fullscreen", pid: pid, windowId: window.snapshot.id, error: status)
+            }
         case "place":
             guard let fractions = command.frame, fractions.count == 4, let current = frame(of: element) else { return }
-            bringForward(element, in: app)
+            bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
             let area = layout.usableAreas[layout.areaIndex(containing: current)]
             move(element, to: CGRect(
                 x: area.minX + area.width * fractions[0],
@@ -192,7 +265,7 @@ final class WindowMonitor {
             ))
         case "next-display":
             guard let current = frame(of: element) else { return }
-            bringForward(element, in: app)
+            bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
             let index = layout.areaIndex(containing: current)
             let from = layout.usableAreas[index]
             let to = layout.usableAreas[(index + 1) % layout.usableAreas.count]
@@ -207,15 +280,173 @@ final class WindowMonitor {
         }
     }
 
-    private func bringForward(_ window: AXUIElement, in app: TrackedApp) {
-        set(app.element, kAXHiddenAttribute, kCFBooleanFalse)
-        if copyValue(window, kAXMinimizedAttribute) as? Bool == true {
-            set(window, kAXMinimizedAttribute, kCFBooleanFalse)
-        } else {
-            AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+    private func bringForward(_ window: AXUIElement, in app: TrackedApp, pid: pid_t, windowId: Int) {
+        let isMinimized = copyValue(window, kAXMinimizedAttribute) as? Bool == true
+        let status = Self.bringForwardAction(
+            isMinimized: isMinimized,
+            unhide: { self.set(app.element, kAXHiddenAttribute, kCFBooleanFalse) },
+            unminimize: { self.set(window, kAXMinimizedAttribute, kCFBooleanFalse) },
+            raise: { AXUIElementPerformAction(window, kAXRaiseAction as CFString) },
+            setMain: { self.set(window, kAXMainAttribute, kCFBooleanTrue) },
+            setFrontmost: { self.set(app.element, kAXFrontmostAttribute, kCFBooleanTrue) },
+            activateFallback: { wasMinimized, frontError in
+                DispatchQueue.main.async {
+                    guard let runningApp = NSRunningApplication(processIdentifier: pid) else { return }
+                    if frontError != .success || (wasMinimized && NSWorkspace.shared.frontmostApplication?.processIdentifier != pid) {
+                        runningApp.activate()
+                    }
+                }
+            }
+        )
+        if status != .success {
+            Self.logAXError("focus", pid: pid, windowId: windowId, error: status)
         }
-        set(window, kAXMainAttribute, kCFBooleanTrue)
-        set(app.element, kAXFrontmostAttribute, kCFBooleanTrue)
+    }
+
+    static func minimizeAction(
+        setAttribute: () -> AXError,
+        pressButton: () -> AXError?
+    ) -> AXError {
+        let setError = setAttribute()
+        if setError == .success { return .success }
+        if let buttonError = pressButton() {
+            return buttonError
+        }
+        return setError
+    }
+
+    static func bringForwardAction(
+        isMinimized: Bool,
+        unhide: () -> AXError,
+        unminimize: () -> AXError,
+        raise: () -> AXError,
+        setMain: () -> AXError,
+        setFrontmost: () -> AXError,
+        activateFallback: (_ wasMinimized: Bool, _ frontmostError: AXError) -> Void
+    ) -> AXError {
+        _ = unhide()
+        let revealError = isMinimized ? unminimize() : raise()
+        _ = setMain()
+        let frontError = setFrontmost()
+        if frontError != .success || isMinimized {
+            activateFallback(isMinimized, frontError)
+        }
+        return revealError == .success ? frontError : revealError
+    }
+
+    static func resolveActivePid(
+        frontPid: pid_t?,
+        ownPid: pid_t,
+        lastActiveRegularPid: pid_t?,
+        runningPids: Set<pid_t>,
+        hiddenPids: Set<pid_t>
+    ) -> pid_t? {
+        if let frontPid, runningPids.contains(frontPid) {
+            return frontPid
+        }
+        if frontPid == ownPid,
+           let previous = lastActiveRegularPid,
+           runningPids.contains(previous),
+           !hiddenPids.contains(previous) {
+            return previous
+        }
+        return nil
+    }
+
+    static func accessState(
+        hasAllAppsTarget: Bool,
+        checkAllApps: () -> Bool,
+        checkBasic: () -> Bool
+    ) -> AccessState {
+        if hasAllAppsTarget {
+            let full = checkAllApps()
+            return AccessState(fullAccess: full, anyAccess: full || checkBasic())
+        }
+        let trusted = checkBasic()
+        return AccessState(fullAccess: trusted, anyAccess: trusted)
+    }
+
+    static func reconcileWindowCandidates<Element>(
+        cached: [WindowCandidate<Element>],
+        active: [WindowCandidate<Element>],
+        liveWindowIDs: Set<CGWindowID>?,
+        elementsEqual: (Element, Element) -> Bool
+    ) -> [ReconciledWindow<Element>] {
+        func isValidWindow(_ candidate: WindowCandidate<Element>) -> Bool {
+            if let role = candidate.role, role != kAXWindowRole { return false }
+            guard candidate.subrole == kAXStandardWindowSubrole || candidate.subrole == kAXDialogSubrole else { return false }
+            if !candidate.minimized, let size = candidate.size, size.width <= 1 || size.height <= 1 { return false }
+            return true
+        }
+
+        func matches(_ lhs: WindowCandidate<Element>, _ rhs: WindowCandidate<Element>) -> Bool {
+            if let a = lhs.windowID, let b = rhs.windowID, a != 0, b != 0, a == b {
+                return true
+            }
+            return elementsEqual(lhs.element, rhs.element)
+        }
+
+        var activeValid: [WindowCandidate<Element>] = []
+        for candidate in active where isValidWindow(candidate) {
+            if !activeValid.contains(where: { matches($0, candidate) }) {
+                activeValid.append(candidate)
+            }
+        }
+
+        var consumedActive = Set<Int>()
+        var accepted: [WindowCandidate<Element>] = []
+        var result: [ReconciledWindow<Element>] = []
+
+        for candidate in cached {
+            if let activeIndex = activeValid.firstIndex(where: { matches($0, candidate) }) {
+                guard consumedActive.insert(activeIndex).inserted else { continue }
+                let fresh = activeValid[activeIndex]
+                accepted.append(fresh)
+                result.append(ReconciledWindow(
+                    element: fresh.element,
+                    windowID: fresh.windowID,
+                    minimized: fresh.minimized,
+                    cachedID: candidate.cachedID
+                ))
+                continue
+            }
+            guard isValidWindow(candidate) else { continue }
+            if let liveWindowIDs {
+                guard let wid = candidate.windowID, wid != 0, liveWindowIDs.contains(wid) else { continue }
+            }
+            guard !accepted.contains(where: { matches($0, candidate) }) else { continue }
+            accepted.append(candidate)
+            result.append(ReconciledWindow(
+                element: candidate.element,
+                windowID: candidate.windowID,
+                minimized: candidate.minimized,
+                cachedID: candidate.cachedID
+            ))
+        }
+
+        for (index, fresh) in activeValid.enumerated() where !consumedActive.contains(index) {
+            result.append(ReconciledWindow(
+                element: fresh.element,
+                windowID: fresh.windowID,
+                minimized: fresh.minimized,
+                cachedID: fresh.cachedID
+            ))
+        }
+
+        return result
+    }
+
+    private static func checkTrustedForAllApplications(prompt: Bool) -> Bool {
+        var options: [String: Any] = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt]
+        if let target = allAppsTarget {
+            options[target.key] = target.value
+        }
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+    }
+
+    private static func logAXError(_ action: String, pid: pid_t, windowId: Int, error: AXError) {
+        let line = "[quickzsh:warn] window \(action) failed (pid=\(pid) window=\(windowId) axError=\(error.rawValue))\n"
+        FileHandle.standardError.write(Data(line.utf8))
     }
 
     private func refreshAll() {
@@ -245,34 +476,54 @@ final class WindowMonitor {
     private func refresh() {
         guard active else { return }
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && !$0.isTerminated }
-        let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let runningPids = Set(running.map(\.processIdentifier))
+        let hiddenPids = Set(running.filter(\.isHidden).map(\.processIdentifier))
+        let activePid = Self.resolveActivePid(
+            frontPid: NSWorkspace.shared.frontmostApplication?.processIdentifier,
+            ownPid: ProcessInfo.processInfo.processIdentifier,
+            lastActiveRegularPid: lastActiveRegularPid,
+            runningPids: runningPids,
+            hiddenPids: hiddenPids
+        )
+        lastActiveRegularPid = activePid
+
         let apps = running.map { app in
             RunningAppSnapshot(
                 pid: app.processIdentifier,
                 name: app.localizedName ?? "",
                 path: app.bundleURL?.path ?? "",
-                active: app.processIdentifier == frontPid,
+                active: app.processIdentifier == activePid,
                 hidden: app.isHidden,
                 windows: []
             )
         }
+        let access = Self.accessState(
+            hasAllAppsTarget: Self.allAppsTarget != nil,
+            checkAllApps: { Self.checkTrustedForAllApplications(prompt: false) },
+            checkBasic: { AXIsProcessTrusted() }
+        )
+        if access.anyAccess && !lastHadAnyAccess {
+            everythingDirty = true
+        }
+        lastHadAnyAccess = access.anyAccess
+
         let changedPids = everythingDirty ? nil : dirtyPids
         everythingDirty = false
         dirtyPids.removeAll()
         let layout = currentLayout()
-        let trusted = AXIsProcessTrusted()
+        let liveWindowIDsByPid = access.anyAccess ? Self.liveCGWindowIDsByPid() : nil
 
         accessibilityQueue.async { [self] in
-            let runningPids = Set(apps.map(\.pid))
-            for pid in trackedApps.keys where !trusted || !runningPids.contains(pid) {
+            for pid in trackedApps.keys where !access.anyAccess || !runningPids.contains(pid) {
                 untrack(pid)
             }
-            var snapshot = WindowsSnapshot(trusted: trusted, apps: apps)
-            if trusted {
+            var snapshot = WindowsSnapshot(trusted: access.fullAccess, apps: apps)
+            if access.anyAccess {
                 for index in apps.indices {
                     let pid = apps[index].pid
                     if changedPids?.contains(pid) != false || trackedApps[pid] == nil {
-                        readWindows(of: pid, layout: layout)
+                        let liveIDs = liveWindowIDsByPid.map { $0[pid] ?? [] }
+                        readWindows(of: pid, layout: layout, liveWindowIDs: liveIDs)
                     }
                     snapshot.apps[index].windows = trackedApps[pid]!.windows.map(\.snapshot)
                 }
@@ -281,13 +532,27 @@ final class WindowMonitor {
         }
     }
 
+    private static func liveCGWindowIDsByPid() -> [pid_t: Set<CGWindowID>]? {
+        guard axGetWindow != nil,
+              let infoList = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] else {
+            return nil
+        }
+        var result: [pid_t: Set<CGWindowID>] = [:]
+        for info in infoList {
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t,
+                  let wid = info[kCGWindowNumber as String] as? CGWindowID else { continue }
+            result[pid, default: []].insert(wid)
+        }
+        return result
+    }
+
     private func publish(_ snapshot: WindowsSnapshot) {
         guard publishesUpdates, snapshot != lastSnapshot else { return }
         lastSnapshot = snapshot
         onUpdate?(snapshot)
     }
 
-    private func readWindows(of pid: pid_t, layout: DesktopLayout) {
+    private func readWindows(of pid: pid_t, layout: DesktopLayout, liveWindowIDs: Set<CGWindowID>?) {
         var app = trackedApps[pid] ?? TrackedApp(element: AXUIElementCreateApplication(pid))
         if app.observer == nil && app.attachAttempts < Self.maxAttachAttempts {
             app.observer = makeObserver(for: app.element, pid: pid)
@@ -298,42 +563,87 @@ final class WindowMonitor {
         }
 
         let focusedWindow = copyValue(app.element, kAXFocusedWindowAttribute).map { $0 as! AXUIElement }
-        app.windows = windowsOnAllSpaces(of: app, focusedWindow: focusedWindow).compactMap { element in
-            let subrole = copyValue(element, kAXSubroleAttribute) as? String
-            guard subrole == kAXStandardWindowSubrole || subrole == kAXDialogSubrole else { return nil }
+        let focusedWindowID = focusedWindow.flatMap(windowID(of:))
+        let windowsOnActiveSpace = copyValue(app.element, kAXWindowsAttribute) as? [AXUIElement] ?? []
 
-            let known = app.windows.first(where: { CFEqual($0.element, element) })
+        let cachedCandidates = app.windows.map { known in
+            makeCandidate(known.element, cachedID: known.snapshot.id)
+        }
+        var activeCandidates = windowsOnActiveSpace.map { makeCandidate($0, cachedID: nil) }
+        if let focusedWindow {
+            activeCandidates.append(makeCandidate(focusedWindow, cachedID: nil))
+        }
+
+        let reconciled = Self.reconcileWindowCandidates(
+            cached: cachedCandidates,
+            active: activeCandidates,
+            liveWindowIDs: liveWindowIDs,
+            elementsEqual: { CFEqual($0, $1) }
+        )
+
+        app.windows = reconciled.map { entry in
+            let element = entry.element
+            let known = entry.cachedID.flatMap { id in app.windows.first(where: { $0.snapshot.id == id }) }
             let id: Int
-            if let known {
-                id = known.snapshot.id
+            if let cachedID = entry.cachedID {
+                id = cachedID
             } else {
                 id = nextWindowID
                 nextWindowID += 1
-                if let observer = app.observer {
-                    observe(kAXUIElementDestroyedNotification, on: element, with: observer)
-                }
             }
+
+            var observedWindow = known.map { $0.observedWindow && CFEqual($0.element, element) } ?? false
+            if !observedWindow, let observer = app.observer {
+                for notification in Self.windowNotifications {
+                    observe(notification, on: element, with: observer)
+                }
+                observedWindow = true
+            }
+
+            let isFocused = focusedWindow.map { focused in
+                CFEqual(focused, element) || (focusedWindowID != nil && focusedWindowID == entry.windowID)
+            } ?? false
             let window = WindowSnapshot(
                 id: id,
                 title: copyValue(element, kAXTitleAttribute) as? String ?? "",
-                focused: focusedWindow.map { CFEqual($0, element) } ?? false,
-                minimized: copyValue(element, kAXMinimizedAttribute) as? Bool ?? false,
+                focused: isFocused,
+                minimized: entry.minimized,
                 fullscreen: copyValue(element, "AXFullScreen") as? Bool ?? false
             )
             let canOverlap = !window.minimized && !window.fullscreen
             let overlap = canOverlap ? clearReservedSpace(element, pid: pid, previous: known?.overlap, layout: layout) : nil
-            return TrackedWindow(element: element, snapshot: window, overlap: overlap)
+            return TrackedWindow(element: element, snapshot: window, overlap: overlap, observedWindow: observedWindow)
         }
         trackedApps[pid] = app
     }
 
-    private func windowsOnAllSpaces(of app: TrackedApp, focusedWindow: AXUIElement?) -> [AXUIElement] {
-        let windowsOnActiveSpace = copyValue(app.element, kAXWindowsAttribute) as? [AXUIElement] ?? []
-        var elements = app.windows.map(\.element)
-        for element in windowsOnActiveSpace + [focusedWindow].compactMap({ $0 }) {
-            if !elements.contains(where: { CFEqual($0, element) }) { elements.append(element) }
-        }
-        return elements
+    private func makeCandidate(
+        _ element: AXUIElement,
+        cachedID: Int?
+    ) -> WindowCandidate<AXUIElement> {
+        WindowCandidate(
+            element: element,
+            windowID: windowID(of: element),
+            role: copyValue(element, kAXRoleAttribute) as? String,
+            subrole: copyValue(element, kAXSubroleAttribute) as? String,
+            minimized: copyValue(element, kAXMinimizedAttribute) as? Bool ?? false,
+            size: size(of: element),
+            cachedID: cachedID
+        )
+    }
+
+    private func windowID(of element: AXUIElement) -> CGWindowID? {
+        guard let fn = Self.axGetWindow else { return nil }
+        var wid: CGWindowID = 0
+        guard fn(element, &wid) == .success, wid != 0 else { return nil }
+        return wid
+    }
+
+    private func size(of element: AXUIElement) -> CGSize? {
+        guard let sizeValue = copyValue(element, kAXSizeAttribute) else { return nil }
+        var size = CGSize.zero
+        guard AXValueGetValue(sizeValue as! AXValue, .cgSize, &size) else { return nil }
+        return size
     }
 
     private func clearReservedSpace(
@@ -388,15 +698,22 @@ final class WindowMonitor {
     private func makeObserver(for app: AXUIElement, pid: pid_t) -> AXObserver? {
         var created: AXObserver?
         let callback: AXObserverCallback = { _, element, _, context in
+            let monitor = Unmanaged<WindowMonitor>.fromOpaque(context!).takeUnretainedValue()
             var pid: pid_t = 0
-            AXUIElementGetPid(element, &pid)
-            Unmanaged<WindowMonitor>.fromOpaque(context!).takeUnretainedValue().markDirty(pid)
+            if AXUIElementGetPid(element, &pid) == .success, pid != 0 {
+                monitor.markDirty(pid)
+            } else {
+                monitor.refreshAll()
+            }
         }
-        guard AXObserverCreate(pid, callback, &created) == .success, let observer = created,
-              observe(kAXWindowCreatedNotification, on: app, with: observer) else { return nil }
-        for notification in Self.appNotifications.dropFirst() {
-            observe(notification, on: app, with: observer)
+        guard AXObserverCreate(pid, callback, &created) == .success, let observer = created else { return nil }
+        var attached = false
+        for notification in Self.appNotifications {
+            if observe(notification, on: app, with: observer) {
+                attached = true
+            }
         }
+        guard attached else { return nil }
         CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         return observer
     }
@@ -419,7 +736,8 @@ final class WindowMonitor {
         return value
     }
 
-    private func set(_ element: AXUIElement, _ attribute: String, _ value: CFTypeRef) {
+    @discardableResult
+    private func set(_ element: AXUIElement, _ attribute: String, _ value: CFTypeRef) -> AXError {
         AXUIElementSetAttributeValue(element, attribute as CFString, value)
     }
 
