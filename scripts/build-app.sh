@@ -22,6 +22,7 @@ chmod 755 "${APP_STAGE}/Contents/MacOS/quickzsh"
 
 rsync -a --exclude '*.test.ts' "${ROOT_DIR}/runtime/" "${APP_STAGE}/Contents/Resources/runtime/"
 rsync -a "${ROOT_DIR}/examples/" "${APP_STAGE}/Contents/Resources/examples/"
+"${ROOT_DIR}/scripts/build-media-helper.sh" "$APP_STAGE"
 cp "${ROOT_DIR}/assets/QuickZsh.icns" "${ROOT_DIR}/LICENSE" "${APP_STAGE}/Contents/Resources/"
 
 cat > "${APP_STAGE}/Contents/Info.plist" <<'PLIST'
@@ -72,6 +73,7 @@ if [[ -z "$SIGN_IDENTITY" ]]; then
 fi
 
 xattr -cr "$APP_STAGE" 2>/dev/null || true
+codesign --force --sign "$SIGN_IDENTITY" "${APP_STAGE}/Contents/Frameworks/MediaRemoteAdapter.framework"
 codesign --force --sign "$SIGN_IDENTITY" "$APP_STAGE"
 codesign --verify --deep --strict "$APP_STAGE"
 echo "Built ${APP_STAGE} (signed: ${SIGN_IDENTITY})"

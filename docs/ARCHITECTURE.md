@@ -36,6 +36,7 @@
 | [`runtime/parts/`](../runtime/parts/index.ts) | Ready-made parts for themes: `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock`, `NotchIsland` and their menus. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in `ring-wm` connector (`ring.ts`). |
 | [`runtime/windows.ts`](../runtime/windows.ts) | Functions that focus, place and close other apps' windows, and hide or quit apps. |
+| [`runtime/media.ts`](../runtime/media.ts) | `useMedia()`: runs the bundled `mediaremote-adapter` helper through `/usr/bin/perl` once the user turns it on. `scripts/build-media-helper.sh` builds the helper from a pinned, checksummed source. |
 | [`runtime/css.ts`](../runtime/css.ts) | Custom CSS parser, `:root` variable resolver, specificity sorter, selector matcher (`#id`, `.class`, tag, descendant, `:hover`, `:active`), and declaration compiler. |
 | [`runtime/builder.ts`](../runtime/builder.ts) | Immutable chainable builder API (`pill`, `card`, `surface`, `overlay`, `row`, `col`, etc.) for non-JSX `.ts` widgets. |
 | [`runtime/widgets.tsx`](../runtime/widgets.tsx) | `<Widgets />`: mounts drop-in files from `widgets/`, frames bare content in a `<Pill>`, isolates throwing widgets, and renders inline error cards. |
@@ -129,5 +130,5 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 
 ## Testing & Verification Boundaries
 
-- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching. `runtime/wm.test.ts` covers window manager connectors, and `runtime/welcome.test.ts` the welcome guide.
+- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching. `runtime/wm.test.ts` covers window manager connectors, `runtime/welcome.test.ts` the welcome guide, and `runtime/media.test.ts` the optional media controls.
 - **Manual:** Native AppKit/Core Animation rendering, multi-display percentage widths, edit-mode snapping, macOS Space transitions, and TCC permission prompts (`Bluetooth`, `Apple Events`) have no automated test harness and are verified on macOS hardware.

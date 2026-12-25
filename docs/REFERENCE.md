@@ -31,7 +31,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh edit reset [id]` | Forget saved position for one window, or all windows |
 | `quickzsh theme [id\|list\|toggle\|...]` | Open/close the theme picker (`toggle`, `open`, `close`, `previous`, `next`, `choose`), list themes, or switch directly by id. `quickzsh profile` still works |
 | `quickzsh status` | Print daemon PID, config path, edit state, and mounted windows |
-| `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, and Spotify `.env` |
+| `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, Spotify `.env`, and media controls |
 | `quickzsh list` | List mounted window ids |
 | `quickzsh ctl <id> <command...>` | Send arguments to a [`useControl`](#control) handler (or `<id> reset-position` for a surface) |
 | `quickzsh logs [-f\|--follow]` | Show the last 80 lines of `~/Library/Logs/quickzsh.log` (`-f` follows) |
@@ -174,6 +174,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 | Hook | Returns |
 | --- | --- |
+| `useMedia()` | `{ status, track, turnOn, turnOff, playPause, next, previous, seek }` for whatever app is playing. `status` is `"ask"`, `"on"`, `"off"`, `"failed"` or `"unavailable"`; nothing runs until the user turns it on. Each mounted use runs its own helper process. |
 | `useFile(path)` | `{ content, exists, error }` — watches the file and re-renders on edits (`~/` supported) |
 | `useCommand(command, intervalMs?)` | `{ stdout, stderr, exitCode, loading, refresh }` — runs once if `intervalMs` is omitted |
 

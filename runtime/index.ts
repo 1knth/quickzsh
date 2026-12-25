@@ -37,6 +37,7 @@ export {
   type FileSnapshot,
   type Send,
 } from "./reconciler";
+export { useMedia, type MediaPaths, type MediaStatus, type MediaTrack } from "./media";
 export { setWidgets, Widgets, type LoadedWidget } from "./widgets";
 export * from "./windows";
 export * from "./wm";
