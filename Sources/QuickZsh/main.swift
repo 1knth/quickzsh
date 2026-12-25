@@ -454,6 +454,19 @@ func runDoctor() -> Int32 {
         print("[info] spotify: optional (not configured; see docs/NOTCH_ISLAND.md)")
     }
 
+    let appContents = URL(fileURLWithPath: runtimeDir).deletingLastPathComponent().deletingLastPathComponent().path
+    let mediaSetting = try? String(
+        contentsOfFile: "\(home)/Library/Application Support/quickzsh/media-controls",
+        encoding: .utf8
+    )
+    if !fm.fileExists(atPath: "\(appContents)/Frameworks/MediaRemoteAdapter.framework") {
+        print("[info] media: optional (not included when running from source; build the app with ./scripts/install.sh)")
+    } else if mediaSetting == "on" {
+        print("[ok]   media: on (the notch can show YouTube, Apple Music and other apps)")
+    } else {
+        print("[info] media: optional, off (adds YouTube, Apple Music and other apps to the notch; see docs/NOTCH_ISLAND.md)")
+    }
+
     return failures == 0 ? 0 : 1
 }
 

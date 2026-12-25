@@ -17,15 +17,19 @@ import {
   Spacer,
   Surface,
   Text,
+  useAudio,
   useCallback,
   useContext,
   useControl,
   useEffect,
   useInterval,
+  useMedia,
   useRef,
   useScreen,
   useState,
   type Child,
+  type MediaPaths,
+  type MediaTrack,
   type SpringPreset,
   type VNode,
 } from "quickzsh";
@@ -71,6 +75,11 @@ export interface NotchIslandProps {
   children?: Child;
 }
 
+export interface MusicTabProps {
+  media?: boolean;
+  mediaPaths?: MediaPaths;
+}
+
 interface RegisteredTab {
   id: string;
   icon: string;
@@ -113,6 +122,7 @@ interface NotchContextValue {
   weather?: WeatherConfig;
   timerPresets: number[];
   spotifyEnvPath?: string;
+  mediaControl: { current: ((command?: string) => string) | null };
   registerTab: (tab: RegisteredTab) => void;
   unregisterTab: (id: string) => void;
 }
@@ -236,16 +246,9 @@ export function OffTab(): VNode | null {
   return null;
 }
 
-interface TrackInfo {
-  title: string;
-  artist: string;
-  isPlaying: boolean;
-  progressMs: number;
-  durationMs: number;
-  artUrl: string;
+interface SpotifyTrack extends MediaTrack {
   volume: number;
   supportsVolume: boolean;
-  fetchedAt: number;
 }
 
 interface SpotifyPlayerResponse {
@@ -309,17 +312,74 @@ function scaledTopLeft(left: number, top: number, width: number, height: number,
 
 function formatDuration(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
-  const min = Math.floor(totalSec / 60);
-  const sec = totalSec % 60;
-  return `${min}:${sec < 10 ? "0" : ""}${sec}`;
+  const hours = Math.floor(totalSec / 3600);
+  const min = Math.floor(totalSec / 60) % 60;
+  const sec = String(totalSec % 60).padStart(2, "0");
+  if (hours > 0) return `${hours}:${String(min).padStart(2, "0")}:${sec}`;
+  return `${min}:${sec}`;
 }
 
-export function MusicTab(): VNode | null {
+function VolumeSlider({
+  x,
+  volume,
+  visible,
+  spring,
+  onCommit,
+}: {
+  x: number;
+  volume: number;
+  visible: boolean;
+  spring?: SpringPreset;
+  onCommit: (percent: number) => void;
+}) {
+  return (
+    <Row
+      key="m-vol"
+      position="absolute"
+      x={x}
+      y={50}
+      width={148}
+      align="center"
+      gap={6}
+      opacity={visible ? 1 : 0}
+      spring={spring}
+    >
+      <Icon name="speaker.fill" size={11} color="dim" />
+      <Slider
+        flex={1}
+        height={16}
+        baseHeight={5}
+        hoverHeight={7}
+        knobSize={11}
+        value={Math.max(0, volume) / 100}
+        fillColor="primary"
+        onCommit={(fraction) => onCommit(Math.round(fraction * 100))}
+      />
+      <Icon name="speaker.wave.3.fill" size={11} color="dim" />
+    </Row>
+  );
+}
+
+function SystemVolumeSlider(props: { x: number; visible: boolean; spring?: SpringPreset }) {
+  const { volume } = useAudio();
+  return (
+    <VolumeSlider
+      {...props}
+      volume={volume}
+      onCommit={(percent) => Bun.spawn(["osascript", "-e", `set volume output volume ${percent}`])}
+    />
+  );
+}
+
+export function MusicTab({ media: mediaEnabled = true, mediaPaths }: MusicTabProps = {}): VNode | null {
   const ctx = useContext(NotchContext);
+  const media = useMedia({ enabled: mediaEnabled, paths: mediaPaths });
+  const [source, setSource] = useState<"spotify" | "media">("spotify");
+  const [settingUp, setSettingUp] = useState(false);
   const envPath = resolveSpotifyEnvPath(ctx?.spotifyEnvPath);
   const tokenCachePath = join(tmpdir(), `quickzsh-spotify-${process.getuid?.() ?? 0}.token`);
   const tokenRef = useRef<{ token: string; expiry: number }>({ token: "", expiry: 0 });
-  const [track, setTrack] = useState<TrackInfo | null>(null);
+  const [spotifyTrack, setSpotifyTrack] = useState<SpotifyTrack | null>(null);
   const [nowMs, setNowMs] = useState(Date.now);
 
   const aliveRef = useRef(true);
@@ -394,7 +454,7 @@ export function MusicTab(): VNode | null {
     const res = await apiCall("GET", "/me/player");
     if (!res || !aliveRef.current) return;
     if (res.status === 204) {
-      setTrack(null);
+      setSpotifyTrack(null);
       return;
     }
     if (!res.ok) return;
@@ -403,24 +463,26 @@ export function MusicTab(): VNode | null {
       if (!aliveRef.current) return;
       const item = json.item;
       if (!item?.name) {
-        setTrack(null);
+        setSpotifyTrack(null);
         return;
       }
       const images = item.album?.images ?? [];
       const artUrl = images[1]?.url ?? images[0]?.url ?? "";
       const artist = item.artists?.[0]?.name ?? "";
-      const nextTrack: TrackInfo = {
+      const nextTrack: SpotifyTrack = {
         title: item.name,
         artist,
         isPlaying: Boolean(json.is_playing),
         progressMs: json.progress_ms ?? 0,
         durationMs: item.duration_ms ?? 0,
         artUrl,
+        app: "Spotify",
+        playbackRate: 1,
         volume: typeof json.device?.volume_percent === "number" ? json.device.volume_percent : -1,
         supportsVolume: json.device?.supports_volume !== false,
         fetchedAt: Date.now(),
       };
-      setTrack((prev) => {
+      setSpotifyTrack((prev) => {
         if (
           prev &&
           !nextTrack.isPlaying &&
@@ -448,6 +510,41 @@ export function MusicTab(): VNode | null {
     void poll();
   }, 5000);
 
+  const mediaTrack = media.track?.app === "Spotify" && spotifyTrack ? null : media.track;
+  const showsMedia = mediaTrack !== null && (source === "media" || !spotifyTrack);
+  const track = showsMedia ? mediaTrack : spotifyTrack;
+  const spotifyPlaying = spotifyTrack?.isPlaying ?? false;
+  const mediaPlaying = mediaTrack?.isPlaying ?? false;
+
+  useEffect(() => {
+    if (spotifyPlaying) setSource("spotify");
+    else if (mediaPlaying) setSource("media");
+  }, [spotifyPlaying]);
+
+  useEffect(() => {
+    if (mediaPlaying) setSource("media");
+    else if (spotifyPlaying) setSource("spotify");
+  }, [mediaPlaying]);
+
+  useEffect(() => {
+    if (ctx?.expansion !== "panel") setSettingUp(false);
+  }, [ctx?.expansion]);
+
+  useEffect(() => {
+    if (!ctx) return;
+    ctx.mediaControl.current = (command) => {
+      if (media.status === "unavailable") return "err media controls are not available here";
+      if (command === "on") media.turnOn();
+      else if (command === "off") media.turnOff();
+      else if (command) return "err usage: media [on|off]";
+      else return `media ${media.status}`;
+      return `ok media ${command}`;
+    };
+    return () => {
+      ctx.mediaControl.current = null;
+    };
+  }, [media.status]);
+
   useInterval(() => {
     if (track?.isPlaying && ctx && ctx.expansion !== "idle" && ctx.effectiveTabId === "music" && !ctx.isOffIdle) {
       setNowMs(Date.now());
@@ -461,7 +558,7 @@ export function MusicTab(): VNode | null {
     idleWingWidth: 36,
     peekWingWidth: 164,
     peekHeight: 52,
-    panelHeight: track ? 114 : 88,
+    panelHeight: settingUp ? 172 : track ? 114 : 88,
   });
   if (!ctx) return null;
 
@@ -470,16 +567,74 @@ export function MusicTab(): VNode | null {
   const itemSpring: SpringPreset | undefined = isTabActive ? motionSpring : undefined;
   const accent = ctx.theme.accentColor ?? "accent";
 
-  const sendAction = (method: string, path: string, optimistic?: (prev: TrackInfo) => TrackInfo) => {
+  const sendAction = (method: string, path: string, optimistic?: (prev: SpotifyTrack) => SpotifyTrack) => {
     if (optimistic) {
-      setTrack((prev) => (prev ? optimistic(prev) : prev));
+      setSpotifyTrack((prev) => (prev ? optimistic(prev) : prev));
     }
     void apiCall(method, path).then(() => {
       setTimeout(() => void poll(), 300);
     });
   };
 
+  if (settingUp) {
+    const finish = (choose: () => void) => {
+      choose();
+      setSettingUp(false);
+    };
+    return (
+      <Box
+        key="music-setup"
+        position="absolute"
+        x={0}
+        y={0}
+        width={geo.surfaceWidth}
+        height={geo.surfaceHeight}
+        opacity={isTabActive && expansion === "panel" ? 1 : 0}
+        spring="snappy"
+      >
+        <Box
+          position="absolute"
+          x={geo.cl}
+          y={16}
+          width={56}
+          height={56}
+          radius={12}
+          background="surface"
+          align="center"
+          justify="center"
+        >
+          <Icon name="play.rectangle.fill" size={22} color="dim" />
+        </Box>
+        <Text position="absolute" x={geo.cl + 70} y={14} width={160} height={20} size={15} weight="semibold">
+          Media from any app
+        </Text>
+        <Column position="absolute" x={geo.cl + 70} y={52} width={570} gap={4}>
+          <Text size={12.5} color="dim">
+            See and control what’s playing in YouTube, Apple Music, podcasts and other apps.
+          </Text>
+          <Text size={12.5} color="dim">
+            It uses a small helper from the free media-control project, already inside QuickZsh.
+          </Text>
+          <Text size={12.5} color="dim">
+            It reads the title, artist and artwork on your Mac. Nothing to install or sign in to.
+          </Text>
+        </Column>
+        <Row position="absolute" x={geo.cl + 70} y={130} gap={8}>
+          <Button label="Turn on" width={84} height={26} active onClick={() => finish(media.turnOn)} />
+          <Button label="Not now" width={84} height={26} onClick={() => finish(media.turnOff)} />
+        </Row>
+      </Box>
+    );
+  }
+
   if (!track) {
+    const offer = {
+      ask: { text: "Add YouTube and other apps", label: "Set up", onClick: () => setSettingUp(true) },
+      failed: { text: "Media from other apps stopped working", label: "Retry", onClick: media.turnOn },
+      on: null,
+      off: null,
+      unavailable: null,
+    }[media.status];
     const boxSize = expansion === "panel" ? 56 : expansion === "peek" ? 28 : 24;
     const boxX = expansion === "panel" ? geo.cl : expansion === "peek" ? geo.pl : geo.li + 6;
     const boxY = expansion === "panel" ? 16 : expansion === "peek" ? 10 : 4.5;
@@ -547,18 +702,29 @@ export function MusicTab(): VNode | null {
             Nothing playing
           </Text>
           <Text size={12.5} weight="medium" color="faint">
-            Spotify
+            {media.status === "on" ? "Any app" : "Spotify"}
           </Text>
         </Column>
+        {offer && expansion === "panel" && (
+          <Row position="absolute" x={geo.cr - 340} y={48} width={340} height={26} align="center" justify="end" gap={10}>
+            <Text size={12} color="dim">
+              {offer.text}
+            </Text>
+            <Button label={offer.label} width={64} height={26} onClick={offer.onClick} />
+          </Row>
+        )}
       </Box>
     );
   }
 
   const currentNow = Math.max(nowMs, Date.now());
-  const elapsedMs = Math.min(
-    track.durationMs,
-    track.isPlaying ? track.progressMs + Math.max(0, currentNow - track.fetchedAt) : track.progressMs,
-  );
+  const isLive = track.durationMs === 0;
+  const playedMs = track.isPlaying
+    ? track.progressMs + Math.max(0, currentNow - track.fetchedAt) * track.playbackRate
+    : track.progressMs;
+  const elapsedMs = isLive ? playedMs : Math.min(track.durationMs, playedMs);
+  let remaining = `-${formatDuration(track.durationMs - elapsedMs)}`;
+  if (isLive) remaining = track.isPlaying ? "LIVE" : "";
   const progress = track.durationMs > 0 ? elapsedMs / track.durationMs : 0;
 
   const artSize = expansion === "panel" ? 56 : expansion === "peek" ? 28 : 24;
@@ -655,6 +821,7 @@ export function MusicTab(): VNode | null {
         height={14}
         playing={track.isPlaying}
         color={accent}
+        opacity={expansion === "panel" && media.status === "on" ? 0 : 1}
         spring={itemSpring}
       />
 
@@ -700,7 +867,7 @@ export function MusicTab(): VNode | null {
           height={17}
           spring={itemSpring}
         >
-          {track.artist || "Spotify"}
+          {track.artist || track.app}
         </Marquee>
       </Box>
 
@@ -716,7 +883,7 @@ export function MusicTab(): VNode | null {
         diameter={ctlDiameter}
         opacity={expansion !== "idle" ? 1 : 0}
         spring={itemSpring}
-        onClick={() => sendAction("POST", "/me/player/previous")}
+        onClick={() => (showsMedia ? media.previous() : sendAction("POST", "/me/player/previous"))}
       />
       <Button
         key="m-play"
@@ -730,14 +897,18 @@ export function MusicTab(): VNode | null {
         diameter={ctlDiameter}
         opacity={expansion !== "idle" ? 1 : 0}
         spring={itemSpring}
-        onClick={() =>
+        onClick={() => {
+          if (showsMedia) {
+            media.playPause();
+            return;
+          }
           sendAction("PUT", track.isPlaying ? "/me/player/pause" : "/me/player/play", (p) => ({
             ...p,
             isPlaying: !p.isPlaying,
             progressMs: elapsedMs,
             fetchedAt: Date.now(),
-          }))
-        }
+          }));
+        }}
       />
       <Button
         key="m-next"
@@ -751,36 +922,41 @@ export function MusicTab(): VNode | null {
         diameter={ctlDiameter}
         opacity={expansion !== "idle" ? 1 : 0}
         spring={itemSpring}
-        onClick={() => sendAction("POST", "/me/player/next")}
+        onClick={() => (showsMedia ? media.next() : sendAction("POST", "/me/player/next"))}
       />
 
-      <Row
-        key="m-vol"
-        position="absolute"
-        x={geo.cr - 148}
-        y={50}
-        width={148}
-        align="center"
-        gap={6}
-        opacity={expansion === "panel" && track.supportsVolume && track.volume >= 0 ? 1 : 0}
-        spring={isTabActive ? "snappy" : undefined}
-      >
-        <Icon name="speaker.fill" size={11} color="dim" />
-        <Slider
-          flex={1}
-          height={16}
-          baseHeight={5}
-          hoverHeight={7}
-          knobSize={11}
-          value={Math.max(0, track.volume) / 100}
-          fillColor="primary"
-          onCommit={(frac) => {
-            const pct = Math.round(frac * 100);
-            sendAction("PUT", `/me/player/volume?volume_percent=${pct}`, (p) => ({ ...p, volume: pct }));
-          }}
+      {spotifyTrack && !showsMedia ? (
+        <VolumeSlider
+          x={geo.cr - 148}
+          volume={spotifyTrack.volume}
+          visible={expansion === "panel" && spotifyTrack.supportsVolume && spotifyTrack.volume >= 0}
+          spring={isTabActive ? "snappy" : undefined}
+          onCommit={(volume) =>
+            sendAction("PUT", `/me/player/volume?volume_percent=${volume}`, (p) => ({ ...p, volume }))
+          }
         />
-        <Icon name="speaker.wave.3.fill" size={11} color="dim" />
-      </Row>
+      ) : (
+        <SystemVolumeSlider
+          x={geo.cr - 148}
+          visible={expansion === "panel"}
+          spring={isTabActive ? "snappy" : undefined}
+        />
+      )}
+
+      {media.status === "on" && expansion === "panel" && (
+        <Button
+          key="m-source"
+          position="absolute"
+          x={geo.cr - geo.switcherWidth - 90}
+          y={12}
+          width={82}
+          height={24}
+          size={10.5}
+          icon={showsMedia ? "play.rectangle.fill" : "music.note"}
+          label={track.app}
+          onClick={spotifyTrack && mediaTrack ? () => setSource(showsMedia ? "spotify" : "media") : undefined}
+        />
+      )}
 
       <Slider
         key="m-timeline"
@@ -792,13 +968,18 @@ export function MusicTab(): VNode | null {
         baseHeight={expansion === "panel" ? 4 : 3}
         hoverHeight={expansion === "panel" ? 6 : 3}
         knobSize={10}
-        showKnobOnHover={expansion === "panel"}
+        showKnobOnHover={expansion === "panel" && !isLive}
         value={progress}
         fillColor={accent}
         opacity={expansion !== "idle" ? 1 : 0}
         spring={itemSpring}
         onCommit={(frac) => {
+          if (isLive) return;
           const targetMs = Math.round(frac * track.durationMs);
+          if (showsMedia) {
+            media.seek(targetMs);
+            return;
+          }
           sendAction("PUT", `/me/player/seek?position_ms=${targetMs}`, (p) => ({
             ...p,
             progressMs: targetMs,
@@ -812,7 +993,7 @@ export function MusicTab(): VNode | null {
         position="absolute"
         x={geo.cl}
         y={95}
-        width={48}
+        width={56}
         height={14}
         size={10.5}
         color="dim"
@@ -825,9 +1006,9 @@ export function MusicTab(): VNode | null {
       <Text
         key="m-remaining"
         position="absolute"
-        x={geo.cr - 48}
+        x={geo.cr - 56}
         y={95}
-        width={48}
+        width={56}
         height={14}
         size={10.5}
         color="dim"
@@ -836,7 +1017,7 @@ export function MusicTab(): VNode | null {
         opacity={expansion === "panel" ? 1 : 0}
         spring={isTabActive ? "snappy" : undefined}
       >
-        -{formatDuration(Math.max(0, track.durationMs - elapsedMs))}
+        {remaining}
       </Text>
     </Box>
   );
@@ -1318,6 +1499,7 @@ export function NotchIsland({
   const motionRef = useRef<{ w: number; h: number; spring: SpringPreset }>({ w: 0, h: 0, spring: "open" });
   const hoverInRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverOutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mediaControl = useRef<((command?: string) => string) | null>(null);
 
   const registerTab = useCallback((tab: RegisteredTab) => {
     setTabs((prev) => {
@@ -1394,6 +1576,9 @@ export function NotchIsland({
         return `ok mode=${arg}`;
       }
       return `err bad mode (available: ${tabs.map((t) => t.id).join(", ")})`;
+    }
+    if (cmd === "media") {
+      return mediaControl.current?.(arg) ?? "err media controls need the music tab";
     }
     return `err unknown command '${cmd}'`;
   });
@@ -1507,6 +1692,7 @@ export function NotchIsland({
     weather,
     timerPresets,
     spotifyEnvPath,
+    mediaControl,
     registerTab,
     unregisterTab,
   };

@@ -86,7 +86,7 @@ To hide the icon, set `menuBarIcon` in `shell.tsx`:
 | `quickzsh new hello` | Create a new live-reloading widget in `~/.config/quickzsh/widgets/hello.tsx` |
 | `quickzsh edit` | Enter visual drag mode with 7 pt snap guides (`quickzsh edit off` to lock) |
 | `quickzsh reload` | Reload everything, for example after changing `.env` |
-| `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, and Spotify `.env` |
+| `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, Spotify `.env`, and media controls |
 | `quickzsh logs -f` | Follow live runtime logs and stack traces |
 | `quickzsh stop` / `start` | Stop or start the background daemon |
 
@@ -228,9 +228,13 @@ Open `~/.config/quickzsh/themes/home.tsx` and update the `weather` prop on `<Not
 weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
 ```
 
+### Show YouTube and other apps in the notch island
+
+This is optional. Click the notch while nothing is playing, then choose **Set up** and **Turn on**. See [Media from any app](NOTCH_ISLAND.md#media-from-any-app-optional).
+
 ### Connect Spotify to the notch island
 
-The music tab works with Spotify only, not Apple Music. To connect it, add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
+To connect Spotify through its API, add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
 
 ### Make and place your first widget
 
