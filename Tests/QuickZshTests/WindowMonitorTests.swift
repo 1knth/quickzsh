@@ -1,10 +1,11 @@
 import ApplicationServices
 import CoreGraphics
-import XCTest
+import Testing
 @testable import QuickZsh
 
-final class WindowMonitorTests: XCTestCase {
-    func testMinimizeSucceedsViaAttributeWithoutPressingButton() {
+@Suite("WindowMonitor")
+struct WindowMonitorTests {
+    @Test func minimizeSucceedsViaAttributeWithoutPressingButton() {
         var pressed = false
         let result = WindowMonitor.minimizeAction(
             setAttribute: { .success },
@@ -13,11 +14,11 @@ final class WindowMonitorTests: XCTestCase {
                 return .success
             }
         )
-        XCTAssertEqual(result, .success)
-        XCTAssertFalse(pressed)
+        #expect(result == .success)
+        #expect(!pressed)
     }
 
-    func testMinimizeFallsBackToPressingMinimizeButtonOnAttributeFailure() {
+    @Test func minimizeFallsBackToPressingMinimizeButtonOnAttributeFailure() {
         var pressed = false
         let result = WindowMonitor.minimizeAction(
             setAttribute: { .attributeUnsupported },
@@ -26,25 +27,25 @@ final class WindowMonitorTests: XCTestCase {
                 return .success
             }
         )
-        XCTAssertEqual(result, .success)
-        XCTAssertTrue(pressed)
+        #expect(result == .success)
+        #expect(pressed)
     }
 
-    func testMinimizeReturnsErrorWhenBothAttributeAndButtonFail() {
+    @Test func minimizeReturnsErrorWhenBothAttributeAndButtonFail() {
         let missingButton = WindowMonitor.minimizeAction(
             setAttribute: { .cannotComplete },
             pressButton: { nil }
         )
-        XCTAssertEqual(missingButton, .cannotComplete)
+        #expect(missingButton == .cannotComplete)
 
         let buttonFailed = WindowMonitor.minimizeAction(
             setAttribute: { .attributeUnsupported },
             pressButton: { .actionUnsupported }
         )
-        XCTAssertEqual(buttonFailed, .actionUnsupported)
+        #expect(buttonFailed == .actionUnsupported)
     }
 
-    func testBringForwardUnminimizesWithoutRaisingAndInvokesFallback() {
+    @Test func bringForwardUnminimizesWithoutRaisingAndInvokesFallback() {
         var calls: [String] = []
         var fallbackArgs: (Bool, AXError)?
         let status = WindowMonitor.bringForwardAction(
@@ -58,13 +59,13 @@ final class WindowMonitorTests: XCTestCase {
                 fallbackArgs = (wasMinimized, frontError)
             }
         )
-        XCTAssertEqual(status, .success)
-        XCTAssertEqual(calls, ["unhide", "unminimize", "main", "frontmost"])
-        XCTAssertEqual(fallbackArgs?.0, true)
-        XCTAssertEqual(fallbackArgs?.1, .success)
+        #expect(status == .success)
+        #expect(calls == ["unhide", "unminimize", "main", "frontmost"])
+        #expect(fallbackArgs?.0 == true)
+        #expect(fallbackArgs?.1 == .success)
     }
 
-    func testBringForwardRaisesVisibleWindowAndSkipsFallbackWhenFrontmostSucceeds() {
+    @Test func bringForwardRaisesVisibleWindowAndSkipsFallbackWhenFrontmostSucceeds() {
         var calls: [String] = []
         var fallbackCalled = false
         let status = WindowMonitor.bringForwardAction(
@@ -76,12 +77,12 @@ final class WindowMonitorTests: XCTestCase {
             setFrontmost: { calls.append("frontmost"); return .success },
             activateFallback: { _, _ in fallbackCalled = true }
         )
-        XCTAssertEqual(status, .success)
-        XCTAssertEqual(calls, ["unhide", "raise", "main", "frontmost"])
-        XCTAssertFalse(fallbackCalled)
+        #expect(status == .success)
+        #expect(calls == ["unhide", "raise", "main", "frontmost"])
+        #expect(!fallbackCalled)
     }
 
-    func testBringForwardActivatesFallbackWhenFrontmostFails() {
+    @Test func bringForwardActivatesFallbackWhenFrontmostFails() {
         var fallbackError: AXError?
         let status = WindowMonitor.bringForwardAction(
             isMinimized: false,
@@ -92,11 +93,11 @@ final class WindowMonitorTests: XCTestCase {
             setFrontmost: { .apiDisabled },
             activateFallback: { _, err in fallbackError = err }
         )
-        XCTAssertEqual(status, .apiDisabled)
-        XCTAssertEqual(fallbackError, .apiDisabled)
+        #expect(status == .apiDisabled)
+        #expect(fallbackError == .apiDisabled)
     }
 
-    func testResolveActivePidPreservesLastRegularAppWhenQuickZshIsFrontmost() {
+    @Test func resolveActivePidPreservesLastRegularAppWhenQuickZshIsFrontmost() {
         let ownPid: pid_t = 900
         let safariPid: pid_t = 100
         let notesPid: pid_t = 200
@@ -109,7 +110,7 @@ final class WindowMonitorTests: XCTestCase {
             runningPids: running,
             hiddenPids: []
         )
-        XCTAssertEqual(initial, safariPid)
+        #expect(initial == safariPid)
 
         let duringTaskbarClick = WindowMonitor.resolveActivePid(
             frontPid: ownPid,
@@ -118,7 +119,7 @@ final class WindowMonitorTests: XCTestCase {
             runningPids: running,
             hiddenPids: []
         )
-        XCTAssertEqual(duringTaskbarClick, safariPid)
+        #expect(duringTaskbarClick == safariPid)
 
         let whenHidden = WindowMonitor.resolveActivePid(
             frontPid: ownPid,
@@ -127,7 +128,7 @@ final class WindowMonitorTests: XCTestCase {
             runningPids: running,
             hiddenPids: [safariPid]
         )
-        XCTAssertNil(whenHidden)
+        #expect(whenHidden == nil)
 
         let otherAccessory = WindowMonitor.resolveActivePid(
             frontPid: 777,
@@ -136,10 +137,10 @@ final class WindowMonitorTests: XCTestCase {
             runningPids: running,
             hiddenPids: []
         )
-        XCTAssertNil(otherAccessory)
+        #expect(otherAccessory == nil)
     }
 
-    func testReconcilePrunesStaleWindowsKeepsOtherSpaceAndDeduplicatesByWindowID() {
+    @Test func reconcilePrunesStaleAndPhantomWindowsKeepsOtherSpaceAndDeduplicatesByWindowID() {
         let cached = [
             WindowMonitor.WindowCandidate(
                 element: "stale-closed",
@@ -190,6 +191,15 @@ final class WindowMonitorTests: XCTestCase {
                 cachedID: nil
             ),
             WindowMonitor.WindowCandidate(
+                element: "one-by-one-helper",
+                windowID: 41,
+                role: kAXWindowRole,
+                subrole: kAXStandardWindowSubrole,
+                minimized: false,
+                size: CGSize(width: 1, height: 1),
+                cachedID: nil
+            ),
+            WindowMonitor.WindowCandidate(
                 element: "minimized-zero-size",
                 windowID: 50,
                 role: kAXWindowRole,
@@ -216,11 +226,11 @@ final class WindowMonitorTests: XCTestCase {
             elementsEqual: ==
         )
 
-        XCTAssertEqual(reconciled.map(\.element), ["other-space-live", "fresh-handle-for-active", "minimized-zero-size"])
-        XCTAssertEqual(reconciled.map(\.cachedID), [2, 3, nil])
+        #expect(reconciled.map(\.element) == ["other-space-live", "fresh-handle-for-active", "minimized-zero-size"])
+        #expect(reconciled.map(\.cachedID) == [2, 3, nil])
     }
 
-    func testReconcilePreservesCachedIDWhenActiveWindowMissingFromCGWindowSnapshot() {
+    @Test func reconcilePreservesCachedIDWhenActiveWindowMissingFromCGWindowSnapshot() {
         let cached = [
             WindowMonitor.WindowCandidate(
                 element: "same-handle",
@@ -251,30 +261,30 @@ final class WindowMonitorTests: XCTestCase {
             elementsEqual: ==
         )
 
-        XCTAssertEqual(reconciled.map(\.element), ["same-handle"])
-        XCTAssertEqual(reconciled.map(\.cachedID), [7])
+        #expect(reconciled.map(\.element) == ["same-handle"])
+        #expect(reconciled.map(\.cachedID) == [7])
     }
 
-    func testAccessStateDistinguishesPerAppAndAllAppsGrantsOn27_3() {
+    @Test func accessStateDistinguishesPerAppAndAllAppsGrantsOn27_3() {
         let perApp = WindowMonitor.accessState(
             hasAllAppsTarget: true,
             checkAllApps: { false },
             checkBasic: { true }
         )
-        XCTAssertEqual(perApp, WindowMonitor.AccessState(fullAccess: false, anyAccess: true))
+        #expect(perApp == WindowMonitor.AccessState(fullAccess: false, anyAccess: true))
 
         let allApps = WindowMonitor.accessState(
             hasAllAppsTarget: true,
             checkAllApps: { true },
             checkBasic: { false }
         )
-        XCTAssertEqual(allApps, WindowMonitor.AccessState(fullAccess: true, anyAccess: true))
+        #expect(allApps == WindowMonitor.AccessState(fullAccess: true, anyAccess: true))
 
         let legacy = WindowMonitor.accessState(
             hasAllAppsTarget: false,
             checkAllApps: { false },
             checkBasic: { true }
         )
-        XCTAssertEqual(legacy, WindowMonitor.AccessState(fullAccess: true, anyAccess: true))
+        #expect(legacy == WindowMonitor.AccessState(fullAccess: true, anyAccess: true))
     }
 }
