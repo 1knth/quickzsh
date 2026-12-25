@@ -23,6 +23,11 @@ let package = Package(
                 .linkedFramework("IOKit"),
                 .linkedFramework("Network")
             ]
+        ),
+        .testTarget(
+            name: "QuickZshTests",
+            dependencies: ["QuickZsh"],
+            path: "Tests/QuickZshTests"
         )
     ]
 )

@@ -536,6 +536,7 @@ private final class FlippedContentView: NSView {
 private final class GenericSurfaceView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     let tree: NodeLayerTree
     var isDraggable = false
     var onEditDrag: ((CGPoint) -> Void)?
