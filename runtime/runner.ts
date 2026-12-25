@@ -211,6 +211,10 @@ async function handleFileChanges(changes: Set<string>) {
 
 process.on("uncaughtException", logError);
 process.on("unhandledRejection", logError);
+process.on("SIGTERM", () => {
+  unmount();
+  process.exit(0);
+});
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
 const pendingChanges = new Set<string>();
