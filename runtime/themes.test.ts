@@ -11,6 +11,7 @@ import { mergeApps } from "../examples/themes/taskbar/apps";
 import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
 import * as workspaceDock from "../examples/themes/workspace-dock";
 import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
+import { HomePreview } from "./parts";
 import {
   forceCommit,
   getThemeVar,
@@ -240,19 +241,26 @@ describe("themes", () => {
     mkdirSync(previewsDir, { recursive: true });
     const capturedA = join(previewsDir, "a.png");
     const capturedB = join(previewsDir, "b.png");
+    const capturedHome = join(previewsDir, "home.png");
+    const capturedWinter = join(previewsDir, "winter-2017.png");
     writeFileSync(capturedA, "png");
     writeFileSync(capturedB, "png");
+    writeFileSync(capturedHome, "png");
+    writeFileSync(capturedWinter, "png");
 
     const { messages, run } = await mountThemes([
       plain("a"),
       { ...plain("b"), preview: "/tmp/custom-b.png" },
       plain("c"),
+      { ...plain("winter-2017"), preview: jsx(HomePreview, {}) },
     ]);
     await run("open");
     const picker = lastCommit(messages)!.surfaces[0]!;
     expect(findNode(picker.root, (node) => node.src === capturedA)).toBeDefined();
     expect(findNode(picker.root, (node) => node.src === "/tmp/custom-b.png")).toBeDefined();
     expect(findNode(picker.root, (node) => node.src === capturedB)).toBeUndefined();
+    expect(findNode(picker.root, (node) => node.src === capturedWinter)).toBeDefined();
+    expect(findNode(picker.root, (node) => node.src === capturedHome)).toBeUndefined();
     expect(findNode(picker.root, (node) => node.name === "rectangle.stack")).toBeDefined();
   });
 

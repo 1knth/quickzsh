@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { jsx } from "../jsx-runtime";
+import { ThemePreviewContext } from "../components/Themes";
 import { Icon, Image, Stack } from "../primitives";
+import { useContext } from "../reconciler";
 import { colors as floatColors, type FloatColors } from "../../examples/themes/float";
 import { FloatBar as ThemeFloatBar } from "../../examples/themes/float/components/FloatBar";
 import { colors as homeColors, type HomeColors } from "../../examples/themes/home";
@@ -14,9 +16,12 @@ import { WorkspaceDock as ThemeWorkspaceDock } from "../../examples/themes/works
 
 const PREVIEWS_DIR = join(homedir(), "Library", "Application Support", "quickzsh", "previews");
 
-function autoPreview(id: string) {
+function autoPreview(fallbackId: string) {
   return (_props?: { colors?: unknown }) => {
-    const file = join(PREVIEWS_DIR, `${id}.png`);
+    const ctx = useContext(ThemePreviewContext);
+    const id = ctx?.id ?? fallbackId;
+    const dir = ctx?.previewsDir ?? PREVIEWS_DIR;
+    const file = join(dir, `${id}.png`);
     return existsSync(file)
       ? jsx(Image, { src: file, width: 216, height: 122, radius: 10 })
       : jsx(Stack, {

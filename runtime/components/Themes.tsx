@@ -5,10 +5,12 @@ import { dirname, join } from "node:path";
 import { setBaseCss, setThemeCss } from "../css";
 import { jsx, type Child, type ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
-import { setMenuBar, useControl, useEffect, useHotkeys, useState } from "../reconciler";
+import { createContext, setMenuBar, useControl, useEffect, useHotkeys, useState } from "../reconciler";
 import { WidgetProblem } from "../widgets";
 import { subscribeWindowManagerRegistry } from "../wm";
 import { Pill } from "./Kit";
+
+export const ThemePreviewContext = createContext<{ id: string; previewsDir: string } | null>(null);
 
 const PADDING = 20;
 const GAP = 16;
@@ -79,12 +81,14 @@ function displayName(id: string): string {
 function Card({
   theme,
   preview,
+  previewsDir,
   active,
   selected,
   onClick,
 }: {
   theme: Theme;
   preview?: string | Child;
+  previewsDir: string;
   active: boolean;
   selected: boolean;
   onClick: () => void;
@@ -101,9 +105,11 @@ function Card({
         {typeof preview === "string" ? (
           <Image src={preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
         ) : preview ? (
-          <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
-            {preview}
-          </Stack>
+          <ThemePreviewContext.Provider value={{ id: theme.id, previewsDir }}>
+            <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
+              {preview}
+            </Stack>
+          </ThemePreviewContext.Provider>
         ) : (
           <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
             <Stack width={52} height={52} radius={16} background="#ffffff0f">
@@ -271,6 +277,7 @@ export function Themes({
                 key={theme.id}
                 theme={theme}
                 preview={resolvePreview(theme)}
+                previewsDir={previewsDir}
                 active={theme === current}
                 selected={index === clampedSelected}
                 onClick={() => switchTo(theme)}
