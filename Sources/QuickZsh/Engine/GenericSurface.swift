@@ -28,6 +28,18 @@ final class GenericSurfaceController {
         slots.map(\.view.visibleFrameOnScreen)
     }
 
+    func previewLayer(on screen: NSScreen) -> ThemePreviewCapture.SurfaceLayer? {
+        let screenID = NotchMetrics.displayID(for: screen)
+        let match = slots.first { $0.displayID == screenID } ?? slots.first
+        guard let slot = match,
+              slot.panel.alphaValue > 0.01,
+              slot.panel.isVisible,
+              let layer = slot.view.layer else {
+            return nil
+        }
+        return ThemePreviewCapture.SurfaceLayer(frame: slot.panel.frame, layer: layer)
+    }
+
     init(id: String, spec: GenericSurfaceSpec, root: UINode?) {
         self.id = id
         self.spec = spec
@@ -536,6 +548,7 @@ private final class FlippedContentView: NSView {
 private final class GenericSurfaceView: NSView {
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     let tree: NodeLayerTree
     var isDraggable = false
     var onEditDrag: ((CGPoint) -> Void)?

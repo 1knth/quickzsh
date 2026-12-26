@@ -1,6 +1,17 @@
-import { Taskbar, TaskbarPreview } from "quickzsh/parts";
+import { Taskbar } from "./components/Taskbar";
 
-const colors = {
+export interface TaskbarColors {
+  bar: string;
+  menus: string;
+  text: string;
+  mutedText: string;
+  hover: string;
+  selected: string;
+  lines: string;
+  warning: string;
+}
+
+export const colors: TaskbarColors = {
   bar: "#17181cf5",
   menus: "#1d1f24fa",
   text: "#f3f4f6",
@@ -12,7 +23,6 @@ const colors = {
 };
 
 export const summary = "App buttons with window control";
-export const preview = <TaskbarPreview colors={colors} />;
 
 export default function TaskbarTheme() {
   return <Taskbar height={44} hideDock={false} colors={colors} />;

@@ -1,9 +1,10 @@
 /** @jsxImportSource quickzsh */
-import { existsSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse } from "node:path";
-import { Box, Button, Card, Column, Icon, Row, Spacer, Stack, Text, useInterval, useState } from "quickzsh";
-import { openPath } from "./taskbar-apps";
+import { Box, Button, Column, Icon, Row, Spacer, Stack, Text } from "../primitives";
+import { useInterval, useState } from "../reconciler";
+import { Card } from "./Kit";
 
 const STARTING_COLOR = "#34d399";
 const SHIPPED_THEMES = ["home", "float", "taskbar", "workspace-dock"];
@@ -34,7 +35,7 @@ interface Step {
 
 const GOOD_TO_KNOW = [
   ["folder", "Your files", "Everything is in ~/.config/quickzsh. Saving a file updates the screen. Deleting it removes what it drew."],
-  ["paintpalette", "Themes", "Each file in themes/ is a theme, named after the file. Press Alt+P to switch. There is nothing to import."],
+  ["paintpalette", "Themes", "Each folder in themes/ owns its index.tsx and components/. Press Alt+P to switch. Single .tsx files work too."],
   ["square.on.square", "Widgets", "Each file in widgets/ is a widget. Widgets stay on screen in every theme."],
   ["arrow.up.left.square", "Position", "Use anchor to pick an edge or corner. For an exact spot, x and y count from the top-left of the screen."],
   ["dock.rectangle", "The Dock", "A bottom bar sits above the Dock. Auto-hide the Dock to put the bar on the edge."],
@@ -42,6 +43,10 @@ const GOOD_TO_KNOW = [
   ["menubar.rectangle", "Menu bar icon", "Click it to switch themes, open your files, move windows, see the log or quit QuickZsh."],
   ["wrench.and.screwdriver", "Problems", "A card at the bottom right names the broken file. In Terminal, quickzsh doctor checks your setup."],
 ] as const;
+
+function openPath(...paths: string[]) {
+  Bun.spawn(["open", ...paths]);
+}
 
 function readProgress(configDir: string, stateDir: string, widgetId: string): Progress {
   const themesDir = join(configDir, "themes");
@@ -53,14 +58,43 @@ function readProgress(configDir: string, stateDir: string, widgetId: string): Pr
   };
 }
 
+function listFiles(dir: string, prefix = ""): string[] {
+  const files: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...listFiles(full, rel));
+    else files.push(rel);
+  }
+  return files.sort();
+}
+
+function folderMatches(dirA: string, dirB: string): boolean {
+  if (!existsSync(dirB) || !statSync(dirB).isDirectory()) return false;
+  const filesA = listFiles(dirA);
+  const filesB = listFiles(dirB);
+  if (filesA.length !== filesB.length) return false;
+  return filesA.every(
+    (rel, index) =>
+      rel === filesB[index] && readFileSync(join(dirA, rel), "utf8") === readFileSync(join(dirB, rel), "utf8"),
+  );
+}
+
 function isOwnTheme(themesDir: string, entry: string): boolean {
-  const { name, ext } = parse(entry);
+  const { name } = parse(entry);
   if (SHIPPED_THEMES.includes(name) || /^[._]/.test(entry)) return false;
-  if (ext === "") return true;
-  const taskbar = join(themesDir, "taskbar.tsx");
-  const isUneditedCopy =
-    existsSync(taskbar) && readFileSync(join(themesDir, entry), "utf8") === readFileSync(taskbar, "utf8");
-  return !isUneditedCopy;
+  const entryPath = join(themesDir, entry);
+  if (statSync(entryPath).isDirectory()) {
+    const hasIndex = readdirSync(entryPath).some((file) => /^index\.[jt]sx?$/.test(file));
+    if (!hasIndex) return false;
+    return !SHIPPED_THEMES.some((shipped) => folderMatches(entryPath, join(themesDir, shipped)));
+  }
+  if (!/\.[jt]sx?$/.test(entry)) return false;
+  return !SHIPPED_THEMES.some((shipped) => {
+    const shippedFile = join(themesDir, `${shipped}.tsx`);
+    return existsSync(shippedFile) && readFileSync(entryPath, "utf8") === readFileSync(shippedFile, "utf8");
+  });
 }
 
 function isEditingLayout(): boolean {
@@ -196,10 +230,20 @@ export function Welcome({
           text: "Open the themes folder",
           button: { label: "Open", run: () => openPath(join(configDir, "themes")) },
         },
-        { text: "Duplicate taskbar.tsx" },
-        { text: "Name the copy mybar.tsx", copy: "mybar.tsx" },
+        { text: "Duplicate the taskbar folder" },
+        { text: "Name the copy mybar", copy: "mybar" },
         {
-          text: "Open it and replace the crossed-out line",
+          text: "Open mybar/index.tsx",
+          button: {
+            label: "Open",
+            run: () => {
+              const indexFile = join(configDir, "themes", "mybar", "index.tsx");
+              openPath(...(existsSync(indexFile) ? ["-t", indexFile] : [join(configDir, "themes")]));
+            },
+          },
+        },
+        {
+          text: "Replace the crossed-out line",
           replaces: 'bar: "#17181cf5",',
           copy: 'bar: "#2b1d3a",',
         },

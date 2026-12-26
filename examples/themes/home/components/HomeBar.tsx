@@ -1,4 +1,3 @@
-/** @jsxImportSource quickzsh */
 import {
   Box,
   Icon,
@@ -17,14 +16,13 @@ import {
   useSystemStats,
   useWindowManager,
 } from "quickzsh";
-import { HOME_COLORS, type AccentColors } from "./colors";
+import type { HomeColors } from "..";
+import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
 import { ControlCenter } from "./ControlCenter";
-import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 
 const WORKSPACE_WIDTH = 26;
 
-export function HomeBar({ height = 30, colors: customColors }: { height?: number; colors?: Partial<AccentColors> }) {
-  const colors = { ...HOME_COLORS, ...customColors };
+export function HomeBar({ height = 30, colors }: { height?: number; colors: HomeColors }) {
   const keepWindowsClear = useReservedBottom(height);
   const wm = useWindowManager();
   const { name: app } = useFrontApp();

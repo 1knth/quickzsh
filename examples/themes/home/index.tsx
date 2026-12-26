@@ -1,7 +1,22 @@
 import { useScreen } from "quickzsh";
-import { HomeBar, HomePreview, MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "quickzsh/parts";
+import { HomeBar } from "./components/HomeBar";
+import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "./components/NotchIsland";
 
-const colors = {
+export interface HomeColors {
+  bar: string;
+  menus: string;
+  text: string;
+  mutedText: string;
+  hover: string;
+  selected: string;
+  lines: string;
+  warning: string;
+  accent: string;
+  badge: string;
+  badgeText: string;
+}
+
+export const colors: HomeColors = {
   bar: "#22383a",
   menus: "#1b2d2ff2",
   text: "#f0f4f0",
@@ -16,7 +31,6 @@ const colors = {
 };
 
 export const summary = "Notch island & bottom bar";
-export const preview = <HomePreview colors={colors} />;
 
 export default function HomeTheme() {
   const { hasNotch } = useScreen();

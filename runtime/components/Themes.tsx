@@ -5,14 +5,17 @@ import { dirname, join } from "node:path";
 import { setBaseCss, setThemeCss } from "../css";
 import { jsx, type Child, type ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
-import { setMenuBar, useControl, useHotkeys, useState } from "../reconciler";
+import { createContext, setMenuBar, useControl, useEffect, useHotkeys, useState } from "../reconciler";
 import { WidgetProblem } from "../widgets";
+import { subscribeWindowManagerRegistry } from "../wm";
 import { Pill } from "./Kit";
 
+export const ThemePreviewContext = createContext<{ id: string; previewsDir: string } | null>(null);
+
+export const CARD_WIDTH = 260;
+export const PREVIEW_HEIGHT = 150;
 const PADDING = 20;
 const GAP = 16;
-const CARD_WIDTH = 216;
-const PREVIEW_HEIGHT = 122;
 const OUTLINE = 5;
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const ACTIVE_FILE = join(STATE_DIR, "active-theme");
@@ -54,6 +57,7 @@ export interface Theme {
   summary?: string;
   preview?: string | Child;
   css?: string;
+  available?: boolean | (() => boolean);
 }
 
 export interface ThemeProblem {
@@ -76,11 +80,15 @@ function displayName(id: string): string {
 
 function Card({
   theme,
+  preview,
+  previewsDir,
   active,
   selected,
   onClick,
 }: {
   theme: Theme;
+  preview?: string | Child;
+  previewsDir: string;
   active: boolean;
   selected: boolean;
   onClick: () => void;
@@ -94,12 +102,14 @@ function Card({
         opacity={selected ? 1 : 0.72}
         spring="open"
       >
-        {typeof theme.preview === "string" ? (
-          <Image src={theme.preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
-        ) : theme.preview ? (
-          <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
-            {theme.preview}
-          </Stack>
+        {typeof preview === "string" ? (
+          <Image src={preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
+        ) : preview ? (
+          <ThemePreviewContext.Provider value={{ id: theme.id, previewsDir }}>
+            <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
+              {preview}
+            </Stack>
+          </ThemePreviewContext.Provider>
         ) : (
           <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
             <Stack width={52} height={52} radius={16} background="#ffffff0f">
@@ -146,11 +156,17 @@ export function Themes({
   const [activeId, setActiveId] = useState(() => (existsSync(stateFile) ? readFileSync(stateFile, "utf8").trim() : ""));
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(0);
+  const [, setRegistryVersion] = useState(0);
 
-  const themes = installedThemes;
+  useEffect(() => subscribeWindowManagerRegistry(() => setRegistryVersion((version) => version + 1)), []);
+
+  const themes = installedThemes.filter((theme) =>
+    typeof theme.available === "function" ? theme.available() : theme.available !== false,
+  );
   const current =
     themes.find(({ id }) => id === activeId) ?? themes.find(({ id }) => id === initial) ?? themes[0];
   const currentIndex = current ? themes.indexOf(current) : 0;
+  const clampedSelected = themes.length > 0 ? Math.min(selected, themes.length - 1) : 0;
 
   setBaseCss(PICKER_CSS);
   setThemeCss(current?.css ?? "");
@@ -172,12 +188,16 @@ export function Themes({
   };
 
   const choose = () => {
-    const theme = themes[selected];
+    const theme = themes[clampedSelected];
     return theme ? switchTo(theme) : "no themes";
   };
 
   const move = (step: number) => {
-    const from = open ? selected : currentIndex;
+    if (themes.length === 0) {
+      setOpen(true);
+      return;
+    }
+    const from = open ? clampedSelected : currentIndex;
     setSelected((from + step + themes.length) % themes.length);
     setOpen(true);
   };
@@ -220,6 +240,13 @@ export function Themes({
     return `usage: quickzsh theme [toggle|open|close|previous|next|choose|list|${ids}]`;
   });
 
+  const previewsDir = join(dirname(stateFile), "previews");
+  const resolvePreview = (theme: Theme): string | Child | undefined => {
+    if (theme.preview !== undefined) return theme.preview;
+    const captured = join(previewsDir, `${theme.id}.png`);
+    return existsSync(captured) ? captured : undefined;
+  };
+
   return (
     <>
       {current &&
@@ -242,13 +269,17 @@ export function Themes({
           onClickOutside={close}
         >
           <Row padding={PADDING} gap={GAP}>
-            {themes.length === 0 && <Text className="name">No themes yet. Add a .tsx file to your themes folder.</Text>}
+            {themes.length === 0 && (
+              <Text className="name">No themes yet. Add a theme folder or .tsx file to your themes folder.</Text>
+            )}
             {themes.map((theme, index) => (
               <Card
                 key={theme.id}
                 theme={theme}
+                preview={resolvePreview(theme)}
+                previewsDir={previewsDir}
                 active={theme === current}
-                selected={index === selected}
+                selected={index === clampedSelected}
                 onClick={() => switchTo(theme)}
               />
             ))}

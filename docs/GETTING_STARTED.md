@@ -47,7 +47,7 @@ QuickZsh starts with three themes:
 - **Float**: a top bar split around the notch, with a live CPU graph.
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
 
-With [ring-wm](https://github.com/1knth/ring-wm) installed you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button that names each layout and shows its shortcut from your Ring config. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [add it to your themes](#add-the-workspace-dock-theme).
+With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [add it to your themes](#add-the-workspace-dock-theme).
 
 The first install also puts a **Welcome** card at the right of the screen. It teaches the basics by having you do them: switch themes, edit a file, make a theme, move a window, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
@@ -86,7 +86,7 @@ To hide the icon, set `menuBarIcon` in `shell.tsx`:
 | `quickzsh new hello` | Create a new live-reloading widget in `~/.config/quickzsh/widgets/hello.tsx` |
 | `quickzsh edit` | Enter visual drag mode with 7 pt snap guides (`quickzsh edit off` to lock) |
 | `quickzsh reload` | Reload everything, for example after changing `.env` |
-| `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, and Spotify `.env` |
+| `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, Spotify `.env`, and media controls |
 | `quickzsh logs -f` | Follow live runtime logs and stack traces |
 | `quickzsh stop` / `start` | Stop or start the background daemon |
 
@@ -99,11 +99,11 @@ Everything you edit lives in one folder:
 ├── shell.tsx                 # Root entry point (shows the active theme and the picker)
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
 ├── tsconfig.json             # Lets your editor check your files
-├── themes/                   # One file per theme
-│   ├── home.tsx
-│   ├── float.tsx
-│   ├── taskbar.tsx
-│   └── workspace-dock.tsx    # Only listed when ring-wm is installed
+├── themes/                   # One folder (or file) per theme
+│   ├── home/                 # index.tsx + components/ (HomeBar, ControlCenter, NotchIsland)
+│   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
+│   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
+│   └── workspace-dock/       # Only listed when ring-wm or a linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
 └── .env                      # Optional Spotify credentials (never committed)
@@ -148,22 +148,12 @@ Saving `style.css` updates the screen without resetting anything. Saving a widge
    }
    ```
 
-2. **Save it.** There is nothing to import or register. QuickZsh loads every file in `themes/`, and the theme is named after the file.
+2. **Save it.** There is nothing to import or register. QuickZsh loads every folder (with an `index.tsx`) or `.tsx` file in `themes/`, named after it.
 3. **Switch to it.** Press `Alt+P` and pick Mybar, or run `quickzsh theme mybar`.
 
-To start from a finished bar and change its size or colors:
+To start from a shipped theme and edit its layout or colors directly, duplicate its folder (for example `themes/taskbar/` → `themes/mybar/`) and edit `mybar/index.tsx` or any file in `mybar/components/`.
 
-```tsx
-import { Taskbar } from "quickzsh/parts";
-
-export default function Mine() {
-  return <Taskbar height={52} colors={{ bar: "#2b1d3a" }} />;
-}
-```
-
-`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock` and `NotchIsland`. The starter themes list every color you can change.
-
-A theme can also export a `summary`, a `preview` and `css`, all optional. To hide a theme when an app it needs is missing, export `available` as `false`. To split a theme into several files, make it a folder: `themes/mybar/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
+A theme can also export a `summary`, a `preview`, `css`, and `available` (a boolean or `() => boolean`), all optional. Delete the file or folder to remove the theme.
 
 ### Choose where a window goes
 
@@ -222,15 +212,19 @@ Edit `~/.config/quickzsh/style.css` and save—the change applies immediately:
 
 ### Set your weather city
 
-Open `~/.config/quickzsh/themes/home.tsx` and update the `weather` prop on `<NotchIsland>`:
+Open `~/.config/quickzsh/themes/home/index.tsx` and update the `weather` prop on `<NotchIsland>`:
 
 ```tsx
 weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
 ```
 
+### Show YouTube and other apps in the notch island
+
+This is optional. Click the notch while nothing is playing, then choose **Set up** and **Turn on**. See [Media from any app](NOTCH_ISLAND.md#media-from-any-app-optional).
+
 ### Connect Spotify to the notch island
 
-The music tab works with Spotify only, not Apple Music. To connect it, add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
+To connect Spotify through its API, add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env`. Follow the step-by-step walkthrough in [Notch island — Connecting Spotify](NOTCH_ISLAND.md#connecting-spotify-musictab).
 
 ### Make and place your first widget
 
@@ -319,10 +313,10 @@ cp /Applications/QuickZsh.app/Contents/Resources/examples/widgets/welcome.tsx ~/
 
 ### Add the Workspace dock theme
 
-Updating the app never changes your `themes/` folder. To add the theme to an existing setup, copy it in:
+Updating the app never changes your `themes/` folder. To add the theme to an existing setup, copy its folder in:
 
 ```bash
-cp /Applications/QuickZsh.app/Contents/Resources/examples/themes/workspace-dock.tsx ~/.config/quickzsh/themes/
+cp -r /Applications/QuickZsh.app/Contents/Resources/examples/themes/workspace-dock ~/.config/quickzsh/themes/
 ```
 
 ## Where to go next

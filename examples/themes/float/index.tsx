@@ -1,6 +1,21 @@
-import { FloatBar, FloatPreview } from "quickzsh/parts";
+import { FloatBar } from "./components/FloatBar";
 
-const colors = {
+export interface FloatColors {
+  bar: string;
+  menus: string;
+  text: string;
+  mutedText: string;
+  hover: string;
+  selected: string;
+  lines: string;
+  warning: string;
+  accent: string;
+  badge: string;
+  badgeText: string;
+  memory: string;
+}
+
+export const colors: FloatColors = {
   bar: "#111318eb",
   menus: "#111318f4",
   text: "#f0f4f8",
@@ -16,7 +31,6 @@ const colors = {
 };
 
 export const summary = "Flush notch-side top bar";
-export const preview = <FloatPreview colors={colors} />;
 
 export default function FloatTheme() {
   return <FloatBar colors={colors} />;
