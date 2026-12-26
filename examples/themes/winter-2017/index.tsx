@@ -24,7 +24,7 @@ export const colors: WinterColors = {
   menus: "#12191ff5",
   card: "#cbd6df14",
   track: "#0000004d",
-  clock: "#141c238a",
+  clock: "#141c23a6",
   text: "#eef3f7",
   mutedText: "#9aaab8",
   hover: "#cbd6df1e",

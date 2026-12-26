@@ -12,6 +12,11 @@ export function longDate(date: Date): string {
   return date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
 }
 
+export function weekOf(date: Date): Date[] {
+  const sunday = date.getDate() - date.getDay();
+  return [0, 1, 2, 3, 4, 5, 6].map((day) => new Date(date.getFullYear(), date.getMonth(), sunday + day));
+}
+
 export function batteryIcon(percent: number, charging: boolean): string {
   if (charging) return "battery.100.bolt";
   return `battery.${Math.round(percent / 25) * 25}`;

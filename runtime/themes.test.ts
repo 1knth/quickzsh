@@ -12,6 +12,7 @@ import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
 import * as workspaceDock from "../examples/themes/workspace-dock";
 import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
 import * as winter from "../examples/themes/winter-2017";
+import { weekOf } from "../examples/themes/winter-2017/system";
 import { ControlCenter } from "../examples/themes/winter-2017/components/ControlCenter";
 import { WinterBar } from "../examples/themes/winter-2017/components/WinterBar";
 import { HomePreview } from "./parts";
@@ -616,6 +617,11 @@ describe("themes", () => {
       unmount();
       unregisterWindowManager("winter-wm");
     }
+  });
+
+  test("Winter clock lists the week across a month and year change", () => {
+    expect(weekOf(new Date(2026, 11, 31)).map((day) => day.getDate())).toEqual([27, 28, 29, 30, 31, 1, 2]);
+    expect(weekOf(new Date(2027, 0, 3)).map((day) => day.getDate())).toEqual([3, 4, 5, 6, 7, 8, 9]);
   });
 
   test("Winter 2017 and the workspace dock ship the same control center pages", () => {
