@@ -78,11 +78,13 @@ function displayName(id: string): string {
 
 function Card({
   theme,
+  preview,
   active,
   selected,
   onClick,
 }: {
   theme: Theme;
+  preview?: string | Child;
   active: boolean;
   selected: boolean;
   onClick: () => void;
@@ -96,11 +98,11 @@ function Card({
         opacity={selected ? 1 : 0.72}
         spring="open"
       >
-        {typeof theme.preview === "string" ? (
-          <Image src={theme.preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
-        ) : theme.preview ? (
+        {typeof preview === "string" ? (
+          <Image src={preview} width={CARD_WIDTH} height={PREVIEW_HEIGHT} radius={10} />
+        ) : preview ? (
           <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT} clip>
-            {theme.preview}
+            {preview}
           </Stack>
         ) : (
           <Stack className="card" width={CARD_WIDTH} height={PREVIEW_HEIGHT}>
@@ -232,6 +234,13 @@ export function Themes({
     return `usage: quickzsh theme [toggle|open|close|previous|next|choose|list|${ids}]`;
   });
 
+  const previewsDir = join(dirname(stateFile), "previews");
+  const resolvePreview = (theme: Theme): string | Child | undefined => {
+    if (theme.preview !== undefined) return theme.preview;
+    const captured = join(previewsDir, `${theme.id}.png`);
+    return existsSync(captured) ? captured : undefined;
+  };
+
   return (
     <>
       {current &&
@@ -261,6 +270,7 @@ export function Themes({
               <Card
                 key={theme.id}
                 theme={theme}
+                preview={resolvePreview(theme)}
                 active={theme === current}
                 selected={index === clampedSelected}
                 onClick={() => switchTo(theme)}

@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Optional: the notch's music tab can show and control YouTube, Apple Music, podcasts and other apps. It is off until you choose **Set up**, then **Turn on**, and there is nothing to install. Change it later with `quickzsh ctl island media on` or `off`. See [Media from any app](docs/NOTCH_ISLAND.md#media-from-any-app-optional).
 - `useMedia()` gives your own widgets the same information and controls.
 - `quickzsh doctor` says whether media controls are on.
+- Automatic theme picker thumbnails captured directly from each theme's own windows (no Screen Recording permission needed, no hand-coded preview JSX required; exporting `preview` still overrides).
 
 ### Changed
 - Each shipped theme (`home`, `float`, `taskbar`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as float from "../examples/themes/float";
@@ -233,6 +233,27 @@ describe("themes", () => {
     await handleMessage({ type: "event", surfaceId: "themes", handlerId: picker().surface!.onClickOutside! });
     await flush();
     expect(surfaceIds()).toEqual([]);
+  });
+
+  test("the picker uses auto-captured previews when a theme omits preview, and lets explicit previews override", async () => {
+    const previewsDir = join(stateDir, "nested", "previews");
+    mkdirSync(previewsDir, { recursive: true });
+    const capturedA = join(previewsDir, "a.png");
+    const capturedB = join(previewsDir, "b.png");
+    writeFileSync(capturedA, "png");
+    writeFileSync(capturedB, "png");
+
+    const { messages, run } = await mountThemes([
+      plain("a"),
+      { ...plain("b"), preview: "/tmp/custom-b.png" },
+      plain("c"),
+    ]);
+    await run("open");
+    const picker = lastCommit(messages)!.surfaces[0]!;
+    expect(findNode(picker.root, (node) => node.src === capturedA)).toBeDefined();
+    expect(findNode(picker.root, (node) => node.src === "/tmp/custom-b.png")).toBeDefined();
+    expect(findNode(picker.root, (node) => node.src === capturedB)).toBeUndefined();
+    expect(findNode(picker.root, (node) => node.name === "rectangle.stack")).toBeDefined();
   });
 
   test("bars ask the window manager for space, or the host when none is connected", async () => {

@@ -13,6 +13,8 @@ final class ShellHost {
     private var lastErrorAt: CFTimeInterval = 0
     private var editMode = false
     private var wmFullscreen = false
+    private var activeThemeId: String?
+    private var previewCaptureWork: DispatchWorkItem?
 
     private var surfaces: [String: GenericSurfaceController] = [:]
     private var surfaceOrder: [String] = []
@@ -55,8 +57,14 @@ final class ShellHost {
             }
         }
         bridge.onMenuBar = { [weak self] iconVisible, themes in
-            self?.menuBarIcon?.setVisible(iconVisible)
-            self?.menuBarIcon?.themes = themes
+            guard let self else { return }
+            self.menuBarIcon?.setVisible(iconVisible)
+            self.menuBarIcon?.themes = themes
+            let nextThemeId = themes.first(where: \.active)?.id
+            if nextThemeId != self.activeThemeId {
+                self.activeThemeId = nextThemeId
+                self.schedulePreviewCapture()
+            }
         }
         bridge.onFullscreen = { [weak self] fullscreen in
             self?.setWindowManagerFullscreen(fullscreen)
@@ -91,6 +99,8 @@ final class ShellHost {
         pendingCtl.removeAll()
         hideErrorToast(animated: false)
         hideEditBanner(animated: false)
+        previewCaptureWork?.cancel()
+        previewCaptureWork = nil
         SurfacePositionStore.flushNow()
         DockGuard.setHidden(false)
         systemMonitor.stop()
@@ -123,6 +133,7 @@ final class ShellHost {
             applySurfaceDescriptor(desc)
         }
         syncDesktop()
+        schedulePreviewCapture()
     }
 
     private func applyPatch(_ patch: PatchPayload) {
@@ -150,7 +161,48 @@ final class ShellHost {
         }
         if !patch.remove.isEmpty || !patch.replace.isEmpty {
             syncDesktop()
+            schedulePreviewCapture()
         }
+    }
+
+    private func schedulePreviewCapture() {
+        previewCaptureWork?.cancel()
+        guard let themeId = activeThemeId,
+              !editMode,
+              !wmFullscreen,
+              surfaces["themes"] == nil else {
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            self?.captureActiveThemePreview(expectedThemeId: themeId)
+        }
+        previewCaptureWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
+    }
+
+    private func captureActiveThemePreview(expectedThemeId: String) {
+        previewCaptureWork = nil
+        guard activeThemeId == expectedThemeId,
+              !editMode,
+              !wmFullscreen,
+              surfaces["themes"] == nil,
+              let screen = NSScreen.screens.first else {
+            return
+        }
+        let layers = surfaceOrder.compactMap { id -> ThemePreviewCapture.SurfaceLayer? in
+            if id == "themes" || id.hasPrefix("__") || id.hasSuffix("-problem") {
+                return nil
+            }
+            return surfaces[id]?.previewLayer(on: screen)
+        }
+        guard !layers.isEmpty else { return }
+        let hasNotch = screen.safeAreaInsets.top > 0
+        ThemePreviewCapture.capture(
+            themeId: expectedThemeId,
+            screenFrame: screen.frame,
+            hasNotch: hasNotch,
+            surfaces: layers
+        )
     }
 
     private func syncDesktop() {

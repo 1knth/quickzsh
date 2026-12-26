@@ -1,17 +1,41 @@
+import { existsSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { jsx } from "../jsx-runtime";
-import { colors as floatColors, FloatPreview, type FloatColors } from "../../examples/themes/float";
+import { Icon, Image, Stack } from "../primitives";
+import { colors as floatColors, type FloatColors } from "../../examples/themes/float";
 import { FloatBar as ThemeFloatBar } from "../../examples/themes/float/components/FloatBar";
-import { colors as homeColors, HomePreview, type HomeColors } from "../../examples/themes/home";
+import { colors as homeColors, type HomeColors } from "../../examples/themes/home";
 import { HomeBar as ThemeHomeBar } from "../../examples/themes/home/components/HomeBar";
-import { colors as taskbarColors, TaskbarPreview, type TaskbarColors } from "../../examples/themes/taskbar";
+import { colors as taskbarColors, type TaskbarColors } from "../../examples/themes/taskbar";
 import { Taskbar as ThemeTaskbar } from "../../examples/themes/taskbar/components/Taskbar";
-import { colors as dockColors, WorkspaceDockPreview, type DockColors } from "../../examples/themes/workspace-dock";
+import { colors as dockColors, type DockColors } from "../../examples/themes/workspace-dock";
 import { WorkspaceDock as ThemeWorkspaceDock } from "../../examples/themes/workspace-dock/components/WorkspaceDock";
+
+const PREVIEWS_DIR = join(homedir(), "Library", "Application Support", "quickzsh", "previews");
+
+function autoPreview(id: string) {
+  return (_props?: { colors?: unknown }) => {
+    const file = join(PREVIEWS_DIR, `${id}.png`);
+    return existsSync(file)
+      ? jsx(Image, { src: file, width: 216, height: 122, radius: 10 })
+      : jsx(Stack, {
+          width: 52,
+          height: 52,
+          radius: 16,
+          background: "#ffffff0f",
+          children: jsx(Icon, { name: "rectangle.stack", size: 24, color: "#f2f4f8" }),
+        });
+  };
+}
 
 export { Welcome } from "../components/Welcome";
 export * from "../../examples/themes/home/components/NotchIsland";
-export { FloatPreview, HomePreview, TaskbarPreview, WorkspaceDockPreview };
 export type { DockColors, FloatColors, HomeColors as AccentColors, TaskbarColors as BarColors };
+export const HomePreview = autoPreview("home");
+export const FloatPreview = autoPreview("float");
+export const TaskbarPreview = autoPreview("taskbar");
+export const WorkspaceDockPreview = autoPreview("workspace-dock");
 
 export function HomeBar({ height = 30, colors }: { height?: number; colors?: Partial<HomeColors> }) {
   return jsx(ThemeHomeBar, { height, colors: { ...homeColors, ...colors } });

@@ -96,7 +96,7 @@ export default function Minimal() {
 
 **Placing it:** `anchor` picks an edge or corner, and `marginX`/`marginY` (default `16`) set the gap from it. For an exact spot use `x` and `y`, which count from the top-left of the screen. See [Choose where a window goes](docs/GETTING_STARTED.md#choose-where-a-window-goes).
 
-Each shipped theme lists its palette at the top of `index.tsx` and keeps its UI parts in `components/`. A theme can also export a `summary`, a `preview` (picture path or JSX), `css`, and `available` (a boolean or `() => boolean`), all optional. Delete the file or folder to remove the theme.
+Each shipped theme lists its palette at the top of `index.tsx` and keeps its UI parts in `components/`. Theme picker thumbnails are captured automatically from your theme's own windows (no Screen Recording permission needed); exporting `preview` (picture path or JSX), `summary`, `css`, or `available` (`boolean | () => boolean`) is optional. Delete the file or folder to remove the theme.
 
 ```bash
 quickzsh theme              # open or close the picker
