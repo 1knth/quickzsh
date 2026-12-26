@@ -373,8 +373,8 @@ describe("themes", () => {
       };
 
       expect(findNode(surface(0).root, (node) => node.src === "/Notes.app")).toBeDefined();
-      expect(findNode(surface(0).root, (node) => node.text === "1 Notes")).toBeDefined();
-      await click(0, "2 Empty");
+      expect(findNode(surface(0).root, (node) => node.text === "Notes")).toBeDefined();
+      await click(0, "Empty");
       await click(0, "Arrange");
       expect(findNode(surface(1).root, (node) => node.text === "⌥ W")).toBeDefined();
       expect(findNode(surface(1).root, (node) => node.text === "Fill the screen")).toBeUndefined();
@@ -439,10 +439,10 @@ describe("themes", () => {
       await flush();
       const dock = lastCommit(messages)!.surfaces[0]!;
       expect(findNode(dock.root, (node) => node.text === "1")).toBeDefined();
-      expect(findNode(dock.root, (node) => node.text === "2 web")).toBeDefined();
-      expect(findNode(dock.root, (node) => node.text === "1 Empty")).toBeUndefined();
+      expect(findNode(dock.root, (node) => node.text === "web")).toBeDefined();
+      expect(findNode(dock.root, (node) => node.text === "Empty")).toBeUndefined();
       expect(findNode(dock.root, (node) => node.text === "Arrange")).toBeUndefined();
-      const secondCard = findNode(dock.root, (node) => Boolean(node.onClick) && hasText(node, "2 web"))!;
+      const secondCard = findNode(dock.root, (node) => Boolean(node.onClick) && hasText(node, "web"))!;
       await handleMessage({ type: "event", surfaceId: dock.id, handlerId: secondCard.onClick! });
       expect(calls).toEqual(["workspace 2:web"]);
 

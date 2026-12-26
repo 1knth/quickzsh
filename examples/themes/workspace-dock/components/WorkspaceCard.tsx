@@ -64,8 +64,9 @@ export function WorkspaceCard({
   onFocusWindow: (id: number) => void;
 }) {
   const { label, name, focused, urgent, windows } = workspace;
-  const detail = name.split(":")[1] ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
-  const caption = detail ? `${label} ${detail}` : label;
+  const customName = name.startsWith(`${label}:`) ? name.slice(label.length + 1) : undefined;
+  const detail = customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
+  const captionColor = urgent ? colors.warning : focused ? colors.text : colors.mutedText;
 
   return (
     <Column
@@ -89,14 +90,16 @@ export function WorkspaceCard({
           onFocusWindow={onFocusWindow}
         />
       </Row>
-      <Text
-        size={11.5}
-        weight="medium"
-        color={urgent ? colors.warning : focused ? colors.text : colors.mutedText}
-        maxWidth={CARD_WIDTH - 10}
-      >
-        {caption}
-      </Text>
+      <Row align="center" gap={4}>
+        <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} tabular>
+          {label}
+        </Text>
+        {detail && (
+          <Text size={11.5} weight="medium" color={captionColor} maxWidth={CARD_WIDTH - 14 - label.length * 7}>
+            {detail}
+          </Text>
+        )}
+      </Row>
     </Column>
   );
 }
