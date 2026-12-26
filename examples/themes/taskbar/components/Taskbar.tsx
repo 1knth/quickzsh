@@ -4,7 +4,6 @@ import {
   controlWindow,
   Icon,
   Image,
-  requestWindowAccess,
   Row,
   Spacer,
   Stack,
@@ -25,7 +24,7 @@ import type { TaskbarColors } from "..";
 import { openPath, useTaskbarApps, type TaskbarApp } from "../apps";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
 import { ControlCenter } from "./ControlCenter";
-import { AppMenu, StartMenu, WindowList } from "./Popups";
+import { AccessPrompt, AppMenu, StartMenu, WindowList } from "./Popups";
 
 const EDGE = 6;
 const START_WIDTH = 44;
@@ -40,6 +39,7 @@ const HOVER_CLOSE_MS = 250;
 type Popup =
   | { kind: "start" }
   | { kind: "tray" }
+  | { kind: "access" }
   | { kind: "windows"; path: string }
   | { kind: "menu"; path: string; windowId?: number };
 
@@ -293,10 +293,10 @@ export function Taskbar({
                 gap={6}
                 paddingX={10}
                 radius={8}
-                background={colors.selected}
-                hover={{ background: colors.hover }}
+                background={popup?.kind === "access" ? colors.selected : colors.hover}
+                hover={{ background: colors.selected }}
                 press={{ scale: 0.96 }}
-                onClick={requestWindowAccess}
+                onClick={() => show(popup?.kind === "access" ? null : { kind: "access" })}
               >
                 <Icon name="macwindow.badge.plus" size={12} color={accentColor} />
                 <Text size={12} weight="medium" color={colors.text}>
@@ -353,6 +353,9 @@ export function Taskbar({
         />
       )}
       {popup?.kind === "start" && <StartMenu marginY={height + 6} colors={colors} onClose={() => show(null)} />}
+      {popup?.kind === "access" && !trusted && (
+        <AccessPrompt marginY={height + 6} accent={accentColor} colors={colors} onClose={() => show(null)} />
+      )}
       {popup?.kind === "tray" && (
         <ControlCenter
           at="bottom-right"

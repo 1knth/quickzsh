@@ -7,7 +7,9 @@ import {
   Icon,
   Image,
   placeWindow,
+  requestWindowAccess,
   Row,
+  Spacer,
   Stack,
   Surface,
   Text,
@@ -21,6 +23,7 @@ import { openSettings } from "../system";
 
 const LIST_WIDTH = 300;
 const MENU_WIDTH = 232;
+const ACCESS_WIDTH = 328;
 const MAX_LISTED_WINDOWS = 14;
 const FILL: WindowFrame = [0, 0, 1, 1];
 
@@ -477,5 +480,100 @@ export function StartMenu({
         />
       </Column>
     </Panel>
+  );
+}
+
+const ACCESS_STEPS = [
+  "Click Open Accessibility below.",
+  "Turn on QuickZsh (choose All Applications if asked).",
+  "If QuickZsh is already on, toggle it off and back on.",
+];
+
+export function AccessPrompt({
+  marginY,
+  accent,
+  colors,
+  onClose,
+}: {
+  marginY: number;
+  accent: string;
+  colors: TaskbarColors;
+  onClose: () => void;
+}) {
+  return (
+    <Surface
+      id="taskbar-access"
+      anchor="bottom-right"
+      screen="primary"
+      marginX={12}
+      marginY={marginY}
+      width={ACCESS_WIDTH}
+      level="status"
+      radius={14}
+      background={colors.menus}
+      blur="hud"
+      borderColor={colors.lines}
+      borderWidth={1}
+      shadow
+      rememberPosition={false}
+      enter="slide-up"
+      exit="fade"
+      onClickOutside={onClose}
+    >
+      <Column padding={14} gap={10} align="stretch">
+        <Row align="center" gap={8}>
+          <Icon name="macwindow.badge.plus" size={14} weight="semibold" color={accent} />
+          <Text size={13.5} weight="semibold" color={colors.text}>
+            Allow window control
+          </Text>
+        </Row>
+        <Text size={12} color={colors.mutedText} maxWidth={ACCESS_WIDTH - 28} maxLines={4}>
+          The taskbar uses macOS Accessibility to list each app’s windows and let you minimize, focus, close, or snap them.
+        </Text>
+        <Column gap={5} padding={10} radius={9} background={colors.hover} align="stretch">
+          {ACCESS_STEPS.map((step, index) => (
+            <Row key={String(index)} align="start" gap={8}>
+              <Text size={12} weight="semibold" color={accent} width={14}>
+                {`${index + 1}.`}
+              </Text>
+              <Text size={12} color={colors.text} maxWidth={ACCESS_WIDTH - 68} maxLines={2}>
+                {step}
+              </Text>
+            </Row>
+          ))}
+        </Column>
+        <Row align="center" gap={8}>
+          <Spacer />
+          <Stack
+            height={28}
+            paddingX={12}
+            radius={8}
+            background={colors.hover}
+            hover={{ background: colors.selected }}
+            press={{ scale: 0.96 }}
+            onClick={onClose}
+          >
+            <Text size={12} weight="medium" color={colors.text}>
+              Not now
+            </Text>
+          </Stack>
+          <Stack
+            height={28}
+            paddingX={12}
+            radius={8}
+            background={accent}
+            press={{ scale: 0.96 }}
+            onClick={() => {
+              requestWindowAccess();
+              onClose();
+            }}
+          >
+            <Text size={12} weight="semibold" color="#ffffff">
+              Open Accessibility
+            </Text>
+          </Stack>
+        </Row>
+      </Column>
+    </Surface>
   );
 }

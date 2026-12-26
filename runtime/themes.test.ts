@@ -583,6 +583,29 @@ describe("taskbar", () => {
     expect(50 + totalAppWidth + 440).toBeLessThanOrEqual(1512);
   });
 
+  test("clicking Allow window control explains Accessibility before requesting access", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
+    await flush();
+    await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: false, apps: [notes] } } });
+    await flush();
+
+    const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+    const accessBtn = findNode(bar.root, (node) => Boolean(node.onClick) && hasText(node, "Allow window control"))!;
+    await handleMessage({ type: "event", surfaceId: "taskbar", handlerId: accessBtn.onClick! });
+    await flush();
+    expect(messages.filter((m) => m.type === "window")).toEqual([]);
+
+    const prompt = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar-access")!;
+    expect(prompt).toBeDefined();
+    const openBtn = findNode(prompt.root, (node) => Boolean(node.onClick) && hasText(node, "Open Accessibility"))!;
+    await handleMessage({ type: "event", surfaceId: "taskbar-access", handlerId: openBtn.onClick! });
+    await flush();
+    expect(messages).toContainEqual({ type: "window", action: "request-access" });
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-access")).toBe(false);
+  });
+
   test("right-clicking opens a menu that places the window", async () => {
     const { messages, button } = await clickNotes(notes);
     await handleMessage({ type: "event", handlerId: button.onRightClick });
