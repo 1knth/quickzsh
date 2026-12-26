@@ -69,13 +69,15 @@ test("the lines to replace match the shipped files", () => {
   expect(readFileSync(file, "utf8")).toContain(`const color = "${STARTING_COLOR}";`);
 });
 
-test("a copied theme counts once it has been edited", () => {
+test("a copied theme counts once any file in it has been edited", () => {
   const copy = join(configDir, "themes", "mybar");
   cpSync(join(configDir, "themes", "taskbar"), copy, { recursive: true });
+  cpSync(join(configDir, "themes", "home"), join(configDir, "themes", "home copy"), { recursive: true });
+  writeFileSync(join(configDir, "themes", "notes.txt"), "not a theme\n");
   show();
   expect(isDone("Make your own theme")).toBe(false);
   unmount();
-  writeFileSync(join(copy, "index.tsx"), "export default () => null;\n");
+  writeFileSync(join(copy, "components", "Taskbar.tsx"), "export function Taskbar() { return null; }\n");
   show();
   expect(isDone("Make your own theme")).toBe(true);
 });
