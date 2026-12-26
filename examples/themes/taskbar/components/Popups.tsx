@@ -1,11 +1,9 @@
-/** @jsxImportSource quickzsh */
 import { existsSync } from "node:fs";
 import {
   Box,
   Column,
   controlApp,
   controlWindow,
-  createContext,
   Icon,
   Image,
   placeWindow,
@@ -13,16 +11,13 @@ import {
   Stack,
   Surface,
   Text,
-  useContext,
   type Child,
   type WindowFrame,
   type WindowSnapshot,
 } from "quickzsh";
-import { TASKBAR_COLORS, type BarColors } from "./colors";
-import { openSettings } from "./system";
-import { openPath, type TaskbarApp } from "./taskbar-apps";
-
-export const TaskbarColors = createContext<BarColors>(TASKBAR_COLORS);
+import type { TaskbarColors } from "..";
+import { openPath, type TaskbarApp } from "../apps";
+import { openSettings } from "../system";
 
 const LIST_WIDTH = 300;
 const MENU_WIDTH = 232;
@@ -45,6 +40,7 @@ function Panel({
   x,
   marginY,
   width,
+  colors,
   onClose,
   children,
 }: {
@@ -52,10 +48,10 @@ function Panel({
   x: number;
   marginY: number;
   width: number;
+  colors: TaskbarColors;
   onClose?: () => void;
   children?: Child;
 }) {
-  const colors = useContext(TaskbarColors);
   return (
     <Surface
       id={id}
@@ -87,16 +83,25 @@ function MenuRow({
   icon,
   label,
   color,
+  colors,
   onClick,
 }: {
   icon: string;
   label: string;
   color?: string;
+  colors: TaskbarColors;
   onClick: () => void;
 }) {
-  const colors = useContext(TaskbarColors);
   return (
-    <Row height={30} align="center" gap={10} paddingX={9} radius={7} hover={{ background: colors.hover }} onClick={onClick}>
+    <Row
+      height={30}
+      align="center"
+      gap={10}
+      paddingX={9}
+      radius={7}
+      hover={{ background: colors.hover }}
+      onClick={onClick}
+    >
       <Icon name={icon} width={18} size={13} color={color ?? colors.text} />
       <Text size={12.5} color={color ?? colors.text} maxWidth={170}>
         {label}
@@ -105,13 +110,19 @@ function MenuRow({
   );
 }
 
-function Divider() {
-  const colors = useContext(TaskbarColors);
+function Divider({ colors }: { colors: TaskbarColors }) {
   return <Box height={1} background={colors.lines} />;
 }
 
-function WindowButton({ icon, onClick }: { icon: string; onClick: () => void }) {
-  const colors = useContext(TaskbarColors);
+function WindowButton({
+  icon,
+  colors,
+  onClick,
+}: {
+  icon: string;
+  colors: TaskbarColors;
+  onClick: () => void;
+}) {
   return (
     <Stack width={26} height={26} radius={6} hover={{ background: colors.selected }} onClick={onClick}>
       <Icon name={icon} size={10.5} weight="semibold" color={colors.mutedText} />
@@ -125,6 +136,7 @@ export function WindowList({
   screenWidth,
   marginY,
   accent,
+  colors,
   onHoverStart,
   onHoverEnd,
   onMenu,
@@ -135,16 +147,22 @@ export function WindowList({
   screenWidth: number;
   marginY: number;
   accent: string;
+  colors: TaskbarColors;
   onHoverStart: () => void;
   onHoverEnd: () => void;
   onMenu: (windowId: number) => void;
   onClose: () => void;
 }) {
-  const colors = useContext(TaskbarColors);
   const windows = app.running?.windows ?? [];
   const width = windows.length > 0 ? LIST_WIDTH : Math.min(LIST_WIDTH, app.name.length * 8 + 30);
   return (
-    <Panel id="taskbar-windows" x={centeredLeft(center, width, screenWidth)} marginY={marginY} width={width}>
+    <Panel
+      id="taskbar-windows"
+      x={centeredLeft(center, width, screenWidth)}
+      marginY={marginY}
+      width={width}
+      colors={colors}
+    >
       <Column padding={6} gap={2} align="stretch" onHoverStart={onHoverStart} onHoverEnd={onHoverEnd}>
         <Row height={22} align="center" justify={windows.length > 0 ? "start" : "center"} paddingX={8}>
           <Text size={12} weight="semibold" color={windows.length > 0 ? colors.mutedText : colors.text} maxWidth={250}>
@@ -178,10 +196,11 @@ export function WindowList({
               </Row>
               <WindowButton
                 icon={window.minimized ? "arrow.up" : "minus"}
+                colors={colors}
                 onClick={() => controlWindow(window.id, window.minimized ? "focus" : "minimize")}
               />
-              <WindowButton icon="square" onClick={() => placeWindow(window.id, FILL)} />
-              <WindowButton icon="xmark" onClick={() => controlWindow(window.id, "close")} />
+              <WindowButton icon="square" colors={colors} onClick={() => placeWindow(window.id, FILL)} />
+              <WindowButton icon="xmark" colors={colors} onClick={() => controlWindow(window.id, "close")} />
             </Row>
           );
         })}
@@ -197,8 +216,7 @@ export function WindowList({
   );
 }
 
-function LayoutPicker({ onPick }: { onPick: (frame: WindowFrame) => void }) {
-  const colors = useContext(TaskbarColors);
+function LayoutPicker({ colors, onPick }: { colors: TaskbarColors; onPick: (frame: WindowFrame) => void }) {
   const rows = [LAYOUTS.slice(0, 4), LAYOUTS.slice(4)];
   return (
     <Column gap={4} align="stretch">
@@ -230,6 +248,7 @@ export function AppMenu({
   screenWidth,
   marginY,
   hasSecondDisplay,
+  colors,
   onTogglePin,
   onClose,
 }: {
@@ -239,10 +258,10 @@ export function AppMenu({
   screenWidth: number;
   marginY: number;
   hasSecondDisplay: boolean;
+  colors: TaskbarColors;
   onTogglePin: () => void;
   onClose: () => void;
 }) {
-  const colors = useContext(TaskbarColors);
   const { running } = app;
   const windows = running?.windows ?? [];
   const choose = (action: () => void) => () => {
@@ -260,6 +279,7 @@ export function AppMenu({
       x={centeredLeft(center, MENU_WIDTH, screenWidth)}
       marginY={marginY}
       width={MENU_WIDTH}
+      colors={colors}
       onClose={onClose}
     >
       <Column padding={6} gap={3} align="stretch">
@@ -272,6 +292,7 @@ export function AppMenu({
         {window && (
           <Column gap={3} align="stretch">
             <LayoutPicker
+              colors={colors}
               onPick={(frame) => {
                 placeWindow(window.id, frame);
                 onClose();
@@ -280,49 +301,82 @@ export function AppMenu({
             <MenuRow
               icon="arrow.up.left.and.arrow.down.right"
               label={window.fullscreen ? "Exit full screen" : "Full screen"}
+              colors={colors}
               onClick={choose(() => controlWindow(window.id, "fullscreen"))}
             />
             {hasSecondDisplay && (
               <MenuRow
                 icon="display.2"
                 label="Move to next display"
+                colors={colors}
                 onClick={choose(() => controlWindow(window.id, "next-display"))}
               />
             )}
             <MenuRow
               icon="xmark"
               label="Close window"
+              colors={colors}
               onClick={choose(() => controlWindow(window.id, "close"))}
             />
             {windows.length > 1 && (
-              <MenuRow icon="minus" label="Minimize all windows" onClick={forEachWindow("minimize")} />
+              <MenuRow
+                icon="minus"
+                label="Minimize all windows"
+                colors={colors}
+                onClick={forEachWindow("minimize")}
+              />
             )}
             {windows.length > 1 && (
-              <MenuRow icon="xmark.square" label="Close all windows" onClick={forEachWindow("close")} />
+              <MenuRow
+                icon="xmark.square"
+                label="Close all windows"
+                colors={colors}
+                onClick={forEachWindow("close")}
+              />
             )}
           </Column>
         )}
-        <Divider />
-        {!running && <MenuRow icon="arrow.up.forward.app" label="Open" onClick={choose(() => openPath(app.path))} />}
+        <Divider colors={colors} />
+        {!running && (
+          <MenuRow
+            icon="arrow.up.forward.app"
+            label="Open"
+            colors={colors}
+            onClick={choose(() => openPath(app.path))}
+          />
+        )}
         <MenuRow
           icon={app.pinned ? "pin.slash" : "pin"}
           label={app.pinned ? "Unpin from taskbar" : "Pin to taskbar"}
+          colors={colors}
           onClick={choose(onTogglePin)}
         />
-        <MenuRow icon="folder" label="Show in Finder" onClick={choose(() => openPath("-R", app.path))} />
+        <MenuRow
+          icon="folder"
+          label="Show in Finder"
+          colors={colors}
+          onClick={choose(() => openPath("-R", app.path))}
+        />
         {running && (
           <Column gap={3} align="stretch">
             <MenuRow
               icon={running.hidden ? "eye" : "eye.slash"}
               label={running.hidden ? "Show" : "Hide"}
+              colors={colors}
               onClick={choose(() => controlApp(running.pid, running.hidden ? "unhide" : "hide"))}
             />
-            <Divider />
-            <MenuRow icon="power" label="Quit" onClick={choose(() => controlApp(running.pid, "quit"))} />
+            <Divider colors={colors} />
+            <MenuRow
+              icon="power"
+              label="Quit"
+              colors={colors}
+              onClick={choose(() => controlApp(running.pid, "quit"))}
+            />
             <MenuRow
               icon="exclamationmark.octagon"
               label="Force quit"
               color={colors.warning}
+              colors={colors}
               onClick={choose(() => controlApp(running.pid, "force-quit"))}
             />
           </Column>
@@ -336,40 +390,91 @@ function sendLoginWindowEvent(code: string) {
   Bun.spawn(["osascript", "-e", `tell application "loginwindow" to «event ${code}»`]);
 }
 
-export function StartMenu({ marginY, onClose }: { marginY: number; onClose: () => void }) {
+export function StartMenu({
+  marginY,
+  colors,
+  onClose,
+}: {
+  marginY: number;
+  colors: TaskbarColors;
+  onClose: () => void;
+}) {
   const launcher = ["/System/Applications/Apps.app", "/System/Applications/Launchpad.app"].find(existsSync)!;
   const choose = (action: () => void) => () => {
     action();
     onClose();
   };
   return (
-    <Panel id="taskbar-start" x={6} marginY={marginY} width={MENU_WIDTH} onClose={onClose}>
+    <Panel id="taskbar-start" x={6} marginY={marginY} width={MENU_WIDTH} colors={colors} onClose={onClose}>
       <Column padding={6} gap={3} align="stretch">
-        <MenuRow icon="square.grid.3x3.fill" label="All apps" onClick={choose(() => openPath(launcher))} />
+        <MenuRow
+          icon="square.grid.3x3.fill"
+          label="All apps"
+          colors={colors}
+          onClick={choose(() => openPath(launcher))}
+        />
         <MenuRow
           icon="rectangle.3.group"
           label="Mission Control"
+          colors={colors}
           onClick={choose(() => openPath("-a", "Mission Control"))}
         />
-        <MenuRow icon="folder" label="Home folder" onClick={choose(() => openPath(process.env.HOME!))} />
-        <MenuRow icon="arrow.down.circle" label="Downloads" onClick={choose(() => openPath(`${process.env.HOME}/Downloads`))} />
-        <MenuRow icon="trash" label="Trash" onClick={choose(() => openPath(`${process.env.HOME}/.Trash`))} />
-        <Divider />
-        <MenuRow icon="gearshape" label="System Settings" onClick={choose(() => openSettings())} />
+        <MenuRow
+          icon="folder"
+          label="Home folder"
+          colors={colors}
+          onClick={choose(() => openPath(process.env.HOME!))}
+        />
+        <MenuRow
+          icon="arrow.down.circle"
+          label="Downloads"
+          colors={colors}
+          onClick={choose(() => openPath(`${process.env.HOME}/Downloads`))}
+        />
+        <MenuRow
+          icon="trash"
+          label="Trash"
+          colors={colors}
+          onClick={choose(() => openPath(`${process.env.HOME}/.Trash`))}
+        />
+        <Divider colors={colors} />
+        <MenuRow
+          icon="gearshape"
+          label="System Settings"
+          colors={colors}
+          onClick={choose(() => openSettings())}
+        />
         <MenuRow
           icon="waveform.path.ecg"
           label="Activity Monitor"
+          colors={colors}
           onClick={choose(() => openPath("-a", "Activity Monitor"))}
         />
-        <Divider />
-        <MenuRow icon="moon" label="Sleep" onClick={choose(() => Bun.spawn(["pmset", "sleepnow"]))} />
+        <Divider colors={colors} />
+        <MenuRow
+          icon="moon"
+          label="Sleep"
+          colors={colors}
+          onClick={choose(() => Bun.spawn(["pmset", "sleepnow"]))}
+        />
         <MenuRow
           icon="rectangle.portrait.and.arrow.right"
           label="Log out…"
+          colors={colors}
           onClick={choose(() => sendLoginWindowEvent("aevtlogo"))}
         />
-        <MenuRow icon="arrow.clockwise" label="Restart…" onClick={choose(() => sendLoginWindowEvent("aevtrrst"))} />
-        <MenuRow icon="power" label="Shut down…" onClick={choose(() => sendLoginWindowEvent("aevtrsdn"))} />
+        <MenuRow
+          icon="arrow.clockwise"
+          label="Restart…"
+          colors={colors}
+          onClick={choose(() => sendLoginWindowEvent("aevtrrst"))}
+        />
+        <MenuRow
+          icon="power"
+          label="Shut down…"
+          colors={colors}
+          onClick={choose(() => sendLoginWindowEvent("aevtrsdn"))}
+        />
       </Column>
     </Panel>
   );

@@ -5,8 +5,9 @@ import { dirname, join } from "node:path";
 import { setBaseCss, setThemeCss } from "../css";
 import { jsx, type Child, type ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
-import { setMenuBar, useControl, useHotkeys, useState } from "../reconciler";
+import { setMenuBar, useControl, useEffect, useHotkeys, useState } from "../reconciler";
 import { WidgetProblem } from "../widgets";
+import { subscribeWindowManagerRegistry } from "../wm";
 import { Pill } from "./Kit";
 
 const PADDING = 20;
@@ -54,6 +55,7 @@ export interface Theme {
   summary?: string;
   preview?: string | Child;
   css?: string;
+  available?: boolean | (() => boolean);
 }
 
 export interface ThemeProblem {
@@ -146,11 +148,17 @@ export function Themes({
   const [activeId, setActiveId] = useState(() => (existsSync(stateFile) ? readFileSync(stateFile, "utf8").trim() : ""));
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState(0);
+  const [, setRegistryVersion] = useState(0);
 
-  const themes = installedThemes;
+  useEffect(() => subscribeWindowManagerRegistry(() => setRegistryVersion((version) => version + 1)), []);
+
+  const themes = installedThemes.filter((theme) =>
+    typeof theme.available === "function" ? theme.available() : theme.available !== false,
+  );
   const current =
     themes.find(({ id }) => id === activeId) ?? themes.find(({ id }) => id === initial) ?? themes[0];
   const currentIndex = current ? themes.indexOf(current) : 0;
+  const clampedSelected = themes.length > 0 ? Math.min(selected, themes.length - 1) : 0;
 
   setBaseCss(PICKER_CSS);
   setThemeCss(current?.css ?? "");
@@ -172,12 +180,16 @@ export function Themes({
   };
 
   const choose = () => {
-    const theme = themes[selected];
+    const theme = themes[clampedSelected];
     return theme ? switchTo(theme) : "no themes";
   };
 
   const move = (step: number) => {
-    const from = open ? selected : currentIndex;
+    if (themes.length === 0) {
+      setOpen(true);
+      return;
+    }
+    const from = open ? clampedSelected : currentIndex;
     setSelected((from + step + themes.length) % themes.length);
     setOpen(true);
   };
@@ -242,13 +254,15 @@ export function Themes({
           onClickOutside={close}
         >
           <Row padding={PADDING} gap={GAP}>
-            {themes.length === 0 && <Text className="name">No themes yet. Add a .tsx file to your themes folder.</Text>}
+            {themes.length === 0 && (
+              <Text className="name">No themes yet. Add a theme folder or .tsx file to your themes folder.</Text>
+            )}
             {themes.map((theme, index) => (
               <Card
                 key={theme.id}
                 theme={theme}
                 active={theme === current}
-                selected={index === selected}
+                selected={index === clampedSelected}
                 onClick={() => switchTo(theme)}
               />
             ))}

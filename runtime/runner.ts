@@ -106,6 +106,7 @@ function findThemeFiles(): { id: string; path: string }[] {
   if (!existsSync(themesDir)) return [];
   const found: { id: string; path: string }[] = [];
   for (const entry of readdirSync(themesDir, { withFileTypes: true })) {
+    if (entry.name.startsWith(".") || entry.name.startsWith("_")) continue;
     const path = join(themesDir, entry.name);
     if (entry.isDirectory()) {
       const index = readdirSync(path).find((file) => /^index\.[jt]sx?$/.test(file));
@@ -129,7 +130,7 @@ async function loadThemes() {
         continue;
       }
       const Component = typeof exported === "function" ? exported : () => exported;
-      themes.push({ id, Component, summary, preview, css });
+      themes.push({ id, Component, summary, preview, css, available });
     } catch (error) {
       sendToHost({ type: "log", level: "warn", message: `Theme '${id}' failed to load: ${Bun.inspect(error)}` });
       problems.push({ id, problem: describeError(error) });

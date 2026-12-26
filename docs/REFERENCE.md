@@ -8,7 +8,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 - [Style props](#style-props)
 - [Colors](#colors)
 - [Hooks](#hooks)
-- [Ready-made parts](#ready-made-parts)
+- [Shipped themes](#shipped-themes)
 - [CSS](#css)
 - [Chainable builder API](#chainable-builder-api)
 - [Environment variables](#environment-variables)
@@ -205,17 +205,16 @@ When a window manager reports full screen, QuickZsh hides surfaces with `showInF
 
 To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
-## Ready-made parts
+## Shipped themes
 
-Import these from `"quickzsh/parts"`. For the names you can use in `colors`, see the starter theme with the same bar, such as `themes/taskbar.tsx`.
+Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` with `index.tsx` and its UI files in `components/`:
 
-| Part | Props |
-| --- | --- |
-| `Taskbar` | `height` (`44`), `hideDock` (`false`), `colors` |
-| `HomeBar` | `height` (`30`), `colors` |
-| `FloatBar` | `colors` |
-| `WorkspaceDock` | `hideDock` (`false`), `colors`. Needs a window manager |
-| `NotchIsland` | See [Notch island](NOTCH_ISLAND.md#configuration) |
+| Theme | Folder | Components |
+| --- | --- | --- |
+| Home | `themes/home/` | `HomeBar`, `ControlCenter`, `NotchIsland` |
+| Float | `themes/float/` | `FloatBar`, `ControlCenter` |
+| Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter` |
+| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu` (shown when a window manager is available) |
 
 ## CSS
 

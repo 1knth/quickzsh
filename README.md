@@ -74,22 +74,12 @@ Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it 
 - **Home:** Notch island and a teal bottom bar with a Control Center.
 - **Float:** Top bar split around the MacBook notch, with a live CPU graph.
 - **Taskbar:** App buttons, window menus and a tray along the bottom.
-- **Workspace dock:** Clickable cards for your workspaces and their windows. Listed only when [ring-wm](https://github.com/1knth/ring-wm) is installed.
+- **Workspace dock:** Clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm) or any linked window manager is available.
 
-A theme is one `.tsx` or `.jsx` file in `~/.config/quickzsh/themes/` that exports a component. Create the file, save it, and it is in the picker, named after the file. There is nothing to import or register. This is a complete theme:
-
-```tsx
-// ~/.config/quickzsh/themes/mine.tsx
-import { Taskbar } from "quickzsh/parts";
-
-export default function Mine() {
-  return <Taskbar height={52} colors={{ bar: "#2b1d3a" }} />;
-}
-```
-
-`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock` and `NotchIsland`. Use those, or draw your own:
+Each shipped theme owns its own folder in `~/.config/quickzsh/themes/` (`index.tsx` plus its `components/`), so you can read, edit, or duplicate any theme directly. A theme can also be a single `.tsx` or `.jsx` file in `themes/` that exports a component. Save it and it appears in the picker, named after the file or folder, with nothing to import or register:
 
 ```tsx
+// ~/.config/quickzsh/themes/minimal.tsx
 import { Row, Surface, Text, useClock } from "quickzsh";
 
 export default function Minimal() {
@@ -106,7 +96,7 @@ export default function Minimal() {
 
 **Placing it:** `anchor` picks an edge or corner, and `marginX`/`marginY` (default `16`) set the gap from it. For an exact spot use `x` and `y`, which count from the top-left of the screen. See [Choose where a window goes](docs/GETTING_STARTED.md#choose-where-a-window-goes).
 
-The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. To hide a theme when an app it needs is missing, export `available` as `false`. To split a theme into several files, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
+Each shipped theme lists its palette at the top of `index.tsx` and keeps its UI parts in `components/`. A theme can also export a `summary`, a `preview` (picture path or JSX), `css`, and `available` (a boolean or `() => boolean`), all optional. Delete the file or folder to remove the theme.
 
 ```bash
 quickzsh theme              # open or close the picker

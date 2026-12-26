@@ -11,6 +11,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `useMedia()` gives your own widgets the same information and controls.
 - `quickzsh doctor` says whether media controls are on.
 
+### Changed
+- Each shipped theme (`home`, `float`, `taskbar`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.
+- **Workspace dock** is now available whenever `ring-wm` or any linked window manager connector is active, and adapts when a connector does not report per-workspace windows or layout commands.
+- A theme's `available` export can now be a function `() => boolean` that reacts to window manager registration changes.
+
+### Fixed
+- Clicking an open app icon in the Taskbar now reliably re-minimizes it, including after restoring from minimized or hidden state and on macOS 27.3+.
+
 ## 0.4.3 - 2026-12-24
 
 ### Fixed

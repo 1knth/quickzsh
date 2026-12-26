@@ -1,4 +1,3 @@
-/** @jsxImportSource quickzsh */
 import {
   Box,
   Column,
@@ -17,8 +16,8 @@ import {
   type Child,
   type ScreenTarget,
 } from "quickzsh";
-import type { AccentColors } from "./colors";
-import { batteryIcon, openSettings, setVolume, speakerIcon, toggleMute } from "./system";
+import type { HomeColors } from "..";
+import { batteryIcon, openSettings, setVolume, speakerIcon, toggleMute } from "../system";
 
 const PANEL_WIDTH = 316;
 const CONTENT_WIDTH = PANEL_WIDTH - 24;
@@ -45,7 +44,7 @@ function ToggleRow({
   title: string;
   detail: string;
   on: boolean;
-  colors: AccentColors;
+  colors: HomeColors;
   onClick: () => void;
 }) {
   return (
@@ -92,7 +91,7 @@ function StatItem({
   value: string;
   detail: string;
   alert?: boolean;
-  colors: AccentColors;
+  colors: HomeColors;
 }) {
   return (
     <Column flex={1} align="center" gap={3}>
@@ -122,7 +121,7 @@ export function ControlCenter({
   at: "top-right" | "bottom-right";
   marginY: number;
   screen?: ScreenTarget;
-  colors: AccentColors;
+  colors: HomeColors;
   onClose: () => void;
 }) {
   const audio = useAudio();
