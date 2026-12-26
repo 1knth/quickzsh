@@ -241,7 +241,8 @@ final class WindowMonitor {
                 Self.logAXError("minimize", pid: pid, windowId: window.snapshot.id, error: status)
             }
         case "close":
-            if let closeButton = copyValue(element, kAXCloseButtonAttribute) {
+            if let closeButton = copyValue(element, kAXCloseButtonAttribute),
+               CFGetTypeID(closeButton) == AXUIElementGetTypeID() {
                 let status = AXUIElementPerformAction(closeButton as! AXUIElement, kAXPressAction as CFString)
                 if status != .success {
                     Self.logAXError("close", pid: pid, windowId: window.snapshot.id, error: status)
@@ -562,7 +563,9 @@ final class WindowMonitor {
             }
         }
 
-        let focusedWindow = copyValue(app.element, kAXFocusedWindowAttribute).map { $0 as! AXUIElement }
+        let focusedWindow = copyValue(app.element, kAXFocusedWindowAttribute).flatMap {
+            CFGetTypeID($0) == AXUIElementGetTypeID() ? ($0 as! AXUIElement) : nil
+        }
         let focusedWindowID = focusedWindow.flatMap(windowID(of:))
         let windowsOnActiveSpace = copyValue(app.element, kAXWindowsAttribute) as? [AXUIElement] ?? []
 
@@ -640,7 +643,8 @@ final class WindowMonitor {
     }
 
     private func size(of element: AXUIElement) -> CGSize? {
-        guard let sizeValue = copyValue(element, kAXSizeAttribute) else { return nil }
+        guard let sizeValue = copyValue(element, kAXSizeAttribute),
+              CFGetTypeID(sizeValue) == AXValueGetTypeID() else { return nil }
         var size = CGSize.zero
         guard AXValueGetValue(sizeValue as! AXValue, .cgSize, &size) else { return nil }
         return size

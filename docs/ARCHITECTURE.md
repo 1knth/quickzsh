@@ -33,7 +33,7 @@
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
 | [`runtime/components/Themes.tsx`](../runtime/components/Themes.tsx) | `<Themes>`: shows the active theme from `themes/`, the picker, and remembers the choice. |
-| [`runtime/parts/`](../runtime/parts/index.ts) | Ready-made parts for themes: `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock`, `NotchIsland` and their menus. |
+| [`runtime/parts/`](../runtime/parts/index.ts) | Backwards-compatibility re-export shim for the self-contained themes in `examples/themes/` (`home`, `float`, `taskbar`, `workspace-dock`) and `Welcome`. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in `ring-wm` connector (`ring.ts`). |
 | [`runtime/windows.ts`](../runtime/windows.ts) | Functions that focus, place and close other apps' windows, and hide or quit apps. |
 | [`runtime/media.ts`](../runtime/media.ts) | `useMedia()`: runs the bundled `mediaremote-adapter` helper through `/usr/bin/perl` once the user turns it on. `scripts/build-media-helper.sh` builds the helper from a pinned, checksummed source. |
@@ -130,5 +130,5 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 
 ## Testing & Verification Boundaries
 
-- **Automated (`bun test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching. `runtime/wm.test.ts` covers window manager connectors, `runtime/welcome.test.ts` the welcome guide, and `runtime/media.test.ts` the optional media controls.
+- **Automated (`bun test` & `swift test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching. `runtime/wm.test.ts` covers window manager connectors, `runtime/welcome.test.ts` the welcome guide, `runtime/media.test.ts` the optional media controls, and `Tests/QuickZshTests/WindowMonitorTests.swift` (`swift test`) covers Accessibility window actions, active-PID tracking, window reconciliation, and macOS 27.3+ access state.
 - **Manual:** Native AppKit/Core Animation rendering, multi-display percentage widths, edit-mode snapping, macOS Space transitions, and TCC permission prompts (`Bluetooth`, `Apple Events`) have no automated test harness and are verified on macOS hardware.

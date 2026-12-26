@@ -74,9 +74,10 @@ function saveArtwork(base64: string): string {
   return file;
 }
 
-function toTrack(payload: MediaPayload): MediaTrack | null {
-  if (!payload.title) return null;
+function toTrack(payload?: MediaPayload | null): MediaTrack | null {
+  if (!payload?.title) return null;
   const app = appName(payload.parentApplicationBundleIdentifier ?? payload.bundleIdentifier ?? "Media");
+  const parsedTimestamp = payload.timestamp ? Date.parse(payload.timestamp) : NaN;
   return {
     title: payload.title,
     artist: payload.artist || payload.album || app,
@@ -86,7 +87,7 @@ function toTrack(payload: MediaPayload): MediaTrack | null {
     progressMs: (payload.elapsedTime ?? 0) * 1000,
     durationMs: (payload.duration ?? 0) * 1000,
     playbackRate: payload.playbackRate || 1,
-    fetchedAt: payload.timestamp ? Date.parse(payload.timestamp) : Date.now(),
+    fetchedAt: Number.isFinite(parsedTimestamp) ? parsedTimestamp : Date.now(),
   };
 }
 
@@ -107,8 +108,8 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
   useEffect(() => {
     if (!running) return;
     let stopped = false;
-    let stream: ReturnType<typeof startStream>;
-    let restart: ReturnType<typeof setTimeout>;
+    let stream: ReturnType<typeof startStream> | undefined;
+    let restart: ReturnType<typeof setTimeout> | undefined;
 
     const startStream = () =>
       Bun.spawn([...helper, "stream", "--no-diff", "--debounce=150"], { stdout: "pipe", stderr: "ignore" });
@@ -122,7 +123,8 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
         const lines = (unfinishedLine + decoder.decode(chunk, { stream: true })).split("\n");
         unfinishedLine = lines.pop()!;
         for (const line of lines) {
-          const { payload } = JSON.parse(line) as { payload: MediaPayload };
+          if (!line.trim()) continue;
+          const { payload } = JSON.parse(line) as { payload?: MediaPayload | null };
           if (stopped) return;
           reported = true;
           setTrack(toTrack(payload));
@@ -135,7 +137,8 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
     };
     const run = () => {
       follow().catch(() => {
-        stream.kill();
+        if (stopped) return;
+        stream?.kill();
         setFailed(true);
       });
     };
@@ -144,7 +147,7 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
     return () => {
       stopped = true;
       clearTimeout(restart);
-      stream.kill();
+      stream?.kill();
       setTrack(null);
     };
   }, [running]);

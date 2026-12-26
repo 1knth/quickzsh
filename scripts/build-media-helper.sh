@@ -30,9 +30,9 @@ xcrun clang -dynamiclib -O2 -fobjc-arc -mmacosx-version-min=14.0 -arch arm64 -ar
   -o "${FRAMEWORK}/Versions/A/MediaRemoteAdapter"
 strip -x "${FRAMEWORK}/Versions/A/MediaRemoteAdapter"
 
-ln -s A "${FRAMEWORK}/Versions/Current"
-ln -s Versions/Current/MediaRemoteAdapter "${FRAMEWORK}/MediaRemoteAdapter"
-ln -s Versions/Current/Resources "${FRAMEWORK}/Resources"
+ln -sfn A "${FRAMEWORK}/Versions/Current"
+ln -sfn Versions/Current/MediaRemoteAdapter "${FRAMEWORK}/MediaRemoteAdapter"
+ln -sfn Versions/Current/Resources "${FRAMEWORK}/Resources"
 cat > "${FRAMEWORK}/Versions/A/Resources/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

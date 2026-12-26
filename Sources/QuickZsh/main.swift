@@ -455,10 +455,10 @@ func runDoctor() -> Int32 {
     }
 
     let appContents = URL(fileURLWithPath: runtimeDir).deletingLastPathComponent().deletingLastPathComponent().path
-    let mediaSetting = try? String(
+    let mediaSetting = (try? String(
         contentsOfFile: "\(home)/Library/Application Support/quickzsh/media-controls",
         encoding: .utf8
-    )
+    ))?.trimmingCharacters(in: .whitespacesAndNewlines)
     if !fm.fileExists(atPath: "\(appContents)/Frameworks/MediaRemoteAdapter.framework") {
         print("[info] media: optional (not included when running from source; build the app with ./scripts/install.sh)")
     } else if mediaSetting == "on" {

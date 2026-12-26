@@ -182,3 +182,16 @@ test("a stream without a length is marked live", async () => {
   await showPanel();
   await until(() => shows("LIVE"));
 });
+
+test("null payloads and blank lines clear the track without failing the helper", async () => {
+  writeFileSync(join(dir, "payload"), `\n${JSON.stringify({ type: "data", payload: null })}\n`);
+  writeFileSync(
+    paths.script,
+    `$| = 1; shift; if ($ARGV[0] eq "stream") { open(my $in, "<", "${join(dir, "payload")}"); print <$in>; sleep 60; }`,
+  );
+  turnOnBeforehand();
+  await showPanel();
+  await Bun.sleep(100);
+  expect(shows("Nothing playing")).toBe(true);
+  expect(shows("Media from other apps stopped working")).toBe(false);
+});

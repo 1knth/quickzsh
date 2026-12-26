@@ -488,7 +488,7 @@ describe("taskbar", () => {
   async function mountTaskbar() {
     setWindowManager("none");
     const messages: RuntimeMessage[] = [];
-    render(jsx(Taskbar, {}), (message) => messages.push(message));
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
     await flush();
     const pushApps = async (apps: RunningAppSnapshot[]) => {
       await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps } } });
