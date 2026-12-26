@@ -9,8 +9,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Optional: the notch's music tab can show and control YouTube, Apple Music, podcasts and other apps. It is off until you choose **Set up**, then **Turn on**, and there is nothing to install. Change it later with `quickzsh ctl island media on` or `off`. See [Media from any app](docs/NOTCH_ISLAND.md#media-from-any-app-optional).
 - `useMedia()` gives your own widgets the same information and controls.
+- `useControls()`, `setSwitch()`, `setLevel()` and `setAudioOutput()` let your own widgets show and change those settings.
 - `quickzsh doctor` says whether media controls are on.
-- **Winter 2017** theme: a notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop. It works with or without a window manager. To add it to an existing setup, copy its folder as shown in [Add the Workspace dock theme](docs/GETTING_STARTED.md#add-the-workspace-dock-theme).
+- **Winter 2017** theme: a notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop. Its control center has Wi-Fi, dark mode, Night Shift, True Tone, keep awake, screen and keyboard brightness, volume, microphone and speaker choice, and asks for no macOS permission. It works with or without a window manager. To add it to an existing setup, copy its folder as shown in [Add the Workspace dock theme](docs/GETTING_STARTED.md#add-the-workspace-dock-theme).
 - Automatic theme picker thumbnails captured directly from each theme's own windows (no Screen Recording permission needed, no hand-coded preview JSX required; exporting `preview` still overrides).
 
 ### Changed

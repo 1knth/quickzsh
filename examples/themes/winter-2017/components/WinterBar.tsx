@@ -17,11 +17,10 @@ import {
 } from "quickzsh";
 import type { WinterColors } from "..";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
-import { QuickPanel } from "./QuickPanel";
+import { ControlCenter } from "./ControlCenter";
 
 const HEIGHT = 38;
-const MARGIN = 12;
-const GAP_ABOVE = 6;
+const GAP = 8;
 const MAX_TABS = 5;
 const LAYOUTS: WindowLayout[] = ["columns", "rows", "tabbed"];
 const LAYOUT_ICONS: Record<WindowLayout, string> = {
@@ -46,7 +45,8 @@ function Pill({
   return (
     <Row
       height={26}
-      paddingX={10}
+      width={label.length === 1 ? 26 : undefined}
+      paddingX={label.length === 1 ? 0 : 9}
       radius={13}
       align="center"
       justify="center"
@@ -72,7 +72,7 @@ function Divider({ colors }: { colors: WinterColors }) {
 }
 
 export function WinterBar({ colors }: { colors: WinterColors }) {
-  const keepWindowsClear = useReservedBottom(HEIGHT + MARGIN + GAP_ABOVE);
+  const keepWindowsClear = useReservedBottom(HEIGHT + GAP * 2);
   const wm = useWindowManager();
   const { name: app } = useFrontApp();
   const battery = useBattery();
@@ -95,7 +95,7 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
         anchor="bottom"
         screen="all"
         marginX={0}
-        marginY={MARGIN}
+        marginY={GAP}
         height={HEIGHT}
         radius={HEIGHT / 2}
         level="floating"
@@ -103,9 +103,9 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
         rememberPosition={false}
         reserveSpace={keepWindowsClear}
       >
-        <Row height={HEIGHT} align="center" gap={10} paddingLeft={8} paddingRight={6}>
+        <Row height={HEIGHT} align="center" gap={GAP} paddingX={6}>
           {wm.workspaces.length > 0 && (
-            <Row align="center" gap={3} onScroll={wm.cycleWorkspace}>
+            <Row align="center" gap={2} onScroll={wm.cycleWorkspace}>
               {wm.workspaces.map((workspace) => (
                 <Pill
                   key={workspace.name}
@@ -120,7 +120,7 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
           )}
           {wm.workspaces.length > 0 && <Divider colors={colors} />}
 
-          <Row align="center" gap={4} onScroll={wm.cycleTab}>
+          <Row align="center" gap={2} onScroll={wm.cycleTab}>
             {wm.tabs.length > 0 ? (
               wm.tabs.slice(0, MAX_TABS).map((tab) => (
                 <Pill
@@ -147,29 +147,30 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
                 {app || "Desktop"}
               </Text>
             )}
-            {canSetLayout && (
-              <Row
-                width={26}
-                height={26}
-                radius={13}
-                align="center"
-                justify="center"
-                hover={{ background: colors.hover }}
-                spring="snappy"
-                onClick={() => wm.setLayout(nextLayout)}
-              >
-                <Icon name={LAYOUT_ICONS[layout]} size={12} color={colors.accent} />
-              </Row>
-            )}
           </Row>
+          {canSetLayout && <Divider colors={colors} />}
+          {canSetLayout && (
+            <Row
+              width={26}
+              height={26}
+              radius={13}
+              align="center"
+              justify="center"
+              hover={{ background: colors.hover }}
+              spring="snappy"
+              onClick={() => wm.setLayout(nextLayout)}
+            >
+              <Icon name={LAYOUT_ICONS[layout]} size={12} color={colors.accent} />
+            </Row>
+          )}
           <Divider colors={colors} />
 
           <Row
             height={26}
-            paddingX={8}
+            paddingX={9}
             radius={13}
             align="center"
-            gap={9}
+            gap={10}
             background={open ? colors.selected : "clear"}
             hover={{ background: open ? colors.selected : colors.hover }}
             spring="snappy"
@@ -209,7 +210,7 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
         </Row>
       </Surface>
       {open && (
-        <QuickPanel marginY={MARGIN + HEIGHT + 8} colors={colors} onClose={() => setOpen(false)} />
+        <ControlCenter marginY={HEIGHT + GAP * 2} colors={colors} onClose={() => setOpen(false)} />
       )}
     </>
   );

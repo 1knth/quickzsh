@@ -12,6 +12,7 @@ import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
 import * as workspaceDock from "../examples/themes/workspace-dock";
 import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
 import * as winter from "../examples/themes/winter-2017";
+import { ControlCenter } from "../examples/themes/winter-2017/components/ControlCenter";
 import { WinterBar } from "../examples/themes/winter-2017/components/WinterBar";
 import { HomePreview } from "./parts";
 import {
@@ -456,9 +457,87 @@ describe("themes", () => {
     expect(buttons).toHaveLength(1);
     await handleMessage({ type: "event", surfaceId: "winter-bar", handlerId: buttons[0]!.onClick! });
     await flush();
-    const panel = lastCommit(messages)!.surfaces.find(({ id }) => id === "winter-quick-panel")!;
+    const findPanel = () => lastCommit(messages)!.surfaces.find(({ id }) => id === "winter-control-center");
+    expect(findPanel()).toBeUndefined();
+    await handleMessage({
+      type: "system",
+      topic: "controls",
+      data: { controls: { keepAwake: false, outputs: [], outputId: 0 } },
+    });
+    await flush();
+    const panel = findPanel()!;
     expect(hasText(panel.root!, "65%")).toBe(true);
-    expect(hasText(panel.root!, "Layout")).toBe(false);
+    expect(hasText(panel.root!, "Split")).toBe(false);
+    unmount();
+  });
+
+  test("Winter control center switches settings, moves sliders and picks a speaker", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(ControlCenter, { colors: winter.colors, marginY: 54, onClose: () => {} }), (message) => messages.push(message));
+    const controls = {
+      wifiOn: true,
+      wifiSignal: 62,
+      brightness: 50,
+      keyboardBrightness: 30,
+      nightShift: false,
+      keepAwake: false,
+      inputVolume: 59,
+      outputs: [{ id: 4, name: "MacBook Air Speakers" }, { id: 9, name: "Studio Display" }],
+      outputId: 4,
+    };
+    const audio = { volume: 19, muted: false, deviceName: "MacBook Air Speakers" };
+    await handleMessage({ type: "system", topic: "controls", data: { controls } });
+    await handleMessage({ type: "system", topic: "audio", data: { audio } });
+    await handleMessage({ type: "system", topic: "appearance", data: { appearance: { dark: true, accentColor: "#007aff" } } });
+    await flush();
+
+    const panel = () => lastCommit(messages)!.surfaces[0]!;
+    const send = (handlerId: string, value?: number) =>
+      handleMessage({ type: "event", surfaceId: panel().id, handlerId, value });
+    const click = async (label: string) => {
+      const matches: UINode[] = [];
+      findNode(panel().root, (node) => {
+        if (node.onClick && hasText(node, label)) matches.push(node);
+        return false;
+      });
+      await send(matches.at(-1)!.onClick!);
+      await flush();
+    };
+    const sliders = () => {
+      const found: UINode[] = [];
+      findNode(panel().root, (node) => {
+        if (node.type === "slider") found.push(node);
+        return false;
+      });
+      return found;
+    };
+
+    expect(hasText(panel().root!, "62% signal")).toBe(true);
+    expect(hasText(panel().root!, "True Tone")).toBe(false);
+    await click("Dark mode");
+    await click("Night Shift");
+    await click("Keep awake");
+    const [brightness, keyboard, volume] = sliders();
+    await send(brightness!.onChange!, 0.8);
+    await send(keyboard!.onCommit!, 0.4);
+    await send(volume!.onChange!, 0.25);
+    await click("MacBook Air Speakers");
+    await click("Studio Display");
+    await send(sliders()[1]!.onChange!, 0.5);
+
+    const sent = messages.flatMap((message) => (message.type === "control" ? [[message.control, message.value]] : []));
+    expect(sent).toEqual([
+      ["darkMode", 0],
+      ["nightShift", 1],
+      ["keepAwake", 1],
+      ["brightness", 80],
+      ["keyboardBrightness", 40],
+      ["volume", 25],
+      ["output", 9],
+      ["inputVolume", 50],
+    ]);
+    unmount();
   });
 
   test("Winter bar focuses workspaces and windows, and cycles the layout", async () => {
