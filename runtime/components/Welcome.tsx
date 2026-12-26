@@ -377,7 +377,15 @@ export function Welcome({
   }
 
   return (
-    <Card at="right" title="Welcome to QuickZsh" icon="hand.wave" accent={color} gap={14} padding={18}>
+    <Card
+      at="right"
+      title="Welcome to QuickZsh"
+      subtitle={`This card is a widget. Its file is widgets/${base}`}
+      icon="hand.wave"
+      accent={color}
+      gap={14}
+      padding={18}
+    >
       <Row gap={18}>
         <Column width={STEP_WIDTH} height={DETAIL_HEIGHT} gap={2}>
           {steps.map((step) => (

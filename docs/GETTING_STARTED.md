@@ -50,7 +50,7 @@ QuickZsh starts with four themes:
 
 With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [add it to your themes](#add-the-workspace-dock-theme).
 
-The first install also puts a **Welcome** card at the right of the screen. It teaches the basics by having you do them, with a short recording of each step: switch themes, edit a file, make a theme, ask your agent for one, move a window, add a window manager, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
+The first install also puts a **Welcome** card at the right of the screen. The card is itself a widget, drawn by `widgets/welcome.tsx`. It teaches the basics by having you do them, with a short recording of each step: switch themes, edit a file, make a theme, ask your agent for one, move a window, add a window manager, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
 ![Switching themes with Option+P, the arrow keys and Return](../runtime/components/welcome/themes.gif)
 
