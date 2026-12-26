@@ -41,11 +41,12 @@ Opening the app creates your config, links the `quickzsh` command and starts Qui
 
 ## 3. What's on screen right now
 
-QuickZsh starts with three themes:
+QuickZsh starts with four themes:
 
 - **Home** (default): notch island, a bottom bar and a Control Center.
 - **Float**: a top bar split around the notch, with a live CPU graph.
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
+- **Winter 2017**: notch island, a misty pill bar and a clock on the desktop. The bar lists your workspaces and windows when a window manager is linked.
 
 With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [add it to your themes](#add-the-workspace-dock-theme).
 
@@ -103,6 +104,7 @@ Everything you edit lives in one folder:
 │   ├── home/                 # index.tsx + components/ (HomeBar, ControlCenter, NotchIsland)
 │   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
 │   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
+│   ├── winter-2017/          # index.tsx + components/ (WinterBar, QuickPanel, LakeClock, NotchIsland)
 │   └── workspace-dock/       # Only listed when ring-wm or a linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
@@ -318,6 +320,8 @@ Updating the app never changes your `themes/` folder. To add the theme to an exi
 ```bash
 cp -r /Applications/QuickZsh.app/Contents/Resources/examples/themes/workspace-dock ~/.config/quickzsh/themes/
 ```
+
+For Winter 2017, use `winter-2017` in place of `workspace-dock`.
 
 ## Where to go next
 

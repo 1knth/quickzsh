@@ -11,6 +11,8 @@ import { mergeApps } from "../examples/themes/taskbar/apps";
 import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
 import * as workspaceDock from "../examples/themes/workspace-dock";
 import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
+import * as winter from "../examples/themes/winter-2017";
+import { WinterBar } from "../examples/themes/winter-2017/components/WinterBar";
 import { HomePreview } from "./parts";
 import {
   forceCommit,
@@ -433,6 +435,90 @@ describe("themes", () => {
       unmount();
       unregisterWindowManager("custom-wm");
     }
+  });
+
+  test("Winter bar shows the front app and real volume without a window manager", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(WinterBar, { colors: winter.colors }), (message) => messages.push(message));
+    await handleMessage({ type: "system", topic: "frontApp", data: { frontApp: { name: "Ghostty", bundleId: "com.mitchellh.ghostty" } } });
+    await handleMessage({ type: "system", topic: "audio", data: { audio: { volume: 65, muted: false, deviceName: "Speakers" } } });
+    await flush();
+    const bar = lastCommit(messages)!.surfaces[0]!;
+    expect(bar.id).toBe("winter-bar");
+    expect(hasText(bar.root!, "Ghostty")).toBe(true);
+
+    const buttons: UINode[] = [];
+    findNode(bar.root, (node) => {
+      if (node.onClick) buttons.push(node);
+      return false;
+    });
+    expect(buttons).toHaveLength(1);
+    await handleMessage({ type: "event", surfaceId: "winter-bar", handlerId: buttons[0]!.onClick! });
+    await flush();
+    const panel = lastCommit(messages)!.surfaces.find(({ id }) => id === "winter-quick-panel")!;
+    expect(hasText(panel.root!, "65%")).toBe(true);
+    expect(hasText(panel.root!, "Layout")).toBe(false);
+  });
+
+  test("Winter bar focuses workspaces and windows, and cycles the layout", async () => {
+    const calls: string[] = [];
+    const state: WindowManagerState = {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+      layout: "columns",
+      workspaces: [
+        {
+          name: "1",
+          label: "1",
+          focused: true,
+          visible: true,
+          urgent: false,
+          windows: [
+            { id: 10, app: "Safari", pid: 1, focused: true },
+            { id: 11, app: "Notes", pid: 2, focused: false },
+          ],
+        },
+        { name: "2", label: "Mail", focused: false, visible: false, urgent: false },
+      ],
+    };
+    registerWindowManager({
+      id: "winter-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => state,
+      subscribe: (listener) => {
+        listener(state);
+        return () => {};
+      },
+      focusWorkspace: (name) => calls.push(`workspace ${name}`),
+      focusWindow: (id) => calls.push(`window ${id}`),
+      setLayout: (layout) => calls.push(`layout ${layout}`),
+    });
+    setWindowManager("winter-wm");
+    try {
+      const messages: RuntimeMessage[] = [];
+      render(jsx(WinterBar, { colors: winter.colors }), (message) => messages.push(message));
+      await flush();
+      const bar = lastCommit(messages)!.surfaces[0]!;
+      const click = async (matches: (node: UINode) => boolean) => {
+        const button = findNode(bar.root, (node) => Boolean(node.onClick) && matches(node))!;
+        await handleMessage({ type: "event", surfaceId: bar.id, handlerId: button.onClick! });
+      };
+      await click((node) => hasText(node, "Mail"));
+      await click((node) => hasText(node, "Notes"));
+      await click((node) => node.children?.length === 1 && node.children[0]!.type === "icon");
+      expect(calls).toEqual(["workspace 2", "window 11", "layout rows"]);
+    } finally {
+      unmount();
+      unregisterWindowManager("winter-wm");
+    }
+  });
+
+  test("Home and Winter 2017 ship the same notch island", () => {
+    const notch = (theme: string) =>
+      readFileSync(join(import.meta.dir, "../examples/themes", theme, "components/NotchIsland.tsx"), "utf8");
+    expect(notch("winter-2017")).toBe(notch("home"));
   });
 
   test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {

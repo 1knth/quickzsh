@@ -7,7 +7,7 @@ import { useInterval, useState } from "../reconciler";
 import { Card } from "./Kit";
 
 const STARTING_COLOR = "#34d399";
-const SHIPPED_THEMES = ["home", "float", "taskbar", "workspace-dock"];
+const SHIPPED_THEMES = ["home", "float", "taskbar", "winter-2017", "workspace-dock"];
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
 const TEXT_WIDTH = 330;
