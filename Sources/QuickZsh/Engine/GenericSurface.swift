@@ -5,12 +5,14 @@ final class GenericSurfaceController {
     let id: String
     var onEvent: ((_ surfaceId: String, _ handlerId: String, _ value: Double?) -> Void)?
     var neighborFrames: (() -> [CGRect])?
-    var onEditDragChange: ((_ isDragging: Bool) -> Void)?
+    var onDragChange: ((_ isDragging: Bool) -> Void)?
 
-    private struct EditDrag {
+    private struct WidgetDrag {
         let slotIndex: Int
+        let screen: NSScreen
+        let grabPoint: CGPoint
+        let startOrigin: CGPoint
         var pointerOrigin: CGPoint
-        var homeOrigin: CGPoint
         var snapX = SpringValue(0, config: SpringConfig.crisp.pixel)
         var snapY = SpringValue(0, config: SpringConfig.crisp.pixel)
         var isReleased = false
@@ -29,15 +31,15 @@ final class GenericSurfaceController {
     private var spaceObserver: NSObjectProtocol?
     private var moveObservers: [NSObjectProtocol] = []
     private var programmaticMove = false
-    private var editMode = false
+    private var isRaised = false
     private var wmFullscreen = false
     private var clickOutsideMonitors: [Any] = []
     private var snapGuides: SnapGuides?
-    private var editDrag: EditDrag?
-    private let editDragClock = DisplayClock()
+    private var drag: WidgetDrag?
+    private let dragClock = DisplayClock()
 
     var isMovable: Bool {
-        spec.fullscreen != true && spec.rememberPosition != false
+        spec.fullscreen != true && spec.rememberPosition != false && spec.anchor != "notch" && spec.width != .percent(1)
     }
 
     var visibleFrames: [CGRect] {
@@ -60,7 +62,7 @@ final class GenericSurfaceController {
         self.id = id
         self.spec = spec
         self.root = root
-        editDragClock.onTick = { [weak self] dt in self?.stepEditDrag(dt: dt) }
+        dragClock.onTick = { [weak self] dt in self?.stepDrag(dt: dt) }
     }
 
     func start() {
@@ -159,13 +161,17 @@ final class GenericSurfaceController {
         syncScreens()
     }
 
-    func setEditMode(_ enabled: Bool) {
-        guard editMode != enabled else { return }
-        settleEditDrag()
-        editMode = enabled
-        for slot in slots {
-            applyInteractionState(to: slot)
-        }
+    func setRaised(_ raised: Bool) {
+        isRaised = raised
+        syncElevation()
+    }
+
+    func cancelDrag() {
+        guard var drag else { return }
+        drag.snapX.set(drag.startOrigin.x - drag.pointerOrigin.x)
+        drag.snapY.set(drag.startOrigin.y - drag.pointerOrigin.y)
+        self.drag = drag
+        releaseDrag()
     }
 
     func setWindowManagerFullscreen(_ fullscreen: Bool) {
@@ -175,7 +181,7 @@ final class GenericSurfaceController {
     }
 
     func shutdown(animated: Bool = false) {
-        settleEditDrag()
+        settleDrag()
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
@@ -233,76 +239,109 @@ final class GenericSurfaceController {
         }
     }
 
-    private func dragInEditMode(slotIndex: Int, to origin: CGPoint) {
-        if editDrag?.isReleased == true { settleEditDrag() }
+    private func startDrag(slotIndex: Int, grabPoint: CGPoint) {
+        settleDrag()
         let slot = slots[slotIndex]
         let screen = targetScreens()[slotIndex]
-        let visible = slot.view.visibleFrameOnScreen
-        let insetX = visible.minX - slot.panel.frame.minX
-        let insetY = visible.minY - slot.panel.frame.minY
-        let home = frame(for: screen, size: slot.panel.frame.size)
-        let visibleHome = CGRect(x: home.minX + insetX, y: home.minY + insetY, width: visible.width, height: visible.height)
-        if editDrag == nil {
-            editDrag = EditDrag(slotIndex: slotIndex, pointerOrigin: origin, homeOrigin: home.origin)
-            snapGuides = SnapGuides(screen: screen, home: visibleHome, radius: surfaceRadius)
-            editDragClock.setDisplay(slot.displayID)
-            editDragClock.start()
-            onEditDragChange?(true)
+        let origin = slot.panel.frame.origin
+        drag = WidgetDrag(
+            slotIndex: slotIndex,
+            screen: screen,
+            grabPoint: grabPoint,
+            startOrigin: origin,
+            pointerOrigin: origin
+        )
+        snapGuides = SnapGuides(screen: screen, radius: surfaceRadius)
+        syncElevation()
+        dragClock.setDisplay(slot.displayID)
+        dragClock.start()
+        onDragChange?(true)
+    }
+
+    private func followPointer() {
+        guard var drag, !drag.isReleased else { return }
+        guard NSEvent.pressedMouseButtons & 1 == 1 else {
+            releaseDrag()
+            return
         }
-        let dragged = CGRect(x: origin.x + insetX, y: origin.y + insetY, width: visible.width, height: visible.height)
+        let slot = slots[drag.slotIndex]
+        let size = slot.panel.frame.size
+        let pointer = NSEvent.mouseLocation
+        drag.pointerOrigin = clampedFrame(
+            topLeft: CGPoint(x: pointer.x - drag.grabPoint.x, y: pointer.y - drag.grabPoint.y + size.height),
+            size: size,
+            in: drag.screen.frame
+        ).origin
+        let visible = slot.view.visibleFrameOnScreen
+        let inset = CGPoint(x: visible.minX - slot.panel.frame.minX, y: visible.minY - slot.panel.frame.minY)
+        let home = frame(for: drag.screen, size: size)
+        let dragged = CGRect(origin: drag.pointerOrigin, size: visible.size).offsetBy(dx: inset.x, dy: inset.y)
         let snap = Snap(
             dragged: dragged,
-            home: visibleHome,
-            screen: screen.visibleFrame,
+            home: CGRect(origin: home.origin, size: visible.size).offsetBy(dx: inset.x, dy: inset.y),
+            screen: drag.screen.visibleFrame,
             margin: 16,
-            neighbors: neighborFrames?() ?? []
+            neighbors: neighborFrames?() ?? [],
+            isFree: NSEvent.modifierFlags.contains(.option)
         )
-        editDrag?.pointerOrigin = origin
-        editDrag?.homeOrigin = home.origin
-        editDrag?.snapX.set(snap.frame.minX - dragged.minX)
-        editDrag?.snapY.set(snap.frame.minY - dragged.minY)
+        drag.snapX.set(snap.frame.minX - dragged.minX)
+        drag.snapY.set(snap.frame.minY - dragged.minY)
+        self.drag = drag
         snapGuides?.show(snap)
     }
 
-    private func stepEditDrag(dt: CGFloat) {
-        guard var drag = editDrag else { return }
+    private func stepDrag(dt: CGFloat) {
+        followPointer()
+        guard var drag else { return }
         let movedX = drag.snapX.step(dt: dt)
         let movedY = drag.snapY.step(dt: dt)
-        editDrag = drag
+        self.drag = drag
         moveDraggedPanel(drag)
-        if drag.isReleased && !movedX && !movedY { settleEditDrag() }
+        if drag.isReleased && !movedX && !movedY { settleDrag() }
     }
 
-    private func moveDraggedPanel(_ drag: EditDrag) {
+    private func moveDraggedPanel(_ drag: WidgetDrag) {
         slots[drag.slotIndex].panel.setFrameOrigin(CGPoint(
             x: (drag.pointerOrigin.x + drag.snapX.value).rounded(),
             y: (drag.pointerOrigin.y + drag.snapY.value).rounded()
         ))
     }
 
-    private func finishEditDrag() {
-        guard editDrag != nil else { return }
-        editDrag?.isReleased = true
+    private func releaseDrag() {
+        guard let drag, !drag.isReleased else { return }
+        self.drag?.isReleased = true
         snapGuides = nil
+        slots[drag.slotIndex].view.endHold()
+        syncElevation()
+        onDragChange?(false)
     }
 
-    private func settleEditDrag() {
-        guard var drag = editDrag else { return }
-        editDrag = nil
-        editDragClock.stop()
-        snapGuides = nil
+    private func settleDrag() {
+        releaseDrag()
+        guard var drag else { return }
+        dragClock.stop()
         drag.snapX.snap(drag.snapX.target)
         drag.snapY.snap(drag.snapY.target)
         moveDraggedPanel(drag)
+        self.drag = nil
         let slot = slots[drag.slotIndex]
-        if slot.panel.frame.origin == drag.homeOrigin {
+        if slot.panel.frame.origin == frame(for: drag.screen, size: slot.panel.frame.size).origin {
             SurfacePositionStore.removePrefix(id: positionKey(for: slot.displayID))
+        } else {
+            savePosition(of: slot)
         }
-        onEditDragChange?(false)
+    }
+
+    private func savePosition(of slot: WindowSlot) {
+        SurfacePositionStore.save(
+            key: positionKey(for: slot.displayID),
+            topLeft: CGPoint(x: slot.panel.frame.minX, y: slot.panel.frame.maxY),
+            signature: anchorSignature
+        )
     }
 
     private func teardownSlots() {
-        settleEditDrag()
+        settleDrag()
         for obs in moveObservers {
             NotificationCenter.default.removeObserver(obs)
         }
@@ -326,22 +365,29 @@ final class GenericSurfaceController {
         slot.panel.level = windowLevel()
         if !visible {
             slot.view.isDraggable = false
-            slot.view.setEditing(false)
+            slot.view.isMovable = false
             slot.view.tree.handleHover(at: nil)
             slot.view.configurePointerBehavior(clickThrough: .all, suppressMenuBar: false, displayID: slot.displayID)
             return
         }
-        let canDragInEdit = editMode && isMovable
-        let mode: ClickThroughMode = canDragInEdit
-            ? .empty
-            : (spec.clickThrough ?? (spec.fullscreen == true ? .all : .disabled))
         slot.view.isDraggable = spec.draggable == true && spec.fullscreen != true
-        slot.view.setEditing(canDragInEdit)
+        slot.view.isMovable = isMovable
         slot.view.configurePointerBehavior(
-            clickThrough: mode,
-            suppressMenuBar: !canDragInEdit && spec.suppressMenuBar == true,
+            clickThrough: spec.clickThrough ?? (spec.fullscreen == true ? .all : .disabled),
+            suppressMenuBar: spec.suppressMenuBar == true,
             displayID: slot.displayID
         )
+    }
+
+    private var isHeld: Bool {
+        drag?.isReleased == false
+    }
+
+    private func syncElevation() {
+        for slot in slots {
+            slot.panel.level = windowLevel()
+            slot.panel.hasShadow = isHeld || spec.shadow == true
+        }
     }
 
     private func setPanelFrame(_ panel: NSPanel, _ frame: CGRect) {
@@ -373,7 +419,7 @@ final class GenericSurfaceController {
     private func shouldRememberPosition(for displayID: CGDirectDisplayID) -> Bool {
         guard spec.rememberPosition != false && spec.fullscreen != true else { return false }
         let key = positionKey(for: displayID)
-        return spec.draggable == true || editMode || SurfacePositionStore.load(key: key, signature: anchorSignature) != nil
+        return spec.draggable == true || drag != nil || SurfacePositionStore.load(key: key, signature: anchorSignature) != nil
     }
 
     private func rebuildSlots() {
@@ -403,8 +449,7 @@ final class GenericSurfaceController {
                 guard let self else { return }
                 self.onEvent?(self.id, handler, value)
             }
-            view.onEditDrag = { [weak self] origin in self?.dragInEditMode(slotIndex: index, to: origin) }
-            view.onEditDragEnd = { [weak self] in self?.finishEditDrag() }
+            view.onLift = { [weak self] grabPoint in self?.startDrag(slotIndex: index, grabPoint: grabPoint) }
             panel.contentView = view
             setPanelFrame(panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
             view.update(node: root, spec: spec)
@@ -425,16 +470,11 @@ final class GenericSurfaceController {
                     forName: NSWindow.didMoveNotification,
                     object: panel,
                     queue: .main
-                ) { [weak self, weak panel] _ in
-                    guard let self, let panel, !self.programmaticMove, index < self.slots.count else { return }
-                    let activeDisplayID = self.slots[index].displayID
-                    guard self.shouldRememberPosition(for: activeDisplayID) else { return }
-                    let f = panel.frame
-                    SurfacePositionStore.save(
-                        key: self.positionKey(for: activeDisplayID),
-                        topLeft: CGPoint(x: f.minX, y: f.maxY),
-                        signature: self.anchorSignature
-                    )
+                ) { [weak self] _ in
+                    guard let self, !self.programmaticMove, self.drag == nil, index < self.slots.count else { return }
+                    let slot = self.slots[index]
+                    guard self.shouldRememberPosition(for: slot.displayID) else { return }
+                    self.savePosition(of: slot)
                 }
                 moveObservers.append(observer)
             }
@@ -453,7 +493,7 @@ final class GenericSurfaceController {
             slots[i].displayID = displayID
             let slot = slots[i]
             let size = surfaceSize(for: screen)
-            slot.panel.hasShadow = spec.shadow ?? false
+            slot.panel.hasShadow = isHeld || spec.shadow == true
             setPanelFrame(slot.panel, resolvedInitialFrame(for: screen, displayID: displayID, size: size))
             slot.view.frame = CGRect(origin: .zero, size: size)
             slot.view.tree.scale = max(screen.backingScaleFactor, 1)
@@ -571,8 +611,11 @@ final class GenericSurfaceController {
     }
 
     private func windowLevel() -> NSWindow.Level {
-        let aboveEditBackdrop = NSWindow.Level.statusBar.rawValue + 1
-        return editMode && isMovable ? NSWindow.Level(max(specLevel.rawValue, aboveEditBackdrop)) : specLevel
+        if isHeld { return DragLevel.dragged }
+        if isRaised && isMovable && specLevel.rawValue >= NSWindow.Level.floating.rawValue {
+            return NSWindow.Level(max(specLevel.rawValue, DragLevel.otherWidgets.rawValue))
+        }
+        return specLevel
     }
 
     private var specLevel: NSWindow.Level {
@@ -587,6 +630,12 @@ final class GenericSurfaceController {
         default: return .floating
         }
     }
+}
+
+enum DragLevel {
+    static let guides = NSWindow.Level(NSWindow.Level.statusBar.rawValue + 1)
+    static let otherWidgets = NSWindow.Level(NSWindow.Level.statusBar.rawValue + 2)
+    static let dragged = NSWindow.Level(NSWindow.Level.statusBar.rawValue + 3)
 }
 
 private final class SurfacePanel: NSPanel {
@@ -608,20 +657,24 @@ private final class GenericSurfaceView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     let tree: NodeLayerTree
     var isDraggable = false
-    var onEditDrag: ((CGPoint) -> Void)?
-    var onEditDragEnd: (() -> Void)?
-    private var editGrabPoint: CGPoint?
+    var isMovable = false {
+        didSet {
+            tree.isMovable = isMovable
+            if !isMovable { cancelHold() }
+        }
+    }
+    var onLift: ((_ grabPoint: CGPoint) -> Void)?
+    private var grabPoint: CGPoint?
+    private var holdTimer: Timer?
+    private var isLifted: Bool { grabPoint != nil && holdTimer == nil }
     private let clock = DisplayClock()
     private let surfaceLayer = CALayer()
     private let chromeView = FlippedContentView()
     private let chromeLayer = CALayer()
     private let contentView = FlippedContentView()
     private let contentLayer = CALayer()
-    private let editOutlineLayer = CAShapeLayer()
     private var blurView: NSVisualEffectView?
     private var tracking: NSTrackingArea?
-    private var isEditing = false
-    private var isEditTarget = false
     private var clickThroughMode: ClickThroughMode = .disabled
     private var suppressMenuBar = false
     private var menuBarGuard: MenuBarGuard?
@@ -666,11 +719,6 @@ private final class GenericSurfaceView: NSView {
         contentView.layer = contentLayer
         contentView.wantsLayer = true
         contentLayer.addSublayer(tree.rootLayer)
-
-        editOutlineLayer.fillColor = nil
-        editOutlineLayer.isHidden = true
-        styleEditOutline()
-        contentLayer.addSublayer(editOutlineLayer)
 
         chromeView.addSubview(contentView)
 
@@ -717,7 +765,7 @@ private final class GenericSurfaceView: NSView {
     func playExit(patch: VisualPatch, config: SpringConfig, completion: @escaping () -> Void) {
         tree.onEvent = nil
         tree.handleHover(at: nil)
-        setEditTarget(false)
+        cancelHold()
         exitCompletion = completion
         let shown = surfaceLayer.presentation() ?? surfaceLayer
         let transform = shown.sublayerTransform
@@ -849,7 +897,7 @@ private final class GenericSurfaceView: NSView {
     }
 
     private func syncHoverSafetyTimer() {
-        let shouldRun = clickThroughMode == .empty && (isEditing || tree.hasHover || (menuBarGuard?.isArmed ?? false))
+        let shouldRun = clickThroughMode == .empty && (tree.hasHover || (menuBarGuard?.isArmed ?? false))
         if shouldRun {
             if hoverSafetyTimer == nil {
                 hoverSafetyTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: true) { [weak self] _ in
@@ -864,11 +912,7 @@ private final class GenericSurfaceView: NSView {
 
     private func handleGlobalPointer() {
         guard let panel = window else { return }
-        if isEditing {
-            updateEditTarget(in: panel)
-            syncHoverSafetyTimer()
-            return
-        }
+        if isLifted { return }
         let mouse = NSEvent.mouseLocation
         let frame = panel.frame
         let localPoint = CGPoint(x: mouse.x - frame.minX, y: frame.maxY - mouse.y)
@@ -988,9 +1032,6 @@ private final class GenericSurfaceView: NSView {
             surfaceStyleApplied = true
         }
         tree.update(node: node, in: CGRect(origin: .zero, size: bounds.size), animated: true)
-        if isEditing {
-            updateEditOutlinePath()
-        }
     }
 
     private var visibleArea: CGRect {
@@ -1003,56 +1044,42 @@ private final class GenericSurfaceView: NSView {
         window!.convertToScreen(convert(visibleArea, to: nil))
     }
 
-    func setEditing(_ enabled: Bool) {
-        isEditing = enabled
-        if enabled {
-            tree.handleHover(at: nil)
-        } else {
-            editGrabPoint = nil
-            setEditTarget(false)
-        }
-        updateEditOutlinePath()
+    private func startHold(at point: CGPoint) {
+        grabPoint = point
+        setSurfaceScale(0.97)
+        let timer = Timer(timeInterval: 0.3, repeats: false) { [weak self] _ in self?.lift(at: point) }
+        RunLoop.main.add(timer, forMode: .common)
+        holdTimer = timer
     }
 
-    private func updateEditTarget(in panel: NSWindow) {
-        guard NSEvent.pressedMouseButtons == 0 else { return }
-        let pointer = NSEvent.mouseLocation
-        let isInside = visibleFrameOnScreen.contains(pointer)
-        panel.ignoresMouseEvents = !isInside
-        setEditTarget(isInside && NSWindow.windowNumber(at: pointer, belowWindowWithWindowNumber: 0) == panel.windowNumber)
-        updateEditOutlinePath()
+    private func cancelHold() {
+        guard holdTimer != nil else { return }
+        endHold()
     }
 
-    private func setEditTarget(_ isTarget: Bool) {
-        guard isTarget != isEditTarget else { return }
-        isEditTarget = isTarget
-        if isTarget {
-            NSCursor.openHand.push()
-        } else {
+    private func lift(at point: CGPoint) {
+        holdTimer = nil
+        tree.cancelPress()
+        tree.handleHover(at: nil)
+        setSurfaceScale(1)
+        NSCursor.closedHand.push()
+        onLift?(point)
+    }
+
+    func endHold() {
+        if isLifted {
             NSCursor.pop()
         }
-        styleEditOutline()
+        holdTimer?.invalidate()
+        holdTimer = nil
+        grabPoint = nil
+        setSurfaceScale(1)
     }
 
-    private func styleEditOutline() {
-        editOutlineLayer.strokeColor = NSColor.white.withAlphaComponent(isEditTarget ? 1 : 0.6).cgColor
-        editOutlineLayer.lineWidth = isEditTarget ? 2.5 : 1.5
-        editOutlineLayer.lineDashPattern = isEditTarget ? nil : [6, 4]
-    }
-
-    private func updateEditOutlinePath() {
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        editOutlineLayer.isHidden = !isEditing
-        if isEditing {
-            editOutlineLayer.frame = bounds
-            let inset = visibleArea.insetBy(dx: 1, dy: 1)
-            let r = min(lastAppliedRadius, min(inset.width, inset.height) / 2)
-            editOutlineLayer.path = CGPath(roundedRect: inset, cornerWidth: max(0, r), cornerHeight: max(0, r), transform: nil)
-        } else {
-            editOutlineLayer.path = nil
-        }
-        CATransaction.commit()
+    private func setSurfaceScale(_ scale: CGFloat) {
+        surfaceScaleSpring = surfaceScaleSpring ?? SpringValue(1)
+        surfaceScaleSpring?.set(scale, config: .crisp)
+        startClock()
     }
 
     func teardown() {
@@ -1062,7 +1089,7 @@ private final class GenericSurfaceView: NSView {
         tree.onEvent = nil
         tree.onNeedAnimation = nil
         tree.handleHover(at: nil)
-        setEditTarget(false)
+        cancelHold()
         stopClock()
     }
 
@@ -1110,32 +1137,30 @@ private final class GenericSurfaceView: NSView {
     func stopClock() { clock.stop() }
 
     override func mouseMoved(with event: NSEvent) {
-        if isEditing || clickThroughMode != .disabled { return }
+        if isLifted || clickThroughMode != .disabled { return }
         tree.handleHover(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseEntered(with event: NSEvent) {
-        if isEditing || clickThroughMode != .disabled { return }
+        if isLifted || clickThroughMode != .disabled { return }
         tree.handleHover(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseExited(with event: NSEvent) {
-        setEditTarget(false)
-        if isEditing || clickThroughMode != .disabled { return }
+        if isLifted || clickThroughMode != .disabled { return }
         tree.handleHover(at: nil)
     }
 
     override func mouseDown(with event: NSEvent) {
-        if isEditing {
-            editGrabPoint = event.locationInWindow
-            NSCursor.closedHand.set()
-            return
-        }
         if event.modifierFlags.contains(.control) {
             rightMouseDown(with: event)
             return
         }
-        if !tree.handleMouseDown(at: convert(event.locationInWindow, from: nil)) {
+        let isControl = tree.handleMouseDown(at: convert(event.locationInWindow, from: nil))
+        if isMovable && !tree.isDragging && (isControl || !isDraggable) {
+            startHold(at: event.locationInWindow)
+        }
+        if !isControl {
             if isDraggable {
                 window?.performDrag(with: event)
             } else {
@@ -1145,37 +1170,27 @@ private final class GenericSurfaceView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        if isEditing { return }
         if !tree.handleRightMouseDown(at: convert(event.locationInWindow, from: nil)) {
             super.rightMouseDown(with: event)
         }
     }
 
     override func scrollWheel(with event: NSEvent) {
-        if isEditing { return }
         if !tree.handleScroll(at: convert(event.locationInWindow, from: nil), deltaY: event.scrollingDeltaY) {
             super.scrollWheel(with: event)
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if isEditing {
-            guard let editGrabPoint else { return }
-            let pointer = NSEvent.mouseLocation
-            let origin = CGPoint(x: pointer.x - editGrabPoint.x, y: pointer.y - editGrabPoint.y)
-            onEditDrag?(origin)
-            return
+        if let grabPoint, hypot(event.locationInWindow.x - grabPoint.x, event.locationInWindow.y - grabPoint.y) > 6 {
+            cancelHold()
         }
         tree.handleMouseDragged(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseUp(with event: NSEvent) {
-        if isEditing {
-            editGrabPoint = nil
-            NSCursor.openHand.set()
-            onEditDragEnd?()
-            return
-        }
+        cancelHold()
+        if isLifted { return }
         let p = convert(event.locationInWindow, from: nil)
         _ = tree.handleMouseUp(at: p)
         if clickThroughMode == .empty {

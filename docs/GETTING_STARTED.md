@@ -68,7 +68,6 @@ Click the QuickZsh icon in the menu bar to:
 
 - switch **Themes**
 - **Open Config Folder**, where your themes and widgets live
-- **Edit Layout** to drag windows around, and again to stop
 - **Reload** after changing `.env`, `.json` or a picture
 - **Show Log** when something looks wrong
 - **Quit QuickZsh**. It starts again when you open the app or next log in.
@@ -87,7 +86,7 @@ To hide the icon, set `menuBarIcon` in `shell.tsx`:
 | --- | --- |
 | `quickzsh theme` | Toggle the theme picker (`previous`, `next`, `choose`, `list`, or `<id>`) |
 | `quickzsh new hello` | Create a new live-reloading widget in `~/.config/quickzsh/widgets/hello.tsx` |
-| `quickzsh edit` | Enter visual drag mode with 7 pt snap guides (`quickzsh edit off` to lock) |
+| `quickzsh edit reset` | Put every widget you moved back on its default spot |
 | `quickzsh reload` | Reload everything, for example after changing `.env` |
 | `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, Spotify `.env`, and media controls |
 | `quickzsh logs -f` | Follow live runtime logs and stack traces |
@@ -209,9 +208,9 @@ There is also `notch`, centered on the MacBook notch.
 - `y={0}` is behind the menu bar. Use a larger `y`, or add `level="above-menu"` to cover the menu bar.
 - `anchor="center"` with `x` and `y` puts the window's middle there instead of its corner.
 
-![Dragging a clock widget down the screen in Edit Layout](../runtime/components/welcome/layout.gif)
+![Holding a clock widget until it lifts, then dragging it](../runtime/components/welcome/layout.gif)
 
-**To place it by eye,** choose **Edit Layout** from the menu bar icon or run `quickzsh edit`, drag the window, then click **Done** or press Esc.
+**To place it by eye,** press and hold the window until it lifts, then drag it. Drop it on its **Default spot** to put it back, or hold Option (⌥) while dragging to turn off snapping.
 
 ### Change widget colors and the picker
 
@@ -272,7 +271,7 @@ export default function Hello() {
 }
 ```
 
-Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Delete `widgets/hello.tsx` to remove it.
+Press and hold it until it lifts to drag it anywhere on screen. Delete `widgets/hello.tsx` to remove it.
 
 ## 7. Hotkeys & optional window managers
 

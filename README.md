@@ -17,7 +17,7 @@ These are real quickzsh bars, drawn by the app from the TSX shown beside them. T
 - **Instant hot reload:** Saving `style.css` updates the screen without resetting anything. Saving a widget restarts only that widget, so its counters and open menus reset. Saving `shell.tsx`, a theme or a shared module restarts every widget. Window positions are kept.
 - **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
-- **Visual placement with snap guides:** Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
+- **Hold to move:** Press and hold a widget until it lifts, then drag it. It lines up with screen edges, centers and other widgets, and locks back onto its default spot. Hold Option (⌥) to place it freely.
 - **CSS theming & live themes:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch whole layouts with `Alt+P` or `quickzsh theme`.
 - **Fault isolation:** If one widget has an error, the others keep running and a card in the bottom-right corner shows the problem. After a syntax error, the widget's last working version stays on screen too.
 - **Non-activating & fullscreen-aware:** Clicks, sliders, and scroll handlers never steal focus from your active app, and standard widgets hide automatically on native macOS full-screen Spaces.
@@ -65,7 +65,7 @@ export default function Hello() {
 }
 ```
 
-Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it anywhere with snap guides, or delete the file to remove it.
+Press and hold it until it lifts to drag it anywhere, or delete the file to remove it.
 
 ## Themes
 

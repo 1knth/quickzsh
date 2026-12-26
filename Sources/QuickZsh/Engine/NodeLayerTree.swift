@@ -111,6 +111,7 @@ final class NodeLayerTree {
     }()
 
     var isDragging: Bool { draggedSlider != nil }
+    var isMovable = false
     var hasHover: Bool { !hoveredChain.isEmpty }
 
     init(scale: CGFloat = 2) {
@@ -715,7 +716,8 @@ final class NodeLayerTree {
             case "pointer":
                 interactive = true
             default:
-                interactive = entry.node.onClick != nil
+                interactive = isMovable
+                    || entry.node.onClick != nil
                     || entry.node.onChange != nil
                     || entry.node.onCommit != nil
                     || entry.node.type == .button
@@ -782,6 +784,15 @@ final class NodeLayerTree {
     func handleMouseDragged(at point: CGPoint) {
         guard let entry = draggedSlider, let slider = entry.layer as? SliderLayer else { return }
         updateSlider(slider, entry: entry, point: point, commit: false)
+    }
+
+    func cancelPress() {
+        guard let entry = pressedEntry else { return }
+        pressedEntry = nil
+        (entry.layer as? SymbolButtonLayer)?.isPressed = false
+        (entry.layer as? PresetPillLayer)?.isPressed = false
+        markActive(entry)
+        updateInteractiveSprings(for: entry)
     }
 
     func handleMouseUp(at point: CGPoint) -> Bool {

@@ -2,7 +2,8 @@ import AppKit
 import Foundation
 
 final class ShellHost {
-    private static let finishEditingHotkey = "escape"
+    private static let cancelDragHotkey = "escape"
+    private static let tintFadeDuration = 0.5
 
     private let bridge: RuntimeBridge
     private let systemMonitor = SystemMonitor()
@@ -11,11 +12,10 @@ final class ShellHost {
     private var menuBarIcon: MenuBarIcon?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
-    private var editBackdrop: GenericSurfaceController?
-    private var editToolbar: GenericSurfaceController?
+    private var dragTint: GenericSurfaceController?
+    private var draggedSurface: GenericSurfaceController?
     private var runtimeHotkeys: Set<String> = []
     private var lastErrorAt: CFTimeInterval = 0
-    private var editMode = false
     private var wmFullscreen = false
     private var activeThemeId: String?
     private var previewCaptureWork: DispatchWorkItem?
@@ -79,8 +79,8 @@ final class ShellHost {
         }
         hotkeyCenter.onPress = { [weak self] hotkey in
             guard let self else { return }
-            if self.editMode && hotkey == Self.finishEditingHotkey {
-                self.setEditMode(false)
+            if let dragged = self.draggedSurface, hotkey == Self.cancelDragHotkey {
+                dragged.cancelDrag()
                 return
             }
             self.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
@@ -99,7 +99,6 @@ final class ShellHost {
         controlServer?.start()
         menuBarIcon = MenuBarIcon(
             configFolder: { [bridge] in URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent() },
-            isEditing: { [weak self] in self?.editMode == true },
             runCommand: { [weak self] command in self?.handleControl(command) { _ in } }
         )
         bridge.start()
@@ -111,8 +110,7 @@ final class ShellHost {
         }
         pendingCtl.removeAll()
         hideErrorToast(animated: false)
-        hideEditToolbar(animated: false)
-        editBackdrop?.shutdown()
+        dragTint?.shutdown()
         previewCaptureWork?.cancel()
         previewCaptureWork = nil
         SurfacePositionStore.flushNow()
@@ -182,7 +180,6 @@ final class ShellHost {
     private func schedulePreviewCapture() {
         previewCaptureWork?.cancel()
         guard let themeId = activeThemeId,
-              !editMode,
               !wmFullscreen,
               surfaces["themes"] == nil else {
             return
@@ -197,7 +194,6 @@ final class ShellHost {
     private func captureActiveThemePreview(expectedThemeId: String) {
         previewCaptureWork = nil
         guard activeThemeId == expectedThemeId,
-              !editMode,
               !wmFullscreen,
               surfaces["themes"] == nil,
               let screen = NSScreen.screens.first else {
@@ -242,15 +238,9 @@ final class ShellHost {
             surface.neighborFrames = { [weak self] in
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
             }
-            surface.onEditDragChange = { [weak self] isDragging in
-                guard let self, self.editMode else { return }
-                if isDragging {
-                    self.hideEditToolbar()
-                } else {
-                    self.showEditToolbar()
-                }
+            surface.onDragChange = { [weak self, unowned surface] isDragging in
+                self?.setDraggedSurface(isDragging ? surface : nil)
             }
-            surface.setEditMode(editMode)
             surface.setWindowManagerFullscreen(wmFullscreen)
             surfaces[desc.id] = surface
             surface.start()
@@ -294,14 +284,7 @@ final class ShellHost {
                 }
                 return
             }
-            let next: Bool
-            switch sub {
-            case "on", "true", "1": next = true
-            case "off", "false", "0": next = false
-            default: next = !editMode
-            }
-            setEditMode(next)
-            reply("ok edit=\(editMode ? "on" : "off")")
+            reply("Hold a widget until it lifts, then drag it. To put it back: quickzsh edit reset [id]")
         case "stop", "quit":
             reply("ok stop")
             DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -350,7 +333,7 @@ final class ShellHost {
 
     private func statusText() -> String {
         var lines = [
-            "pid=\(getpid()) config=\(bridge.entryPath) surfaces=\(surfaceOrder.count)\(editMode ? " edit=on" : "")"
+            "pid=\(getpid()) config=\(bridge.entryPath) surfaces=\(surfaceOrder.count)"
         ]
         for id in surfaceOrder {
             if let surface = surfaces[id] {
@@ -406,6 +389,7 @@ final class ShellHost {
             marginY: 24,
             level: "overlay",
             clickThrough: .disabled,
+            rememberPosition: false,
             background: "#1c0f12cc",
             borderColor: "#f8717155",
             borderWidth: 1,
@@ -445,23 +429,28 @@ final class ShellHost {
     }
 
     private func syncHotkeys() -> [String] {
-        hotkeyCenter.update(editMode ? runtimeHotkeys.union([Self.finishEditingHotkey]) : runtimeHotkeys)
+        hotkeyCenter.update(draggedSurface == nil ? runtimeHotkeys : runtimeHotkeys.union([Self.cancelDragHotkey]))
     }
 
-    private func setEditMode(_ enabled: Bool) {
-        guard editMode != enabled else { return }
-        editMode = enabled
+    private func setDraggedSurface(_ surface: GenericSurfaceController?) {
+        draggedSurface = surface
         _ = syncHotkeys()
-        if enabled { showEditBackdrop() }
-        for surface in surfaces.values {
-            surface.setEditMode(enabled)
+        if surface != nil {
+            setWidgetsRaised(true)
+            showDragTint()
+            return
         }
-        if enabled {
-            showEditToolbar()
-        } else {
-            hideEditToolbar()
-            editBackdrop?.shutdown(animated: true)
-            editBackdrop = nil
+        dragTint?.shutdown(animated: true)
+        dragTint = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.tintFadeDuration) { [weak self] in
+            guard let self, self.draggedSurface == nil else { return }
+            self.setWidgetsRaised(false)
+        }
+    }
+
+    private func setWidgetsRaised(_ raised: Bool) {
+        for surface in surfaces.values {
+            surface.setRaised(raised)
         }
     }
 
@@ -473,105 +462,19 @@ final class ShellHost {
         }
     }
 
-    private func showEditBackdrop() {
-        let clickArea = UINode(type: .row)
-        clickArea.flex = 1
-        clickArea.onClick = "finish-editing"
-
+    private func showDragTint() {
         let spec = GenericSurfaceSpec(
             screen: "all",
             level: "status",
             fullscreen: true,
             showInFullscreen: true,
-            clickThrough: .disabled,
-            background: "#00000080",
+            clickThrough: .all,
+            background: "#00000057",
             enter: .preset("fade"),
             exit: .preset("fade")
         )
-        let backdrop = GenericSurfaceController(id: "__edit_backdrop", spec: spec, root: clickArea)
-        backdrop.onEvent = { [weak self] _, _, _ in
-            self?.setEditMode(false)
-        }
-        editBackdrop = backdrop
-        backdrop.start()
-    }
-
-    private func showEditToolbar() {
-        let movable = surfaces.values.filter(\.isMovable)
-
-        let label = UINode(type: .text)
-        label.text = movable.isEmpty ? "Add a widget first, then move it here" : "Drag widgets anywhere"
-        label.size = 13
-        label.weight = "medium"
-        label.color = "#eef0f3"
-
-        let doneLabel = UINode(type: .text)
-        doneLabel.text = "Done"
-        doneLabel.size = 13
-        doneLabel.weight = "semibold"
-        doneLabel.color = "#16181c"
-
-        let shortcut = UINode(type: .text)
-        shortcut.text = "esc"
-        shortcut.size = 11
-        shortcut.weight = "medium"
-        shortcut.color = "#16181c80"
-
-        let done = UINode(type: .row)
-        done.align = "center"
-        done.gap = 6
-        done.height = 32
-        done.paddingX = 14
-        done.radius = 16
-        done.background = "#eef0f3"
-        done.hover = VisualPatch(background: "#ffffff")
-        done.press = VisualPatch(scale: 0.96)
-        done.onClick = "finish-editing"
-        done.children = [doneLabel, shortcut]
-
-        let row = UINode(type: .row)
-        row.align = "center"
-        row.gap = 16
-        row.height = 44
-        row.paddingLeft = 20
-        row.paddingRight = 6
-        row.children = [label, done]
-
-        var spec = GenericSurfaceSpec(
-            screen: "main",
-            marginY: 48,
-            level: "overlay",
-            showInFullscreen: true,
-            clickThrough: .disabled,
-            background: "#1c1f24f2",
-            borderColor: "#ffffff24",
-            borderWidth: 1,
-            shadow: true,
-            radius: 22,
-            spring: .preset("snappy"),
-            enter: .preset("pop"),
-            exit: .preset("fade")
-        )
-
-        let toolbar = GenericSurfaceController(id: "__edit_toolbar", spec: spec, root: row)
-        toolbar.onEvent = { [weak self] _, _, _ in
-            self?.setEditMode(false)
-        }
-        editToolbar?.shutdown()
-        editToolbar = toolbar
-        toolbar.start()
-
-        let widgetFrames = movable.flatMap(\.visibleFrames)
-        for anchor in ["center", "top", "bottom"] {
-            spec.anchor = anchor
-            toolbar.update(spec: spec, root: row)
-            let isClear = !toolbar.visibleFrames.contains { frame in widgetFrames.contains { $0.intersects(frame) } }
-            if isClear { break }
-        }
-    }
-
-    private func hideEditToolbar(animated: Bool = true) {
-        editToolbar?.shutdown(animated: animated)
-        editToolbar = nil
+        let tint = GenericSurfaceController(id: "__drag_tint", spec: spec, root: nil)
+        dragTint = tint
+        tint.start()
     }
 }

@@ -29,8 +29,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh config` | Print the resolved config directory |
 | `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (`.ts` with `--ts`, or a full-screen overlay with `--overlay`) |
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
-| `quickzsh edit [on\|off]` | Toggle visual drag-to-place mode |
-| `quickzsh edit reset [id]` | Forget saved position for one window, or all windows |
+| `quickzsh edit reset [id]` | Put one moved window, or all of them, back on its default spot |
 | `quickzsh theme [id\|list\|toggle\|...]` | Open/close the theme picker (`toggle`, `open`, `close`, `previous`, `next`, `choose`), list themes, or switch directly by id. `quickzsh profile` still works |
 | `quickzsh status` | Print daemon PID, config path, edit state, and mounted windows |
 | `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, Spotify `.env`, and media controls |
@@ -59,11 +58,11 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible during native macOS full-screen Spaces and window-manager full screen. When hidden, clicks pass through to the app behind |
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
 | `onClickOutside` | | Called when the user clicks anywhere outside the window |
-| `draggable` | `false` | Allow dragging outside edit mode |
+| `draggable` | `false` | Drag from empty areas right away, without holding first |
 | `radius` | `12` | Corner radius. `Pill` and `Card` use `--radius` instead, and `Overlay` uses `0` |
 | `reserveSpace` | `false` | Shorten windows that would sit under this bottom bar (needs Accessibility) |
 | `replacesDock` | `false` | Hide the Dock while this window is on screen; restarts the Dock |
-| `rememberPosition` | `true` | `false` prevents dragging in edit mode and ignores saved positions |
+| `rememberPosition` | `true` | `false` prevents holding to move and ignores saved positions |
 | `glass` / `blur` | | `true` (`"hud"`), `false` (off), or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
 | `appearance` | `"dark"` | `"dark"` or `"light"` tint for the window's `glass` or `blur`. It doesn't follow the system setting |
 | `shadow` | `true` when glass is set | Window drop shadow |

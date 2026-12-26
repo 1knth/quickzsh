@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        BackgroundCursor.allow()
         let shellHost = ShellHost(explicitEntry: explicitEntry)
         self.host = shellHost
         shellHost.start()
@@ -61,7 +62,7 @@ func printUsage() {
       quickzsh config                           Print the config directory path
       quickzsh new <name> [--overlay|--ts]      Create a drop-in widget in widgets/<name>.tsx
       quickzsh widgets                          List drop-in widgets in the config directory
-      quickzsh edit [on|off|reset [id]]         Toggle on-screen edit mode or reset positions
+      quickzsh edit reset [id]                  Put one moved widget, or all of them, back
       quickzsh theme [id|list|toggle|...]       Switch theme or open the theme picker
       quickzsh status                           Show daemon and mounted surface status
       quickzsh doctor                           Check environment, config, daemon, and integrations
@@ -201,7 +202,7 @@ func runInit(_ dirArg: String?) -> Int32 {
         }
         print("")
         print("Config ready in \(dir)")
-        print("Next: quickzsh reload | quickzsh theme | quickzsh new hello | quickzsh edit")
+        print("Next: quickzsh reload | quickzsh theme | quickzsh new hello")
         return 0
     } catch {
         fputs("Failed to write config: \(error.localizedDescription)\n", stderr)
@@ -337,7 +338,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
         try (source + "\n").write(toFile: filePath, atomically: true, encoding: .utf8)
         print("Created \(filePath)")
         if !overlay {
-            print("It appears at the top right. Run 'quickzsh edit' to drag it somewhere else.")
+            print("It appears at the top right. Hold it until it lifts, then drag it somewhere else.")
         }
         return 0
     } catch {

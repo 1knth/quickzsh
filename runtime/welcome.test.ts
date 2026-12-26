@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, expect, test } from "bun:test";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -128,24 +128,13 @@ test("a copied theme counts once any file in it has been edited", () => {
   expect(isDone("Make your own theme")).toBe(true);
 });
 
-test("editing the layout counts once the widget has moved and editing has stopped", async () => {
-  const status = (text: string) => ({ stdout: Buffer.from(text) }) as ReturnType<typeof Bun.spawnSync>;
-  const quickzsh = spyOn(Bun, "spawnSync").mockReturnValue(status("surfaces=1 edit=on"));
-  try {
-    show();
-    moveWidget();
-    await Bun.sleep(1100);
-    expect(isDone("Edit the layout")).toBe(false);
-    unmount();
-    show();
-    expect(isDone("Edit the layout")).toBe(false);
-
-    quickzsh.mockReturnValue(status("surfaces=1"));
-    await Bun.sleep(1000);
-    expect(isDone("Edit the layout")).toBe(true);
-  } finally {
-    quickzsh.mockRestore();
-  }
+test("moving a widget counts once it has a saved position", () => {
+  show();
+  expect(isDone("Move a widget")).toBe(false);
+  unmount();
+  moveWidget();
+  show();
+  expect(isDone("Move a widget")).toBe(true);
 });
 
 test("skipping shows the essentials and closing turns the file off", async () => {
