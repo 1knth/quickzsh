@@ -5,7 +5,7 @@ import { dirname, join } from "node:path";
 import { setBaseCss, setThemeCss } from "../css";
 import { jsx, type Child, type ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
-import { createContext, setMenuBar, useControl, useEffect, useHotkeys, useState } from "../reconciler";
+import { createContext, setMenuBar, useControl, useEffect, useHotkeys, useScreen, useState } from "../reconciler";
 import { WidgetProblem } from "../widgets";
 import { subscribeWindowManagerRegistry } from "../wm";
 import { Pill } from "./Kit";
@@ -166,6 +166,9 @@ export function Themes({
   const current =
     themes.find(({ id }) => id === activeId) ?? themes.find(({ id }) => id === initial) ?? themes[0];
   const currentIndex = current ? themes.indexOf(current) : 0;
+  const cardsThatFit = Math.max(1, Math.floor((useScreen().width - PADDING * 2) / (CARD_WIDTH + GAP)));
+  const rowCount = Math.ceil(themes.length / cardsThatFit);
+  const columnCount = Math.ceil(themes.length / rowCount);
   const clampedSelected = themes.length > 0 ? Math.min(selected, themes.length - 1) : 0;
 
   setBaseCss(PICKER_CSS);
@@ -202,11 +205,17 @@ export function Themes({
     setOpen(true);
   };
 
+  const moveRow = (step: number) => {
+    const target = clampedSelected + step * columnCount;
+    if (target >= 0 && target < themes.length) setSelected(target);
+  };
+
   const pickerHotkeys = {
     left: () => move(-1),
     h: () => move(-1),
     right: () => move(1),
     l: () => move(1),
+    ...(rowCount > 1 && { up: () => moveRow(-1), down: () => moveRow(1) }),
     return: choose,
     escape: close,
   };
@@ -268,22 +277,26 @@ export function Themes({
           exit="fade"
           onClickOutside={close}
         >
-          <Row padding={PADDING} gap={GAP}>
+          <Column padding={PADDING} gap={GAP}>
             {themes.length === 0 && (
               <Text className="name">No themes yet. Add a theme folder or .tsx file to your themes folder.</Text>
             )}
-            {themes.map((theme, index) => (
-              <Card
-                key={theme.id}
-                theme={theme}
-                preview={resolvePreview(theme)}
-                previewsDir={previewsDir}
-                active={theme === current}
-                selected={index === clampedSelected}
-                onClick={() => switchTo(theme)}
-              />
+            {Array.from({ length: rowCount }, (_, row) => (
+              <Row key={row} gap={GAP}>
+                {themes.slice(row * columnCount, (row + 1) * columnCount).map((theme, column) => (
+                  <Card
+                    key={theme.id}
+                    theme={theme}
+                    preview={resolvePreview(theme)}
+                    previewsDir={previewsDir}
+                    active={theme === current}
+                    selected={row * columnCount + column === clampedSelected}
+                    onClick={() => switchTo(theme)}
+                  />
+                ))}
+              </Row>
             ))}
-          </Row>
+          </Column>
         </Surface>
       )}
     </>

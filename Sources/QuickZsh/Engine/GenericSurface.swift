@@ -641,21 +641,21 @@ private final class GenericSurfaceView: NSView {
     }
 
     func playEnter(patch: VisualPatch, config: SpringConfig) {
-        let startOp = CGFloat(patch.opacity ?? 1)
-        let startSc = CGFloat(patch.scale ?? 1)
-        let startOX = CGFloat(patch.offsetX ?? 0)
-        let startOY = CGFloat(patch.offsetY ?? 0)
         var motionWithoutOvershoot = config
         motionWithoutOvershoot.damping = max(config.damping, 2 * sqrt(config.stiffness))
-        surfaceOpacitySpring = SpringValue(startOp, config: config)
-        surfaceScaleSpring = SpringValue(startSc, config: motionWithoutOvershoot)
-        surfaceOffsetXSpring = SpringValue(startOX, config: motionWithoutOvershoot)
-        surfaceOffsetYSpring = SpringValue(startOY, config: motionWithoutOvershoot)
-        surfaceOpacitySpring?.set(1, config: config)
-        surfaceScaleSpring?.set(1)
-        surfaceOffsetXSpring?.set(0)
-        surfaceOffsetYSpring?.set(0)
-        applySurfaceTransform(opacity: startOp, scale: startSc, offsetX: startOX, offsetY: startOY)
+        let start = surfaceTransform(
+            scale: CGFloat(patch.scale ?? 1),
+            offsetX: CGFloat(patch.offsetX ?? 0),
+            offsetY: CGFloat(patch.offsetY ?? 0)
+        )
+        let fade = config.makeAnimation(keyPath: "opacity", from: patch.opacity ?? 1, to: 1)
+        let motion = motionWithoutOvershoot.makeAnimation(
+            keyPath: "sublayerTransform",
+            from: NSValue(caTransform3D: start),
+            to: NSValue(caTransform3D: CATransform3DIdentity)
+        )
+        surfaceLayer.add(fade, forKey: "enterOpacity")
+        surfaceLayer.add(motion, forKey: "enterTransform")
         startClock()
     }
 
@@ -664,10 +664,16 @@ private final class GenericSurfaceView: NSView {
         tree.handleHover(at: nil)
         setEditTarget(false)
         exitCompletion = completion
+        let shown = surfaceLayer.presentation() ?? surfaceLayer
+        let transform = shown.sublayerTransform
+        let scale = transform.m11
+        surfaceLayer.opacity = shown.opacity
+        surfaceLayer.removeAnimation(forKey: "enterOpacity")
+        surfaceLayer.removeAnimation(forKey: "enterTransform")
         surfaceOpacitySpring = SpringValue(window?.alphaValue ?? 1, config: config)
-        surfaceScaleSpring = SpringValue(surfaceScaleSpring?.value ?? 1, config: config)
-        surfaceOffsetXSpring = SpringValue(surfaceOffsetXSpring?.value ?? 0, config: config)
-        surfaceOffsetYSpring = SpringValue(surfaceOffsetYSpring?.value ?? 0, config: config)
+        surfaceScaleSpring = SpringValue(scale, config: config)
+        surfaceOffsetXSpring = SpringValue(transform.m41 - bounds.midX * (1 - scale), config: config)
+        surfaceOffsetYSpring = SpringValue(transform.m42 - bounds.midY * (1 - scale), config: config)
         surfaceOpacitySpring?.set(CGFloat(patch.opacity ?? 0), config: config)
         surfaceScaleSpring?.set(CGFloat(patch.scale ?? 1), config: config)
         surfaceOffsetXSpring?.set(CGFloat(patch.offsetX ?? 0), config: config)
@@ -676,6 +682,10 @@ private final class GenericSurfaceView: NSView {
     }
 
     private func stepSurfaceTransition(dt: CGFloat) -> Bool {
+        if surfaceLayer.animation(forKey: "enterTransform") != nil {
+            window?.invalidateShadow()
+            return true
+        }
         guard surfaceOpacitySpring != nil || surfaceScaleSpring != nil || surfaceOffsetXSpring != nil || surfaceOffsetYSpring != nil else {
             return false
         }
@@ -698,41 +708,21 @@ private final class GenericSurfaceView: NSView {
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        applySurfaceTransform(
-            opacity: surfaceOpacitySpring?.value ?? 1,
+        window?.alphaValue = max(0, min(1, surfaceOpacitySpring?.value ?? 1))
+        surfaceLayer.sublayerTransform = surfaceTransform(
             scale: surfaceScaleSpring?.value ?? 1,
             offsetX: surfaceOffsetXSpring?.value ?? 0,
             offsetY: surfaceOffsetYSpring?.value ?? 0
         )
         CATransaction.commit()
         window?.invalidateShadow()
-        if !active && exitCompletion == nil {
-            surfaceOpacitySpring = nil
-            surfaceScaleSpring = nil
-            surfaceOffsetXSpring = nil
-            surfaceOffsetYSpring = nil
-        }
         return active
     }
 
-    private func applySurfaceTransform(opacity: CGFloat, scale: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
-        let clampedOpacity = max(0, min(1, opacity))
-        if exitCompletion == nil {
-            surfaceLayer.opacity = Float(clampedOpacity)
-        } else {
-            window?.alphaValue = clampedOpacity
-        }
-        if scale == 1 && offsetX == 0 && offsetY == 0 {
-            surfaceLayer.sublayerTransform = CATransform3DIdentity
-            return
-        }
-        let cx = bounds.midX
-        let cy = bounds.midY
-        var t = CATransform3DIdentity
-        t = CATransform3DTranslate(t, cx + offsetX, cy + offsetY, 0)
-        t = CATransform3DScale(t, scale, scale, 1)
-        t = CATransform3DTranslate(t, -cx, -cy, 0)
-        surfaceLayer.sublayerTransform = t
+    private func surfaceTransform(scale: CGFloat, offsetX: CGFloat, offsetY: CGFloat) -> CATransform3D {
+        var transform = CATransform3DMakeTranslation(bounds.midX + offsetX, bounds.midY + offsetY, 0)
+        transform = CATransform3DScale(transform, scale, scale, 1)
+        return CATransform3DTranslate(transform, -bounds.midX, -bounds.midY, 0)
     }
 
     required init?(coder: NSCoder) { fatalError() }

@@ -50,9 +50,11 @@ QuickZsh starts with four themes:
 
 With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [add it to your themes](#add-the-workspace-dock-theme).
 
-The first install also puts a **Welcome** card at the right of the screen. It teaches the basics by having you do them: switch themes, edit a file, make a theme, move a window, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
+The first install also puts a **Welcome** card at the right of the screen. It teaches the basics by having you do them, with a short recording of each step: switch themes, edit a file, make a theme, ask your agent for one, move a window, add a window manager, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
-Press `Alt+P` to open the picker, choose with the arrow keys and `Return`. You can also switch from the menu bar icon, or from a terminal:
+![Switching themes with Option+P, the arrow keys and Return](../runtime/components/welcome/themes.gif)
+
+Press `Alt+P` (`⌥P`) to open the picker, choose with the arrow keys and `Return`. You can also switch from the menu bar icon, or from a terminal:
 
 ```bash
 quickzsh theme              # open or close the picker
@@ -100,6 +102,7 @@ Everything you edit lives in one folder:
 ├── shell.tsx                 # Root entry point (shows the active theme and the picker)
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
 ├── tsconfig.json             # Lets your editor check your files
+├── AGENTS.md, CLAUDE.md      # Tell coding agents how this folder works
 ├── themes/                   # One folder (or file) per theme
 │   ├── home/                 # index.tsx + components/ (HomeBar, ControlCenter, NotchIsland)
 │   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
@@ -115,7 +118,28 @@ Saving `style.css` updates the screen without resetting anything. Saving a widge
 
 ## 6. First customizations
 
+### Ask your agent
+
+![An agent makes a Gruvbox theme from one request, then changes the clock color](../runtime/components/welcome/agent.gif)
+
+Claude Code, Codex and other coding agents can make themes, add widgets and change anything in your config folder:
+
+```bash
+cd ~/.config/quickzsh
+claude   # or codex, or another agent
+```
+
+Then ask, for example: *Make me a Gruvbox theme with a slim bar along the top.* New themes appear in the picker as soon as the file is saved.
+
+New setups include `AGENTS.md`, which tells agents how the folder works and where the docs are. To add it to an older setup:
+
+```bash
+cp -n /Applications/QuickZsh.app/Contents/Resources/examples/{AGENTS,CLAUDE}.md ~/.config/quickzsh/
+```
+
 ### Make your own theme
+
+![Copying the taskbar theme, changing its color and saving](../runtime/components/welcome/own-theme.gif)
 
 1. **Create a file** in `~/.config/quickzsh/themes/`, such as `mybar.tsx`:
 
@@ -191,6 +215,8 @@ There is also `notch`, centered on the MacBook notch.
 - `y={0}` is behind the menu bar. Use a larger `y`, or add `level="above-menu"` to cover the menu bar.
 - `anchor="center"` with `x` and `y` puts the window's middle there instead of its corner.
 
+![Dragging the welcome card to the other side in Edit Layout](../runtime/components/welcome/layout.gif)
+
 **To place it by eye,** choose **Edit Layout** from the menu bar icon or run `quickzsh edit`, drag the window, then click the blue bar at the bottom to finish.
 
 ### Change widget colors and the picker
@@ -262,7 +288,27 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 - Step left / right: `quickzsh theme previous` / `quickzsh theme next`
 - Confirm selection: `quickzsh theme choose`
 
-**Window manager connectors:** QuickZsh works standalone on any Mac and natively connects to [ring-wm](https://github.com/1knth/ring-wm) (optional, not bundled) via `useWindowManager()` for workspaces, binding-mode badges, fullscreen hiding, and keeping windows clear of bottom bars. Using another macOS window manager (such as AeroSpace or yabai)? Register a custom connector with `registerWindowManager()` or [open a PR to add it as a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
+### Add a window manager
+
+![Opening ring tiles the windows, and the bar lists their workspaces](../runtime/components/welcome/window-manager.gif)
+
+This is optional. QuickZsh draws the bars and widgets. A tiling window manager arranges your windows and gives you workspaces. When one is running:
+
+- Winter 2017, Home and your own bars can list workspaces and windows.
+- The **Workspace dock** theme joins the picker.
+- Bars hide in full screen, and windows stay clear of a bottom bar without the Accessibility permission for QuickZsh.
+
+QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is a free, separate app and needs macOS 15 or later:
+
+1. Download Ring from its [latest release](https://github.com/1knth/ring-wm/releases/latest) and drag it to Applications.
+2. Quit any other window manager, then open ring.
+3. macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+4. Turn on ring in **System Settings → Privacy & Security → Accessibility**.
+5. Press `Alt+P` and choose **Workspace dock**, or stay on your theme.
+
+`quickzsh doctor` shows whether Ring was found. Ring's own [first keys](https://github.com/1knth/ring-wm#first-keys) cover moving between windows and workspaces.
+
+**Using AeroSpace, yabai or another one?** QuickZsh has no built-in connector for it yet. Write a small one and pass it to `registerWindowManager()` in `shell.tsx`, or [open a PR to add it](../CONTRIBUTING.md#adding-a-window-manager-connector). The methods are listed in [Window manager connectors](REFERENCE.md#window-manager-connectors), and your agent can write it from there.
 
 ## 8. Good to know
 

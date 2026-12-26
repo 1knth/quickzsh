@@ -14,13 +14,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `quickzsh doctor` says whether media controls are on.
 - **Winter 2017** theme: a notch island, a misty pill bar with your workspaces and windows, and a frosted glass clock on the desktop with the date and this week's days. With a window manager, a menu in the bar arranges windows side by side, top and bottom, as tabs or filling the screen. Its control center has Wi-Fi, dark mode, Night Shift, True Tone, keep awake, screen and keyboard brightness, volume, microphone and speaker choice, and asks for no macOS permission. It works with or without a window manager. To add it to an existing setup, copy its folder as shown in [Add the Workspace dock theme](docs/GETTING_STARTED.md#add-the-workspace-dock-theme).
 - Automatic theme picker thumbnails captured directly from each theme's own windows (no Screen Recording permission needed, no hand-coded preview JSX required; exporting `preview` still overrides).
+- The welcome guide shows a short recording of every step, and has two new ones: **Or just ask your agent** and **Add a window manager**, which walks through installing [Ring](https://github.com/1knth/ring-wm).
+- New setups include `AGENTS.md`, and the app includes the docs, so a coding agent opened in `~/.config/quickzsh` knows how to make themes and widgets. See [Ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
+- `Image` plays local `.gif` files.
 
 ### Changed
+- The theme picker wraps into rows when its themes don't fit the screen, and the up and down arrows move between them.
 - Each shipped theme (`home`, `float`, `taskbar`, `winter-2017`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.
 - **Workspace dock** is now available whenever `ring-wm` or any linked window manager connector is active, and adapts when a connector does not report per-workspace windows or layout commands.
 - A theme's `available` export can now be a function `() => boolean` that reacts to window manager registration changes.
 
 ### Fixed
+- The theme picker and other windows open smoothly. Their opening animation no longer waits for thumbnails to load.
 - Clicking an open app icon in the Taskbar now reliably re-minimizes it, including after restoring from minimized or hidden state and on macOS 27.3+.
 
 ## 0.4.3 - 2026-12-24

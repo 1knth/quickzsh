@@ -39,6 +39,7 @@ The filename without its extension becomes the widget's default `id` (`#hello` i
 | `themes/` | One file per theme, or a folder with an `index.tsx` |
 | `style.css` | Global stylesheet applied to every window and node |
 | `shell.tsx` | Root entry point; `<Widgets />` mounts everything from `widgets/` |
+| `AGENTS.md`, `CLAUDE.md` | Tell a coding agent opened in this folder how your setup works |
 | `tsconfig.json` | Points your editor's TypeScript language server at the installed runtime types |
 
 ### How hot reload behaves

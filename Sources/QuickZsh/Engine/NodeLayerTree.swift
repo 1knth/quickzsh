@@ -1806,6 +1806,10 @@ final class NodeLayerTree {
         if previous != source {
             entry.layer.contents = nil
         }
+        if source.hasSuffix(".gif"), source.hasPrefix("/") {
+            if previous != source { playGIF(source, in: entry) }
+            return
+        }
         guard !inFlightImages.contains(source) else { return }
         inFlightImages.insert(source)
 
@@ -1826,15 +1830,46 @@ final class NodeLayerTree {
                     self?.finishImageLoad(Self.rasterizeAppIcon(at: fileURL.path), for: source)
                 }
             } else {
-                DispatchQueue.global(qos: .utility).async { [weak self] in
-                    let cgImage = (try? Data(contentsOf: fileURL))
-                        .flatMap { NSImage(data: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+                DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                    let cgImage = Self.decodeImage(at: fileURL)
                     DispatchQueue.main.async {
                         self?.finishImageLoad(cgImage, for: source)
                     }
                 }
             }
         }
+    }
+
+    private func playGIF(_ source: String, in entry: Entry) {
+        entry.layer.contentsScale = scale
+        entry.layer.contentsGravity = .resizeAspectFill
+        CGAnimateImageAtURLWithBlock(URL(fileURLWithPath: source) as CFURL, nil) { [weak entry] _, frame, stop in
+            guard let entry, entry.desiredImageSource == source, entry.layer.superlayer != nil else {
+                stop.pointee = true
+                return
+            }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            entry.layer.contents = frame
+            CATransaction.commit()
+        }
+    }
+
+    private static func decodeImage(at url: URL) -> CGImage? {
+        guard let image = NSImage(contentsOf: url)?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let context = CGContext(
+                  data: nil,
+                  width: image.width,
+                  height: image.height,
+                  bitsPerComponent: 8,
+                  bytesPerRow: 0,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+              ) else {
+            return nil
+        }
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context.makeImage()
     }
 
     private static func rasterizeAppIcon(at path: String) -> CGImage? {

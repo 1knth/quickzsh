@@ -191,6 +191,14 @@ func runInit(_ dirArg: String?) -> Int32 {
         } else {
             print("Kept existing \(shellPath)")
         }
+        for name in ["AGENTS.md", "CLAUDE.md"] {
+            let template = "\(examplesDir)/\(name)"
+            let path = "\(dir)/\(name)"
+            if fm.fileExists(atPath: template), !fm.fileExists(atPath: path) {
+                try fm.copyItem(atPath: template, toPath: path)
+                print("Created \(path)")
+            }
+        }
         if !fm.fileExists(atPath: cssPath) {
             try (starterCSS + "\n").write(toFile: cssPath, atomically: true, encoding: .utf8)
             print("Created \(cssPath)")
