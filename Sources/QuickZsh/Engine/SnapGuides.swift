@@ -22,6 +22,7 @@ struct Snap {
     static let homeDistance: CGFloat = 22
 
     let home: CGRect
+    let isFree: Bool
     var frame: CGRect
     var isHome = false
     var lineX: CGFloat?
@@ -29,6 +30,7 @@ struct Snap {
 
     init(dragged: CGRect, home: CGRect, screen: CGRect, margin: CGFloat, neighbors: [CGRect], isFree: Bool) {
         self.home = home
+        self.isFree = isFree
         frame = dragged
         if isFree { return }
         isHome = abs(dragged.minX - home.minX) <= Self.homeDistance && abs(dragged.minY - home.minY) <= Self.homeDistance
@@ -65,6 +67,7 @@ final class SnapGuides {
     private let lineLayer = CAShapeLayer()
     private let homeLayer = CALayer()
     private let homeLabel = CATextLayer()
+    private let freePill = CALayer()
 
     init(screen: NSScreen, radius: CGFloat) {
         self.radius = radius
@@ -99,6 +102,23 @@ final class SnapGuides {
         lineLayer.strokeColor = .white
         lineLayer.lineWidth = 1.5
         view.layer?.addSublayer(lineLayer)
+
+        let freeText = NSAttributedString(string: "⌥  Snapping off", attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.85),
+        ])
+        let freeTextSize = freeText.size()
+        let freeLabel = CATextLayer()
+        freeLabel.string = freeText
+        freeLabel.contentsScale = screen.backingScaleFactor
+        freeLabel.frame = CGRect(x: 10, y: 5, width: ceil(freeTextSize.width), height: ceil(freeTextSize.height))
+        freePill.bounds.size = CGSize(width: freeLabel.frame.width + 20, height: freeLabel.frame.height + 10)
+        freePill.cornerRadius = freePill.bounds.height / 2
+        freePill.backgroundColor = NSColor.black.withAlphaComponent(0.55).cgColor
+        freePill.opacity = 0
+        freePill.addSublayer(freeLabel)
+        view.layer?.addSublayer(freePill)
+
         panel.setFrame(screen.frame, display: true)
         panel.orderFrontRegardless()
     }
@@ -130,6 +150,20 @@ final class SnapGuides {
         homeLayer.backgroundColor = NSColor.white.withAlphaComponent(0.22).cgColor
         homeLabel.frame = CGRect(x: 0, y: homeLayer.bounds.midY - 8, width: homeLayer.bounds.width, height: 16)
         homeLabel.isHidden = homeLayer.bounds.width < 90 || homeLayer.bounds.height < 24
+        freePill.position = pillPosition(near: snap.frame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY))
         CATransaction.commit()
+        freePill.opacity = snap.isFree ? 1 : 0
+    }
+
+    private func pillPosition(near widget: CGRect) -> CGPoint {
+        let pill = freePill.bounds.size
+        let edgeGap: CGFloat = 8
+        let distance = 10 + pill.height / 2
+        let fitsBelow = widget.minY - distance - pill.height / 2 >= edgeGap
+        let furthestLeft = edgeGap + pill.width / 2
+        return CGPoint(
+            x: min(max(widget.midX, furthestLeft), panel.frame.width - furthestLeft),
+            y: fitsBelow ? widget.minY - distance : widget.maxY + distance
+        )
     }
 }

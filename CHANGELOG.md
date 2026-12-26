@@ -21,7 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **Workspace dock** dims the workspace number so the app name stands out.
-- Move a widget by holding it until it lifts, then dragging. The screen darkens slightly, the widget lines up with others and locks back onto its marked default spot. Hold Option (⌥) to turn off snapping, or press Esc to cancel.
+- Move a widget by holding it until it lifts, then dragging. The screen darkens slightly, the widget lines up with others and locks back onto its marked default spot. Hold Option (⌥) to turn off snapping, which a small label under the widget confirms, or press Esc to cancel.
 - **Edit Layout** darkens the screen slightly and brings everything you can move to the front, including widgets behind windows. Click the darkened screen or press Esc to finish. Snapping and Option work the same way there.
 - The welcome guide teaches with a small clock widget you create, change, move and delete, instead of editing the guide itself.
 - The theme picker wraps into rows when its themes don't fit the screen, and the up and down arrows move between them.
