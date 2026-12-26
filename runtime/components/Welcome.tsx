@@ -2,21 +2,28 @@
 import { existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse } from "node:path";
-import { Box, Button, Column, Icon, Row, Spacer, Stack, Text } from "../primitives";
+import { Box, Button, Column, Icon, Image, Row, Spacer, Stack, Text } from "../primitives";
 import { useInterval, useState } from "../reconciler";
+import { useWindowManager } from "../wm";
 import { Card } from "./Kit";
 
 const STARTING_COLOR = "#34d399";
 const SHIPPED_THEMES = ["home", "float", "taskbar", "winter-2017", "workspace-dock"];
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
-const TEXT_WIDTH = 330;
+const RING_DOWNLOAD_URL = "https://github.com/1knth/ring-wm/releases/latest";
+const PRIVACY_SETTINGS = "x-apple.systempreferences:com.apple.preference.security";
+const TEXT_WIDTH = 400;
 const NUMBER_WIDTH = 17;
+const PICTURE_HEIGHT = 260;
+const DETAIL_HEIGHT = 524;
+const STEP_WIDTH = 196;
 
 interface Progress {
   choseTheme: boolean;
   madeTheme: boolean;
   movedCard: boolean;
+  addedSkill: boolean;
 }
 
 interface Instruction {
@@ -29,6 +36,8 @@ interface Instruction {
 
 interface Step {
   title: string;
+  picture: string;
+  about?: string;
   instructions: Instruction[];
   done: boolean;
 }
@@ -41,6 +50,8 @@ const GOOD_TO_KNOW = [
   ["dock.rectangle", "The Dock", "A bottom bar sits above the Dock. Auto-hide the Dock to put the bar on the edge."],
   ["macwindow", "Other windows", "To keep them off a bottom bar, allow QuickZsh in System Settings, Privacy & Security, Accessibility."],
   ["menubar.rectangle", "Menu bar icon", "Click it to switch themes, open your files, move windows, see the log or quit QuickZsh."],
+  ["rectangle.split.2x1", "Window manager", "Optional. With Ring running, bars list your workspaces and windows, and Workspace dock joins the themes."],
+  ["sparkles", "Your agent", "Ask Claude Code, Codex or another agent for a change. Run quickzsh skill in Terminal to teach it how."],
   ["wrench.and.screwdriver", "Problems", "A card at the bottom right names the broken file. In Terminal, quickzsh doctor checks your setup."],
 ] as const;
 
@@ -55,6 +66,7 @@ function readProgress(configDir: string, stateDir: string, widgetId: string): Pr
     choseTheme: existsSync(join(stateDir, "active-theme")),
     madeTheme: existsSync(themesDir) && readdirSync(themesDir).some((entry) => isOwnTheme(themesDir, entry)),
     movedCard: existsSync(positionsFile) && widgetId in JSON.parse(readFileSync(positionsFile, "utf8")),
+    addedSkill: existsSync(join(homedir(), ".claude", "skills", "quickzsh", "SKILL.md")),
   };
 }
 
@@ -153,25 +165,37 @@ function InstructionRow({ number, instruction, color }: { number: number; instru
 
 function StepRow({ step, open, color, onOpen }: { step: Step; open: boolean; color: string; onOpen: () => void }) {
   return (
-    <Column
-      align="start"
-      gap={8}
-      padding={10}
-      radius={10}
-      background={open ? "#ffffff12" : "clear"}
-      hover={{ background: "#ffffff12" }}
+    <Row
+      align="center"
+      gap={9}
+      width={STEP_WIDTH}
+      height={34}
+      paddingX={10}
+      radius={8}
+      background={open ? "#ffffff17" : "clear"}
+      hover={{ background: "#ffffff17" }}
       onClick={onOpen}
     >
-      <Row align="center" gap={9} width={TEXT_WIDTH}>
-        <Icon name={step.done ? "checkmark.circle.fill" : "circle"} size={14} color={step.done ? color : "faint"} />
-        <Text size={13} weight="semibold" color={step.done && !open ? "dim" : "primary"}>
-          {step.title}
+      <Icon name={step.done ? "checkmark.circle.fill" : "circle"} size={14} color={step.done ? color : "faint"} />
+      <Text size={13} weight="semibold" color={step.done && !open ? "dim" : "primary"}>
+        {step.title}
+      </Text>
+    </Row>
+  );
+}
+
+function StepDetail({ step, color }: { step: Step; color: string }) {
+  return (
+    <Column width={TEXT_WIDTH} height={DETAIL_HEIGHT} gap={8}>
+      <Image src={join(import.meta.dir, "welcome", step.picture)} width={TEXT_WIDTH} height={PICTURE_HEIGHT} radius={10} />
+      {step.about && (
+        <Text size={12} color="dim" maxWidth={TEXT_WIDTH} maxLines={3}>
+          {step.about}
         </Text>
-      </Row>
-      {open &&
-        step.instructions.map((instruction, index) => (
-          <InstructionRow key={index} number={index + 1} instruction={instruction} color={color} />
-        ))}
+      )}
+      {step.instructions.map((instruction, index) => (
+        <InstructionRow key={index} number={index + 1} instruction={instruction} color={color} />
+      ))}
     </Column>
   );
 }
@@ -193,6 +217,7 @@ export function Welcome({
   const [editing, setEditing] = useState(() => progress.movedCard && isEditingLayout());
   const [openTitle, setOpenTitle] = useState("");
   const [skipped, setSkipped] = useState(false);
+  const windowManager = useWindowManager();
   const placedCard = progress.movedCard && !editing;
   useInterval(() => {
     const next = readProgress(configDir, stateDir, widgetId);
@@ -203,8 +228,9 @@ export function Welcome({
   const steps: Step[] = [
     {
       title: "Switch themes",
+      picture: "themes.gif",
       instructions: [
-        { text: "Press Alt+P" },
+        { text: "Press Alt+P (⌥P)" },
         { text: "Choose a theme with the arrow keys" },
         { text: "Press Return" },
       ],
@@ -212,6 +238,7 @@ export function Welcome({
     },
     {
       title: "Change this card",
+      picture: "card.gif",
       instructions: [
         { text: "Open this card's file", button: { label: "Open", run: () => openPath("-t", file) } },
         {
@@ -225,6 +252,7 @@ export function Welcome({
     },
     {
       title: "Make your own theme",
+      picture: "own-theme.gif",
       instructions: [
         {
           text: "Open the themes folder",
@@ -252,7 +280,23 @@ export function Welcome({
       done: progress.madeTheme,
     },
     {
+      title: "Or just ask your agent",
+      picture: "agent.gif",
+      about: "Claude Code, Codex and other agents can make themes, add widgets and change anything here for you.",
+      instructions: [
+        {
+          text: "Add the QuickZsh skill to your agents",
+          button: { label: progress.addedSkill ? "Added" : "Add", run: () => Bun.spawn(["quickzsh", "skill"]) },
+        },
+        { text: "Open your agent, for example claude or codex" },
+        { text: "Ask for what you want, such as this theme", copy: "Make me a Gruvbox theme with a slim bar along the top" },
+        { text: "Press Alt+P and choose it" },
+      ],
+      done: progress.madeTheme,
+    },
+    {
       title: "Edit the layout",
+      picture: "layout.gif",
       instructions: [
         {
           text: "Turn on Edit Layout",
@@ -265,7 +309,35 @@ export function Welcome({
       done: placedCard,
     },
     {
+      title: "Add a window manager",
+      picture: "window-manager.gif",
+      about:
+        "Optional. Ring is a free, separate app that tiles your windows and gives you workspaces. With it, bars list your workspaces and Workspace dock joins the themes. It needs macOS 15.",
+      instructions: [
+        {
+          text: "Download Ring and drag it to Applications",
+          button: { label: "Get it", run: () => openPath(RING_DOWNLOAD_URL) },
+        },
+        { text: "Quit any other window manager, then open ring" },
+        {
+          text: "When macOS blocks it, click Open Anyway",
+          button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Security`) },
+        },
+        {
+          text: "Turn on ring under Accessibility",
+          button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Privacy_Accessibility`) },
+        },
+        { text: "Press Alt+P and choose Workspace dock" },
+        {
+          text: "Using AeroSpace, yabai or another? Connect it",
+          button: { label: "How", run: () => openPath(`${DOCS_URL}#add-a-window-manager`) },
+        },
+      ],
+      done: windowManager.connected,
+    },
+    {
       title: "Delete this guide",
+      picture: "delete.gif",
       instructions: [
         { text: "Show this card's file", button: { label: "Show", run: () => openPath("-R", file) } },
         { text: "Move it to the Trash, and this card goes away" },
@@ -273,7 +345,7 @@ export function Welcome({
       done: false,
     },
   ];
-  const openStep = steps.find(({ title }) => title === openTitle) ?? steps.find(({ done }) => !done);
+  const openStep = steps.find(({ title }) => title === openTitle) ?? steps.find(({ done }) => !done)!;
 
   if (skipped) {
     return (
@@ -305,25 +377,36 @@ export function Welcome({
   }
 
   return (
-    <Card at="right" title="Welcome to QuickZsh" icon="hand.wave" accent={color} gap={6} padding={18}>
-      <Text size={12} color="dim">
-        Learn how it works by doing it once.
-      </Text>
-      {steps.map((step) => (
-        <StepRow
-          key={step.title}
-          step={step}
-          open={step === openStep}
-          color={color}
-          onOpen={() => setOpenTitle(step.title)}
-        />
-      ))}
-      <Row align="center">
-        <Text size={11} color="faint">
-          {`${steps.filter(({ done }) => done).length} of ${steps.length} done`}
-        </Text>
-        <Spacer />
-        <Button label="Skip" onClick={() => setSkipped(true)} />
+    <Card
+      at="right"
+      title="Welcome to QuickZsh"
+      subtitle={`This card is a widget. Its file is widgets/${base}`}
+      icon="hand.wave"
+      accent={color}
+      gap={14}
+      padding={18}
+    >
+      <Row gap={18}>
+        <Column width={STEP_WIDTH} height={DETAIL_HEIGHT} gap={2}>
+          {steps.map((step) => (
+            <StepRow
+              key={step.title}
+              step={step}
+              open={step === openStep}
+              color={color}
+              onOpen={() => setOpenTitle(step.title)}
+            />
+          ))}
+          <Spacer />
+          <Row align="center" width={STEP_WIDTH} paddingX={10}>
+            <Text size={11} color="faint">
+              {`${steps.filter(({ done }) => done).length} of ${steps.length} done`}
+            </Text>
+            <Spacer />
+            <Button label="Skip" onClick={() => setSkipped(true)} />
+          </Row>
+        </Column>
+        <StepDetail key={openStep.title} step={openStep} color={color} />
       </Row>
     </Card>
   );

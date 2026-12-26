@@ -24,6 +24,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh run [shell.tsx]` | Run in the foreground until Control-C |
 | `quickzsh reload` | Restart the Bun TSX worker and reload config |
 | `quickzsh init [dir]` | Create a starter config without overwriting existing files |
+| `quickzsh skill` | Add the QuickZsh skill to `~/.claude/skills` and `~/.agents/skills`, so Claude Code, Codex and other agents know how to make themes and widgets. It links to the copy in the app, so it updates with it |
 | `quickzsh config` | Print the resolved config directory |
 | `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (`.ts` with `--ts`, or a full-screen overlay with `--overlay`) |
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
@@ -90,7 +91,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | `Text` | `text` or children, `size`, `weight`, `color`, `font`, `letterSpacing`, `textAlign`, `maxLines`, `tabular`, `monospace` | `maxLines` defaults to `1`; overflowing single-line text truncates with `…` |
 | `Marquee` | Same as `Text` | Scrolls continuously when text exceeds its available width |
 | `Icon` | `name`, `size`, `weight`, `color` | Renders an [SF Symbols](https://developer.apple.com/sf-symbols/) glyph; an unknown name draws nothing |
-| `Image` | `src`, `width`, `height` | Loads a remote URL or a full local path (`~/` supported). For a file beside your code, use `import.meta.dir`. Default size 48 × 48 |
+| `Image` | `src`, `width`, `height` | Loads a remote URL or a full local path (`~/` supported). For a file beside your code, use `import.meta.dir`. Local `.gif` files play. Default size 48 × 48 |
 | `Button` | `label` or children, `icon`, `onClick`, `active`, `tint`, `size`, `diameter` | Pill button when labeled, circular icon button when icon-only |
 | `Slider` | `value` (`0..1`), `onChange`, `onCommit`, `fillColor`, `trackColor`, `baseHeight`, `hoverHeight`, `knobSize`, `showKnobOnHover` | Smooth interactive scrub bar |
 | `Segmented` | `icons`, `value` (index), `onChange(index)`, `fillColor`, `tint` | Sliding icon switcher |

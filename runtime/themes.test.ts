@@ -226,7 +226,7 @@ describe("themes", () => {
     ]);
     await run("open");
     const picker = () => lastCommit(messages)!.surfaces[0]!;
-    const ringOpacities = () => picker().root!.children!.map((card) => card.children![0]!.children![1]!.opacity);
+    const ringOpacities = () => picker().root!.children![0]!.children!.map((card) => card.children![0]!.children![1]!.opacity);
     expect(picker().surface).toMatchObject({ background: "#16181cf0", radius: 24 });
     expect(findNode(picker().root, (node) => node.src === "/tmp/a.png")).toBeDefined();
     expect(findNode(picker().root, (node) => node.name === "rectangle.stack")).toBeDefined();
@@ -238,6 +238,18 @@ describe("themes", () => {
     await handleMessage({ type: "event", surfaceId: "themes", handlerId: picker().surface!.onClickOutside! });
     await flush();
     expect(surfaceIds()).toEqual([]);
+  });
+
+  test("themes that do not fit the screen wrap into rows the arrow keys can reach", async () => {
+    const { messages, press } = await mountThemes(["a", "b", "c", "d", "e", "f"].map(plain), { hotkey: "alt+p" });
+    await press("alt+p");
+    const rows = lastCommit(messages)!.surfaces[0]!.root!.children!;
+    expect(rows.map((row) => row.children!.length)).toEqual([3, 3]);
+
+    await press("down");
+    await press("right");
+    await press("return");
+    expect(readFileSync(stateFile, "utf8")).toBe("e");
   });
 
   test("the picker uses auto-captured previews when a theme omits preview, and lets explicit previews override", async () => {
