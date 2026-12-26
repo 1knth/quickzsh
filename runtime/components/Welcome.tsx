@@ -7,7 +7,8 @@ import { useInterval, useState } from "../reconciler";
 import { useWindowManager } from "../wm";
 import { Card } from "./Kit";
 
-const STARTING_COLOR = "#34d399";
+const WIDGET_NAME = "myclock";
+const WIDGET_COLOR = 'color="#34d399"';
 const SHIPPED_THEMES = ["home", "float", "taskbar", "winter-2017", "workspace-dock"];
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
@@ -22,7 +23,10 @@ const STEP_WIDTH = 196;
 interface Progress {
   choseTheme: boolean;
   madeTheme: boolean;
-  movedCard: boolean;
+  widgetExists: boolean;
+  changedWidget: boolean;
+  movedWidget: boolean;
+  hasSingleFileTaskbar: boolean;
   addedSkill: boolean;
 }
 
@@ -59,13 +63,18 @@ function openPath(...paths: string[]) {
   Bun.spawn(["open", ...paths]);
 }
 
-function readProgress(configDir: string, stateDir: string, widgetId: string): Progress {
+function readProgress(configDir: string, stateDir: string): Progress {
   const themesDir = join(configDir, "themes");
+  const widgetFile = join(configDir, "widgets", `${WIDGET_NAME}.tsx`);
+  const widgetExists = existsSync(widgetFile);
   const positionsFile = join(stateDir, "positions.json");
   return {
     choseTheme: existsSync(join(stateDir, "active-theme")),
     madeTheme: existsSync(themesDir) && readdirSync(themesDir).some((entry) => isOwnTheme(themesDir, entry)),
-    movedCard: existsSync(positionsFile) && widgetId in JSON.parse(readFileSync(positionsFile, "utf8")),
+    widgetExists,
+    changedWidget: widgetExists && !readFileSync(widgetFile, "utf8").includes(WIDGET_COLOR),
+    movedWidget: existsSync(positionsFile) && WIDGET_NAME in JSON.parse(readFileSync(positionsFile, "utf8")),
+    hasSingleFileTaskbar: existsSync(join(themesDir, "taskbar.tsx")),
     addedSkill: existsSync(join(homedir(), ".claude", "skills", "quickzsh", "SKILL.md")),
   };
 }
@@ -211,17 +220,22 @@ export function Welcome({
 }) {
   const widgetsDir = dirname(file);
   const configDir = dirname(widgetsDir);
-  const { base, name: widgetId } = parse(file);
+  const { base } = parse(file);
+  const widgetFile = join(widgetsDir, `${WIDGET_NAME}.tsx`);
 
-  const [progress, setProgress] = useState(() => readProgress(configDir, stateDir, widgetId));
-  const [editing, setEditing] = useState(() => progress.movedCard && isEditingLayout());
+  const [progress, setProgress] = useState(() => readProgress(configDir, stateDir));
+  const [editing, setEditing] = useState(() => progress.movedWidget && isEditingLayout());
   const [openTitle, setOpenTitle] = useState("");
   const [skipped, setSkipped] = useState(false);
   const windowManager = useWindowManager();
-  const placedCard = progress.movedCard && !editing;
+  const placedWidget = progress.movedWidget && !editing;
+  const taskbarSource = progress.hasSingleFileTaskbar ? "taskbar.tsx" : "the taskbar folder";
+  const copiedTaskbar = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar";
+  const copiedTaskbarFile = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar/index.tsx";
+  const close = () => renameSync(file, join(widgetsDir, `_${base}`));
   useInterval(() => {
-    const next = readProgress(configDir, stateDir, widgetId);
-    if (next.movedCard && !placedCard) setEditing(isEditingLayout());
+    const next = readProgress(configDir, stateDir);
+    if (next.movedWidget && !placedWidget) setEditing(isEditingLayout());
     setProgress(next);
   }, 1000);
 
@@ -237,18 +251,18 @@ export function Welcome({
       done: progress.choseTheme,
     },
     {
-      title: "Change this card",
-      picture: "card.gif",
+      title: "Make a widget",
+      picture: "widget.gif",
       instructions: [
-        { text: "Open this card's file", button: { label: "Open", run: () => openPath("-t", file) } },
         {
-          text: "Replace the crossed-out line",
-          replaces: `const color = "${STARTING_COLOR}";`,
-          copy: 'const color = "#f472b6";',
+          text: "Create a small clock at the top right",
+          button: { label: "Create", run: () => Bun.spawn(["quickzsh", "new", WIDGET_NAME]) },
         },
-        { text: "Save, and this card turns pink" },
+        { text: "Open its file", button: { label: "Open", run: () => openPath("-t", widgetFile) } },
+        { text: "Replace the crossed-out part", replaces: WIDGET_COLOR, copy: 'color="#f472b6"' },
+        { text: "Save, and the clock's icon turns pink" },
       ],
-      done: color !== STARTING_COLOR,
+      done: progress.changedWidget || progress.movedWidget,
     },
     {
       title: "Make your own theme",
@@ -258,14 +272,14 @@ export function Welcome({
           text: "Open the themes folder",
           button: { label: "Open", run: () => openPath(join(configDir, "themes")) },
         },
-        { text: "Duplicate the taskbar folder" },
-        { text: "Name the copy mybar", copy: "mybar" },
+        { text: `Duplicate ${taskbarSource}` },
+        { text: `Name the copy ${copiedTaskbar}`, copy: copiedTaskbar },
         {
-          text: "Open mybar/index.tsx",
+          text: `Open ${copiedTaskbarFile}`,
           button: {
             label: "Open",
             run: () => {
-              const indexFile = join(configDir, "themes", "mybar", "index.tsx");
+              const indexFile = join(configDir, "themes", copiedTaskbarFile);
               openPath(...(existsSync(indexFile) ? ["-t", indexFile] : [join(configDir, "themes")]));
             },
           },
@@ -302,11 +316,11 @@ export function Welcome({
           text: "Turn on Edit Layout",
           button: { label: "Turn on", run: () => Bun.spawn(["quickzsh", "edit", "on"]) },
         },
-        { text: "Drag this card somewhere else" },
+        { text: "Drag the clock somewhere else" },
         { text: "Click the blue bar at the bottom to turn it off", highlighted: editing },
         { text: "Next time, use the QuickZsh icon in the menu bar" },
       ],
-      done: placedCard,
+      done: placedWidget,
     },
     {
       title: "Add a window manager",
@@ -336,16 +350,17 @@ export function Welcome({
       done: windowManager.connected,
     },
     {
-      title: "Delete this guide",
+      title: "Delete a widget",
       picture: "delete.gif",
       instructions: [
-        { text: "Show this card's file", button: { label: "Show", run: () => openPath("-R", file) } },
-        { text: "Move it to the Trash, and this card goes away" },
+        { text: "Show the clock's file", button: { label: "Show", run: () => openPath("-R", widgetFile) } },
+        { text: "Move it to the Trash, and the clock goes away" },
+        { text: "Finished? Close this guide", button: { label: "Close", run: close } },
       ],
-      done: false,
+      done: progress.movedWidget && !progress.widgetExists,
     },
   ];
-  const openStep = steps.find(({ title }) => title === openTitle) ?? steps.find(({ done }) => !done)!;
+  const openStep = steps.find(({ title }) => title === openTitle) ?? steps.find(({ done }) => !done) ?? steps.at(-1)!;
 
   if (skipped) {
     return (
@@ -364,13 +379,13 @@ export function Welcome({
           </Row>
         ))}
         <Text size={11} color="dim" maxWidth={TEXT_WIDTH + 30} maxLines={2}>
-          {`Hiding renames ${base} to _${base}. Files that start with _ are off. Rename it back to see this again.`}
+          {`Closing renames ${base} to _${base}. Files that start with _ are off. Rename it back to see this again.`}
         </Text>
         <Row align="center" gap={8}>
           <Button label="Back" onClick={() => setSkipped(false)} />
           <Button label="Full guide" onClick={() => openPath(DOCS_URL)} />
           <Spacer />
-          <Button label="Hide" active tint={color} onClick={() => renameSync(file, join(widgetsDir, `_${base}`))} />
+          <Button label="Close" active tint={color} onClick={close} />
         </Row>
       </Card>
     );

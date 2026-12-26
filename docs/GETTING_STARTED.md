@@ -48,9 +48,9 @@ QuickZsh starts with four themes:
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
 - **Winter 2017**: notch island, a misty pill bar and a clock on the desktop. The bar lists your workspaces and windows when a window manager is linked.
 
-With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [add it to your themes](#add-the-workspace-dock-theme).
+With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
 
-The first install also puts a **Welcome** card at the right of the screen. The card is itself a widget, drawn by `widgets/welcome.tsx`. It teaches the basics by having you do them, with a short recording of each step: switch themes, edit a file, make a theme, ask your agent for one, move a window, add a window manager, then delete the card's own file. **Skip** shows the essentials on one page, and **Hide** there puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
+The first install also puts a **Welcome** card at the right of the screen. The card is itself a widget, drawn by `widgets/welcome.tsx`. It teaches the basics by having you do them, with a short recording of each step: switch themes, make a small clock widget, make a theme, ask your agent for one, move the clock, add a window manager, then delete the clock. **Skip** shows the essentials on one page, and **Close** puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
 ![Switching themes with Option+P, the arrow keys and Return](../runtime/components/welcome/themes.gif)
 
@@ -209,7 +209,7 @@ There is also `notch`, centered on the MacBook notch.
 - `y={0}` is behind the menu bar. Use a larger `y`, or add `level="above-menu"` to cover the menu bar.
 - `anchor="center"` with `x` and `y` puts the window's middle there instead of its corner.
 
-![Dragging the welcome card to the other side in Edit Layout](../runtime/components/welcome/layout.gif)
+![Dragging a clock widget down the screen in Edit Layout](../runtime/components/welcome/layout.gif)
 
 **To place it by eye,** choose **Edit Layout** from the menu bar icon or run `quickzsh edit`, drag the window, then click the blue bar at the bottom to finish.
 
@@ -346,22 +346,26 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 ### Bring back the welcome guide
 
-If you hid it, rename `widgets/_welcome.tsx` back to `welcome.tsx`. If you deleted it, copy it in again:
+If you closed it, rename `widgets/_welcome.tsx` back to `welcome.tsx`. If you deleted it, copy it in again:
 
 ```bash
 mkdir -p ~/.config/quickzsh/widgets
 cp /Applications/QuickZsh.app/Contents/Resources/examples/widgets/welcome.tsx ~/.config/quickzsh/widgets/
 ```
 
-### Add the Workspace dock theme
+### Get new themes after updating
 
-Updating the app never changes your `themes/` folder. To add the theme to an existing setup, copy its folder in:
+Updating the app never changes your `themes/` folder, and older single-file themes keep working. To bring your setup up to date, run:
 
 ```bash
-cp -r /Applications/QuickZsh.app/Contents/Resources/examples/themes/workspace-dock ~/.config/quickzsh/themes/
+quickzsh update-themes
 ```
 
-For Winter 2017, use `winter-2017` in place of `workspace-dock`.
+- Adds shipped themes you don't have, such as Winter 2017 and Workspace dock.
+- Replaces an older single-file theme, such as `taskbar.tsx`, with its folder only if you never edited it. The old file moves to `old-themes/`.
+- Leaves everything else alone: your own themes, shipped themes you edited and themes you turned off with a leading `_`.
+
+To go back to an old file, delete the theme's folder and move the file from `old-themes/` into `themes/`.
 
 ## Where to go next
 
