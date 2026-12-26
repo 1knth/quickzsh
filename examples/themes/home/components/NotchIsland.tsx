@@ -943,20 +943,44 @@ export function MusicTab({ media: mediaEnabled = true, mediaPaths }: MusicTabPro
         />
       )}
 
-      {media.status === "on" && expansion === "panel" && (
-        <Button
-          key="m-source"
-          position="absolute"
-          x={geo.cr - geo.switcherWidth - 90}
-          y={12}
-          width={82}
-          height={24}
-          size={10.5}
-          icon={showsMedia ? "play.rectangle.fill" : "music.note"}
-          label={track.app}
-          onClick={spotifyTrack && mediaTrack ? () => setSource(showsMedia ? "spotify" : "media") : undefined}
-        />
-      )}
+      {media.status === "on" &&
+        expansion === "panel" &&
+        (spotifyTrack && mediaTrack ? (
+          <Button
+            key="m-source"
+            position="absolute"
+            x={geo.cr - geo.switcherWidth - 90}
+            y={12}
+            width={82}
+            height={24}
+            size={10.5}
+            icon={showsMedia ? "play.rectangle.fill" : "music.note"}
+            label={track.app}
+            onClick={() => setSource(showsMedia ? "spotify" : "media")}
+          />
+        ) : (
+          <Row
+            key="m-source"
+            position="absolute"
+            x={geo.cr - geo.switcherWidth - 90}
+            y={12}
+            width={82}
+            height={24}
+            align="center"
+            justify="center"
+            gap={4}
+            paddingX={8}
+            radius={12}
+            background="surface"
+            cursor="default"
+            onClick={() => {}}
+          >
+            <Icon name={showsMedia ? "play.rectangle.fill" : "music.note"} size={10} color="dim" />
+            <Text size={10.5} weight="medium" color="dim" maxWidth={54}>
+              {track.app}
+            </Text>
+          </Row>
+        ))}
 
       <Slider
         key="m-timeline"

@@ -201,6 +201,18 @@ test("playPause sends explicit Pause or Play when TogglePlayPause is unsupported
   expect(sent().map((line) => line.replace(/^\d+ /, ""))).toContain("send --force 1");
 });
 
+test("clicking the source label with only one source does not collapse the panel", async () => {
+  installHelper(YOUTUBE);
+  turnOnBeforehand();
+  await showPanel();
+  await until(() => shows("Lo-fi beats"));
+  const badge = nodes().find((node) => node.key === "m-source")!;
+  expect(badge.onClick).toBeDefined();
+  await handleMessage({ type: "event", handlerId: badge.onClick });
+  await Bun.sleep(5);
+  expect(await control("status")).toContain("exp=panel");
+});
+
 test("null payloads and blank lines clear the track without failing the helper", async () => {
   writeFileSync(join(dir, "payload"), `\n${JSON.stringify({ type: "data", payload: null })}\n`);
   writeFileSync(
