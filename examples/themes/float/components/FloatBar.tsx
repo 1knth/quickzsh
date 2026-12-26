@@ -1,4 +1,3 @@
-/** @jsxImportSource quickzsh */
 import {
   Icon,
   Path,
@@ -19,9 +18,9 @@ import {
   useWindowManager,
   type Child,
 } from "quickzsh";
-import { FLOAT_COLORS, type FloatColors } from "./colors";
+import type { FloatColors } from "..";
+import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
 import { ControlCenter } from "./ControlCenter";
-import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
 
 const SAMPLES = 24;
 const GRAPH_WIDTH = 44;
@@ -86,8 +85,7 @@ function CpuSparkline({ history, colors }: { history: number[]; colors: FloatCol
   );
 }
 
-export function FloatBar({ colors: customColors }: { colors?: Partial<FloatColors> }) {
-  const colors = { ...FLOAT_COLORS, ...customColors };
+export function FloatBar({ colors }: { colors: FloatColors }) {
   const { menuBarHeight } = useScreen();
   const height = Math.max(28, menuBarHeight || 32);
   const wm = useWindowManager();

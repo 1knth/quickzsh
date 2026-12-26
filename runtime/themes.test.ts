@@ -2,11 +2,15 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FloatBar, HomeBar, Taskbar, WorkspaceDock } from "./parts";
-import { mergeApps } from "./parts/taskbar-apps";
 import * as float from "../examples/themes/float";
+import { FloatBar } from "../examples/themes/float/components/FloatBar";
 import * as home from "../examples/themes/home";
+import { HomeBar } from "../examples/themes/home/components/HomeBar";
 import * as taskbar from "../examples/themes/taskbar";
+import { mergeApps } from "../examples/themes/taskbar/apps";
+import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
+import * as workspaceDock from "../examples/themes/workspace-dock";
+import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
 import {
   forceCommit,
   getThemeVar,
@@ -161,7 +165,7 @@ describe("themes", () => {
 
   test("a bare theme gets a window and a throwing one shows its error", async () => {
     const { surfaceIds, run } = await mountThemes([
-      { id: "bare", Component: () => jsx(Taskbar, {}) },
+      { id: "bare", Component: () => jsx(Taskbar, { colors: taskbar.colors }) },
       { id: "text", Component: () => "hello" },
       {
         id: "throws",
@@ -250,7 +254,7 @@ describe("themes", () => {
       for (connected of [true, false]) {
         setWindowManager("test-wm");
         const messages: RuntimeMessage[] = [];
-        render(jsx(HomeBar, {}), (message) => messages.push(message));
+        render(jsx(HomeBar, { colors: home.colors }), (message) => messages.push(message));
         await flush();
         expect(lastCommit(messages)!.surfaces[0]!.surface!.reserveSpace).toBe(!connected);
         unmount();
@@ -300,7 +304,7 @@ describe("themes", () => {
     setWindowManager("test-wm");
     try {
       const messages: RuntimeMessage[] = [];
-      render(jsx(WorkspaceDock, {}), (message) => messages.push(message));
+      render(jsx(WorkspaceDock, { colors: workspaceDock.colors }), (message) => messages.push(message));
       await handleMessage({
         type: "system",
         topic: "windows",
@@ -349,10 +353,63 @@ describe("themes", () => {
     }
   });
 
+  test("workspace dock is available for any linked window manager and adapts when optional WM features are absent", async () => {
+    const dockTheme: Theme = {
+      id: "workspace-dock",
+      Component: workspaceDock.default,
+      summary: workspaceDock.summary,
+      available: workspaceDock.available,
+    };
+    const { run } = await mountThemes([...SHIPPED, dockTheme], { initial: "home" });
+    expect(await run("list")).not.toContain("workspace-dock");
+
+    const calls: string[] = [];
+    const minimalState: WindowManagerState = {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+      workspaces: [
+        { name: "1", label: "1", focused: true, visible: true, urgent: false },
+        { name: "2:web", label: "2", focused: false, visible: false, urgent: false },
+      ],
+    };
+    registerWindowManager({
+      id: "custom-wm",
+      name: "AeroSpace",
+      isAvailable: () => true,
+      getState: () => minimalState,
+      subscribe: (listener) => {
+        listener(minimalState);
+        return () => {};
+      },
+      focusWorkspace: (name) => calls.push(`workspace ${name}`),
+    });
+    setWindowManager("custom-wm");
+    await flush();
+    try {
+      expect(await run("list")).toContain("workspace-dock");
+
+      const messages: RuntimeMessage[] = [];
+      unmount();
+      render(jsx(WorkspaceDock, { colors: workspaceDock.colors }), (message) => messages.push(message));
+      await flush();
+      const dock = lastCommit(messages)!.surfaces[0]!;
+      expect(findNode(dock.root, (node) => node.text === "1")).toBeDefined();
+      expect(findNode(dock.root, (node) => node.text === "2 web")).toBeDefined();
+      expect(findNode(dock.root, (node) => node.text === "1 Empty")).toBeUndefined();
+      expect(findNode(dock.root, (node) => node.text === "Arrange")).toBeUndefined();
+      const secondCard = findNode(dock.root, (node) => Boolean(node.onClick) && hasText(node, "2 web"))!;
+      await handleMessage({ type: "event", surfaceId: dock.id, handlerId: secondCard.onClick! });
+      expect(calls).toEqual(["workspace 2:web"]);
+    } finally {
+      unmount();
+      unregisterWindowManager("custom-wm");
+    }
+  });
+
   test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {
     setWindowManager("none");
     const homeMessages: RuntimeMessage[] = [];
-    render(jsx(HomeBar, {}), (message) => homeMessages.push(message));
+    render(jsx(HomeBar, { colors: home.colors }), (message) => homeMessages.push(message));
     await flush();
     const homeBar = lastCommit(homeMessages)?.surfaces[0];
     expect(homeBar?.id).toBe("home-bar");
@@ -365,7 +422,7 @@ describe("themes", () => {
     unmount();
 
     const floatMessages: RuntimeMessage[] = [];
-    render(jsx(FloatBar, {}), (message) => floatMessages.push(message));
+    render(jsx(FloatBar, { colors: float.colors }), (message) => floatMessages.push(message));
     await flush();
     const floatBar = lastCommit(floatMessages)?.surfaces[0];
     expect(floatBar?.id).toBe("float-bar");
@@ -409,7 +466,7 @@ describe("taskbar", () => {
   async function clickNotes(app: RunningAppSnapshot) {
     setWindowManager("none");
     const messages: RuntimeMessage[] = [];
-    render(jsx(Taskbar, {}), (message) => messages.push(message));
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
     await flush();
     await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps: [app] } } });
     await flush();
@@ -474,7 +531,7 @@ describe("taskbar", () => {
     setWindowManager("test-wm");
     try {
       const messages: RuntimeMessage[] = [];
-      render(jsx(Taskbar, { hideDock: true }), (message) => messages.push(message));
+      render(jsx(Taskbar, { hideDock: true, colors: taskbar.colors }), (message) => messages.push(message));
       await flush();
       expect(lastCommit(messages)!.surfaces.map((surface) => surface.id)).toEqual(["taskbar"]);
 

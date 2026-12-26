@@ -1,0 +1,193 @@
+import {
+  Column,
+  getWindowManager,
+  Icon,
+  Row,
+  Stack,
+  Surface,
+  Text,
+  useClock,
+  useEffect,
+  useReservedBottom,
+  useScreen,
+  useState,
+  useWindowManager,
+  useWindows,
+} from "quickzsh";
+import type { DockColors } from "..";
+import { ArrangeMenu } from "./ArrangeMenu";
+import { CARD_HEIGHT, CARD_WIDTH, WorkspaceCard } from "./WorkspaceCard";
+
+const BUTTON_WIDTH = 76;
+const GAP = 6;
+const PADDING = 7;
+const MARGIN = 8;
+const DOCK_HEIGHT = CARD_HEIGHT + PADDING * 2;
+const CONNECT_MS = 1500;
+
+function shortTime(date: Date): string {
+  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+}
+
+function shortDate(date: Date): string {
+  return date
+    .toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+    .replace(",", "");
+}
+
+function Notice({
+  message,
+  button,
+  colors,
+  onClick,
+}: {
+  message: string;
+  button: string;
+  colors: DockColors;
+  onClick: () => void;
+}) {
+  return (
+    <Row height={DOCK_HEIGHT} align="center" gap={14} paddingLeft={18} paddingRight={14}>
+      <Text size={13} weight="medium" color={colors.text}>
+        {message}
+      </Text>
+      <Stack height={30} paddingX={14} radius={8} background={colors.accent} press={{ scale: 0.96 }} onClick={onClick}>
+        <Text size={12.5} weight="semibold" color={colors.text}>
+          {button}
+        </Text>
+      </Stack>
+    </Row>
+  );
+}
+
+export function WorkspaceDock({
+  hideDock = false,
+  colors,
+}: {
+  hideDock?: boolean;
+  colors: DockColors;
+}) {
+  const wm = useWindowManager();
+  const connector = wm.id ? getWindowManager(wm.id) : null;
+  const canSetLayout = Boolean(connector?.setLayout);
+  const canToggleFullscreen = Boolean(connector?.toggleFullscreen);
+  const canArrange = canSetLayout || canToggleFullscreen;
+  const { apps } = useWindows();
+  const { displays, width: fallbackWidth } = useScreen();
+  const { now } = useClock();
+  const [arranging, setArranging] = useState(false);
+  const [gaveUp, setGaveUp] = useState(false);
+  useReservedBottom(DOCK_HEIGHT + MARGIN);
+
+  useEffect(() => {
+    if (wm.connected) return;
+    const timer = setTimeout(() => setGaveUp(true), CONNECT_MS);
+    return () => {
+      clearTimeout(timer);
+      setGaveUp(false);
+    };
+  }, [wm.connected]);
+
+  const { name, mode } = wm;
+  if (!name || (!wm.connected && !gaveUp)) return null;
+
+  const appPaths = new Map(apps.map(({ pid, path }) => [pid, path]));
+  const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
+  const cardsWidth = wm.workspaces.length * (CARD_WIDTH + GAP);
+  const trailingButtons = canArrange ? BUTTON_WIDTH * 2 + GAP : BUTTON_WIDTH;
+  const dockWidth = PADDING * 2 + cardsWidth + trailingButtons;
+  const arrangeCenter = (screenWidth - dockWidth) / 2 + PADDING + cardsWidth + BUTTON_WIDTH / 2;
+  const arrange = (action: () => void) => {
+    action();
+    setArranging(false);
+  };
+
+  return (
+    <>
+      <Surface
+        id="workspace-dock"
+        anchor="bottom"
+        screen="primary"
+        marginY={MARGIN}
+        height={DOCK_HEIGHT}
+        radius={16}
+        level={hideDock ? "status" : "floating"}
+        background={colors.bar}
+        borderColor={colors.lines}
+        borderWidth={1}
+        shadow
+        rememberPosition={false}
+        replacesDock={hideDock}
+      >
+        {!wm.connected ? (
+          <Notice
+            message={`${name} isn't running`}
+            button={`Open ${name}`}
+            colors={colors}
+            onClick={() => Bun.spawn(["open", "-a", name])}
+          />
+        ) : mode ? (
+          <Notice
+            message={`${mode.charAt(0).toUpperCase()}${mode.slice(1)} mode is on`}
+            button="Done"
+            colors={colors}
+            onClick={wm.leaveMode}
+          />
+        ) : (
+          <Row height={DOCK_HEIGHT} align="center" gap={GAP} paddingX={PADDING} onScroll={wm.cycleWorkspace}>
+            {wm.workspaces.map((workspace) => (
+              <WorkspaceCard
+                key={workspace.name}
+                workspace={workspace}
+                appPaths={appPaths}
+                colors={colors}
+                onFocus={() => wm.focusWorkspace(workspace.name)}
+                onFocusWindow={wm.focusWindow}
+              />
+            ))}
+            {canArrange && (
+              <Column
+                width={BUTTON_WIDTH}
+                height={CARD_HEIGHT}
+                align="center"
+                justify="center"
+                gap={6}
+                radius={10}
+                background={arranging ? colors.accent : colors.selected}
+                press={{ scale: 0.96 }}
+                onClick={() => setArranging(!arranging)}
+              >
+                <Icon name="rectangle.split.2x1" size={16} color={colors.text} />
+                <Text size={11.5} weight="medium" color={colors.text}>
+                  Arrange
+                </Text>
+              </Column>
+            )}
+            <Column width={BUTTON_WIDTH} height={CARD_HEIGHT} align="center" justify="center" gap={4}>
+              <Text size={14} weight="semibold" color={colors.text} tabular>
+                {shortTime(now)}
+              </Text>
+              <Text size={11} color={colors.mutedText}>
+                {shortDate(now)}
+              </Text>
+            </Column>
+          </Row>
+        )}
+      </Surface>
+      {arranging && canArrange && wm.connected && !mode && (
+        <ArrangeMenu
+          centerX={arrangeCenter}
+          marginY={DOCK_HEIGHT + MARGIN + 6}
+          layout={wm.layout}
+          shortcuts={wm.shortcuts}
+          canSetLayout={canSetLayout}
+          canToggleFullscreen={canToggleFullscreen}
+          colors={colors}
+          onSelectLayout={(layout) => arrange(() => wm.setLayout(layout))}
+          onToggleFullscreen={() => arrange(wm.toggleFullscreen)}
+          onClose={() => setArranging(false)}
+        />
+      )}
+    </>
+  );
+}
