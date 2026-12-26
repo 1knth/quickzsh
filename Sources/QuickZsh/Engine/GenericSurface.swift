@@ -1035,8 +1035,8 @@ private final class GenericSurfaceView: NSView {
     }
 
     private func styleEditOutline() {
-        editOutlineLayer.strokeColor = isEditTarget ? NSColor.systemBlue.cgColor : NSColor.white.cgColor
-        editOutlineLayer.lineWidth = isEditTarget ? 3 : 2
+        editOutlineLayer.strokeColor = NSColor.white.withAlphaComponent(isEditTarget ? 1 : 0.6).cgColor
+        editOutlineLayer.lineWidth = isEditTarget ? 2.5 : 1.5
         editOutlineLayer.lineDashPattern = isEditTarget ? nil : [6, 4]
     }
 

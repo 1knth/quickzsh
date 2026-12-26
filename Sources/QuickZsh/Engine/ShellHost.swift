@@ -500,32 +500,41 @@ final class ShellHost {
         let movable = surfaces.values.filter(\.isMovable)
 
         let label = UINode(type: .text)
-        label.text = movable.isEmpty ? "Nothing to move yet. Add a widget first." : "Drag a widget to move it"
-        label.size = 14
-        label.weight = "semibold"
-        label.color = "#ffffff"
+        label.text = movable.isEmpty ? "Add a widget first, then move it here" : "Drag widgets anywhere"
+        label.size = 13
+        label.weight = "medium"
+        label.color = "#eef0f3"
 
         let doneLabel = UINode(type: .text)
         doneLabel.text = "Done"
-        doneLabel.size = 14
+        doneLabel.size = 13
         doneLabel.weight = "semibold"
-        doneLabel.color = "#ffffff"
+        doneLabel.color = "#16181c"
+
+        let shortcut = UINode(type: .text)
+        shortcut.text = "esc"
+        shortcut.size = 11
+        shortcut.weight = "medium"
+        shortcut.color = "#16181c80"
 
         let done = UINode(type: .row)
         done.align = "center"
-        done.paddingX = 18
-        done.paddingY = 8
-        done.radius = 10
-        done.background = "#0a84ff"
-        done.hover = VisualPatch(background: "#3b9dff")
+        done.gap = 6
+        done.height = 32
+        done.paddingX = 14
+        done.radius = 16
+        done.background = "#eef0f3"
+        done.hover = VisualPatch(background: "#ffffff")
+        done.press = VisualPatch(scale: 0.96)
         done.onClick = "finish-editing"
-        done.children = [doneLabel]
+        done.children = [doneLabel, shortcut]
 
         let row = UINode(type: .row)
         row.align = "center"
-        row.gap = 18
-        row.paddingX = 20
-        row.paddingY = 12
+        row.gap = 16
+        row.height = 44
+        row.paddingLeft = 20
+        row.paddingRight = 6
         row.children = [label, done]
 
         var spec = GenericSurfaceSpec(
@@ -534,13 +543,11 @@ final class ShellHost {
             level: "overlay",
             showInFullscreen: true,
             clickThrough: .disabled,
-            background: "#1c1c1ee6",
-            borderColor: "#ffffff2e",
+            background: "#1c1f24f2",
+            borderColor: "#ffffff24",
             borderWidth: 1,
-            blur: "hud",
-            appearance: "dark",
             shadow: true,
-            radius: 18,
+            radius: 22,
             spring: .preset("snappy"),
             enter: .preset("pop"),
             exit: .preset("fade")
