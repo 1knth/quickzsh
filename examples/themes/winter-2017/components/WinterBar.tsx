@@ -13,21 +13,15 @@ import {
   useReservedBottom,
   useState,
   useWindowManager,
-  type WindowLayout,
 } from "quickzsh";
 import type { WinterColors } from "..";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
+import { ArrangeMenu, LAYOUTS } from "./ArrangeMenu";
 import { ControlCenter } from "./ControlCenter";
 
 const HEIGHT = 38;
 const GAP = 8;
 const MAX_TABS = 5;
-const LAYOUTS: WindowLayout[] = ["columns", "rows", "tabbed"];
-const LAYOUT_ICONS: Record<WindowLayout, string> = {
-  columns: "rectangle.split.2x1",
-  rows: "rectangle.split.1x2",
-  tabbed: "rectangle.topthird.inset.filled",
-};
 
 function Pill({
   label,
@@ -78,12 +72,12 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
   const audio = useAudio();
   const network = useNetwork();
   const { now } = useClock();
-  const [open, setOpen] = useState(false);
+  const [popup, setPopup] = useState<"arrange" | "controls" | null>(null);
+  const toggle = (next: "arrange" | "controls") => setPopup(popup === next ? null : next);
+  const close = () => setPopup(null);
 
   const connector = wm.id ? getWindowManager(wm.id) : null;
   const canSetLayout = Boolean(connector?.setLayout);
-  const layout = wm.layout ?? "columns";
-  const nextLayout = LAYOUTS[(LAYOUTS.indexOf(layout) + 1) % LAYOUTS.length];
   const windows = wm.workspaces.find((workspace) => workspace.focused)?.windows ?? [];
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
@@ -155,10 +149,11 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
               radius={13}
               align="center"
               justify="center"
-              hover={{ background: colors.hover }}
-              onClick={() => wm.setLayout(nextLayout)}
+              background={popup === "arrange" ? colors.selected : "clear"}
+              hover={{ background: popup === "arrange" ? colors.selected : colors.hover }}
+              onClick={() => toggle("arrange")}
             >
-              <Icon name={LAYOUT_ICONS[layout]} size={12} color={colors.accent} />
+              <Icon name={LAYOUTS[wm.layout ?? "columns"].icon} size={12} color={colors.accent} />
             </Row>
           )}
           <Divider colors={colors} />
@@ -169,9 +164,9 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
             radius={13}
             align="center"
             gap={10}
-            background={open ? colors.selected : "clear"}
-            hover={{ background: open ? colors.selected : colors.hover }}
-            onClick={() => setOpen((wasOpen) => !wasOpen)}
+            background={popup === "controls" ? colors.selected : "clear"}
+            hover={{ background: popup === "controls" ? colors.selected : colors.hover }}
+            onClick={() => toggle("controls")}
           >
             <Icon
               name={network.connected ? "wifi" : "wifi.slash"}
@@ -206,9 +201,10 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
           </Row>
         </Row>
       </Surface>
-      {open && (
-        <ControlCenter marginY={HEIGHT + GAP * 2} colors={colors} onClose={() => setOpen(false)} />
+      {popup === "arrange" && canSetLayout && (
+        <ArrangeMenu marginY={HEIGHT + GAP * 2} colors={colors} onClose={close} />
       )}
+      {popup === "controls" && <ControlCenter marginY={HEIGHT + GAP * 2} colors={colors} onClose={close} />}
     </>
   );
 }

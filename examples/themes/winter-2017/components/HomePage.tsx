@@ -1,6 +1,5 @@
 import {
   Column,
-  getWindowManager,
   Icon,
   Row,
   setLevel,
@@ -10,11 +9,7 @@ import {
   useAppearance,
   useAudio,
   useBattery,
-  useDisk,
-  useSystemStats,
-  useWindowManager,
   type ControlsSnapshot,
-  type WindowLayout,
 } from "quickzsh";
 import type { WinterColors } from "..";
 import { batteryIcon, duration, openApp, outputIcon, speakerIcon, turnDisplayOff, useBluetooth } from "../system";
@@ -29,12 +24,6 @@ export interface PageProps {
   onSettings: (pane: string) => void;
   onClose: () => void;
 }
-
-const LAYOUTS: { id: WindowLayout; label: string }[] = [
-  { id: "columns", label: "Split" },
-  { id: "rows", label: "Stack" },
-  { id: "tabbed", label: "Tabbed" },
-];
 
 function Connection({
   icon,
@@ -94,39 +83,6 @@ function BatteryTile({ colors, onClick }: { colors: WinterColors; onClick: () =>
   );
 }
 
-function Stat({
-  icon,
-  label,
-  value,
-  detail,
-  colors,
-  onClick,
-}: {
-  icon: string;
-  label: string;
-  value: string;
-  detail: string;
-  colors: WinterColors;
-  onClick: () => void;
-}) {
-  return (
-    <Column flex={1} gap={2} paddingX={9} paddingY={7} radius={9} hover={{ background: colors.hover }} onClick={onClick}>
-      <Row align="center" gap={5}>
-        <Icon name={icon} size={10.5} weight="semibold" color={colors.mutedText} />
-        <Text size={11} weight="medium" color={colors.mutedText}>
-          {label}
-        </Text>
-      </Row>
-      <Text size={14} weight="semibold" color={colors.text} tabular>
-        {value}
-      </Text>
-      <Text size={11} weight="medium" color={colors.mutedText} tabular>
-        {detail}
-      </Text>
-    </Column>
-  );
-}
-
 function FooterButton({ icon, label, colors, onClick }: { icon: string; label: string; colors: WinterColors; onClick: () => void }) {
   return (
     <Row height={30} align="center" gap={6} paddingX={9} radius={9} hover={{ background: colors.hover }} onClick={onClick}>
@@ -138,47 +94,9 @@ function FooterButton({ icon, label, colors, onClick }: { icon: string; label: s
   );
 }
 
-function LayoutCard({ colors }: { colors: WinterColors }) {
-  const wm = useWindowManager();
-  const connector = wm.id ? getWindowManager(wm.id) : null;
-  if (!connector?.setLayout && !connector?.toggleFullscreen) return null;
-  const choices = connector.setLayout
-    ? LAYOUTS.map(({ id, label }) => ({ label, active: wm.layout === id, choose: () => wm.setLayout(id) }))
-    : [];
-  if (connector.toggleFullscreen) {
-    choices.push({ label: "Full", active: Boolean(wm.fullscreen), choose: wm.toggleFullscreen });
-  }
-  return (
-    <Card colors={colors}>
-      <Row gap={2}>
-        {choices.map(({ label, active, choose }) => (
-          <Row
-            key={label}
-            flex={1}
-            height={30}
-            radius={9}
-            align="center"
-            justify="center"
-            background={active ? colors.selected : "clear"}
-            hover={{ background: active ? colors.selected : colors.hover }}
-            spring="snappy"
-            onClick={choose}
-          >
-            <Text size={12} weight="semibold" color={active ? colors.text : colors.mutedText}>
-              {label}
-            </Text>
-          </Row>
-        ))}
-      </Row>
-    </Card>
-  );
-}
-
 export function HomePage({ controls, colors, onOpen, onSettings, onClose }: PageProps) {
   const audio = useAudio();
   const bluetooth = useBluetooth();
-  const stats = useSystemStats();
-  const disk = useDisk();
   const { dark } = useAppearance();
   const wifiOn = controls.wifiOn ?? false;
   const wifiStatus = controls.wifiSignal ? `${controls.wifiSignal}% signal` : "Not connected";
@@ -305,37 +223,6 @@ export function HomePage({ controls, colors, onOpen, onSettings, onClose }: Page
           colors={colors}
           onClick={() => onOpen("sound")}
         />
-      </Card>
-
-      <LayoutCard colors={colors} />
-
-      <Card colors={colors}>
-        <Row>
-          <Stat
-            icon="cpu"
-            label="CPU"
-            value={`${stats.cpu}%`}
-            detail="in use"
-            colors={colors}
-            onClick={() => openAndClose("Activity Monitor")}
-          />
-          <Stat
-            icon="memorychip"
-            label="Memory"
-            value={`${stats.memoryUsedGB.toFixed(1)} GB`}
-            detail={`of ${stats.memoryTotalGB.toFixed(0)} GB`}
-            colors={colors}
-            onClick={() => openAndClose("Activity Monitor")}
-          />
-          <Stat
-            icon="internaldrive"
-            label="Storage"
-            value={`${disk.freeGB.toFixed(0)} GB`}
-            detail={`free of ${disk.totalGB.toFixed(0)} GB`}
-            colors={colors}
-            onClick={() => onSettings("com.apple.settings.Storage")}
-          />
-        </Row>
       </Card>
 
       <Row justify="between">

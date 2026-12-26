@@ -104,7 +104,7 @@ Everything you edit lives in one folder:
 │   ├── home/                 # index.tsx + components/ (HomeBar, ControlCenter, NotchIsland)
 │   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
 │   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
-│   ├── winter-2017/          # index.tsx + components/ (WinterBar, ControlCenter, LakeClock, NotchIsland)
+│   ├── winter-2017/          # index.tsx + components/ (WinterBar, ArrangeMenu, ControlCenter, LakeClock, NotchIsland)
 │   └── workspace-dock/       # Only listed when ring-wm or a linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done

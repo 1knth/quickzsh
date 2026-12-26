@@ -432,6 +432,17 @@ describe("themes", () => {
       const secondCard = findNode(dock.root, (node) => Boolean(node.onClick) && hasText(node, "2 web"))!;
       await handleMessage({ type: "event", surfaceId: dock.id, handlerId: secondCard.onClick! });
       expect(calls).toEqual(["workspace 2:web"]);
+
+      const controlsButton = findNode(dock.root, (node) => Boolean(node.onClick) && node.children?.[1]?.text === "Controls")!;
+      await handleMessage({ type: "event", surfaceId: dock.id, handlerId: controlsButton.onClick! });
+      await handleMessage({
+        type: "system",
+        topic: "controls",
+        data: { controls: { brightness: 40, keepAwake: false, outputs: [], outputId: 0 } },
+      });
+      await flush();
+      const panel = lastCommit(messages)!.surfaces.find(({ id }) => id === "workspace-dock-controls")!;
+      expect(hasText(panel.root!, "40%")).toBe(true);
     } finally {
       unmount();
       unregisterWindowManager("custom-wm");
@@ -540,7 +551,7 @@ describe("themes", () => {
     unmount();
   });
 
-  test("Winter bar focuses workspaces and windows, and cycles the layout", async () => {
+  test("Winter bar focuses workspaces and windows, and arranges windows from its menu", async () => {
     const calls: string[] = [];
     const state: WindowManagerState = {
       ...EMPTY_WINDOW_MANAGER_STATE,
@@ -573,6 +584,7 @@ describe("themes", () => {
       focusWorkspace: (name) => calls.push(`workspace ${name}`),
       focusWindow: (id) => calls.push(`window ${id}`),
       setLayout: (layout) => calls.push(`layout ${layout}`),
+      toggleFullscreen: () => calls.push("fullscreen"),
     });
     setWindowManager("winter-wm");
     try {
@@ -588,11 +600,29 @@ describe("themes", () => {
       };
       await click((node) => hasText(node, "Mail"));
       await click((node) => hasText(node, "Notes"));
-      await click((node) => node.children?.length === 1 && node.children[0]!.type === "icon");
-      expect(calls).toEqual(["workspace 2", "window 11", "layout rows"]);
+      const arrange = async (label: string) => {
+        await click((node) => node.children?.length === 1 && node.children[0]!.type === "icon");
+        await flush();
+        const menu = () => lastCommit(messages)!.surfaces.find(({ id }) => id === "winter-arrange");
+        const row = findNode(menu()!.root, (node) => Boolean(node.onClick) && hasText(node, label))!;
+        await handleMessage({ type: "event", surfaceId: "winter-arrange", handlerId: row.onClick! });
+        await flush();
+        expect(menu()).toBeUndefined();
+      };
+      await arrange("Top and bottom");
+      await arrange("Fill the screen");
+      expect(calls).toEqual(["workspace 2", "window 11", "layout rows", "fullscreen"]);
     } finally {
       unmount();
       unregisterWindowManager("winter-wm");
+    }
+  });
+
+  test("Winter 2017 and the workspace dock ship the same control center pages", () => {
+    const page = (theme: string, name: string) =>
+      readFileSync(join(import.meta.dir, "../examples/themes", theme, "components", `${name}.tsx`), "utf8");
+    for (const name of ["HomePage", "WifiPage", "SoundPage", "BatteryPage", "controls"]) {
+      expect(page("workspace-dock", name)).toBe(page("winter-2017", name).replaceAll("WinterColors", "DockColors"));
     }
   });
 

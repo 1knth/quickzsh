@@ -225,8 +225,8 @@ Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` wi
 | Home | `themes/home/` | `HomeBar`, `ControlCenter`, `NotchIsland` |
 | Float | `themes/float/` | `FloatBar`, `ControlCenter` |
 | Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter` |
-| Winter 2017 | `themes/winter-2017/` | `WinterBar`, `ControlCenter`, `LakeClock`, `NotchIsland` |
-| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu` (shown when a window manager is available) |
+| Winter 2017 | `themes/winter-2017/` | `WinterBar`, `ArrangeMenu`, `ControlCenter`, `LakeClock`, `NotchIsland` |
+| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter` (shown when a window manager is available) |
 
 ## CSS
 
