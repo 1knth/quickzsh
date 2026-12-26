@@ -84,9 +84,9 @@ Set `at` on any window to choose its home position:
 
 ### Moving windows visually
 
-1. Choose **Edit Layout** from the menu bar icon or run `quickzsh edit`. Movable windows get a dashed outline; hovering turns the window under your pointer solid.
+1. Choose **Edit Layout** from the menu bar icon or run `quickzsh edit`. The screen dims and everything you can move stays bright with a dashed outline, including widgets that sit behind your windows.
 2. Drag any window. It snaps within 7 pt to screen edges, screen centers, other quickzsh windows, and its dashed home outline.
-3. Click the blue bar at the bottom or run `quickzsh edit off` to lock windows back in place.
+3. Click **Done**, click the dimmed screen, press Esc or run `quickzsh edit off` to finish.
 
 Saved positions persist across reloads and restarts. Reset them with `quickzsh edit reset <id>` (or `quickzsh edit reset` for all windows). Changing `at`, `marginX`, or `marginY` in code also invalidates the saved position for that window.
 

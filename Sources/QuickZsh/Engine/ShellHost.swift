@@ -2,6 +2,8 @@ import AppKit
 import Foundation
 
 final class ShellHost {
+    private static let finishEditingHotkey = "escape"
+
     private let bridge: RuntimeBridge
     private let systemMonitor = SystemMonitor()
     private let hotkeyCenter = HotkeyCenter()
@@ -9,7 +11,9 @@ final class ShellHost {
     private var menuBarIcon: MenuBarIcon?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
-    private var editBanner: GenericSurfaceController?
+    private var editBackdrop: GenericSurfaceController?
+    private var editToolbar: GenericSurfaceController?
+    private var runtimeHotkeys: Set<String> = []
     private var lastErrorAt: CFTimeInterval = 0
     private var editMode = false
     private var wmFullscreen = false
@@ -55,7 +59,8 @@ final class ShellHost {
         }
         bridge.onHotkeys = { [weak self] hotkeys in
             guard let self else { return }
-            for hotkey in self.hotkeyCenter.update(hotkeys) {
+            self.runtimeHotkeys = hotkeys
+            for hotkey in self.syncHotkeys() where hotkeys.contains(hotkey) {
                 self.bridge.onLog?("error", "Shortcut '\(hotkey)' is misspelled or already taken")
             }
         }
@@ -73,7 +78,12 @@ final class ShellHost {
             self?.setWindowManagerFullscreen(fullscreen)
         }
         hotkeyCenter.onPress = { [weak self] hotkey in
-            self?.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
+            guard let self else { return }
+            if self.editMode && hotkey == Self.finishEditingHotkey {
+                self.setEditMode(false)
+                return
+            }
+            self.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
         }
         systemMonitor.onUpdate = { [weak self] topic, payload in
             self?.bridge.send(HostMessage(type: "system", topic: topic, data: payload))
@@ -101,7 +111,8 @@ final class ShellHost {
         }
         pendingCtl.removeAll()
         hideErrorToast(animated: false)
-        hideEditBanner(animated: false)
+        hideEditToolbar(animated: false)
+        editBackdrop?.shutdown()
         previewCaptureWork?.cancel()
         previewCaptureWork = nil
         SurfacePositionStore.flushNow()
@@ -230,6 +241,14 @@ final class ShellHost {
             }
             surface.neighborFrames = { [weak self] in
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
+            }
+            surface.onEditDragChange = { [weak self] isDragging in
+                guard let self, self.editMode else { return }
+                if isDragging {
+                    self.hideEditToolbar()
+                } else {
+                    self.showEditToolbar()
+                }
             }
             surface.setEditMode(editMode)
             surface.setWindowManagerFullscreen(wmFullscreen)
@@ -425,15 +444,24 @@ final class ShellHost {
         errorToast = nil
     }
 
+    private func syncHotkeys() -> [String] {
+        hotkeyCenter.update(editMode ? runtimeHotkeys.union([Self.finishEditingHotkey]) : runtimeHotkeys)
+    }
+
     private func setEditMode(_ enabled: Bool) {
+        guard editMode != enabled else { return }
         editMode = enabled
+        _ = syncHotkeys()
+        if enabled { showEditBackdrop() }
         for surface in surfaces.values {
-            surface.setEditMode(editMode)
+            surface.setEditMode(enabled)
         }
-        if editMode {
-            showEditBanner()
+        if enabled {
+            showEditToolbar()
         } else {
-            hideEditBanner()
+            hideEditToolbar()
+            editBackdrop?.shutdown(animated: true)
+            editBackdrop = nil
         }
     }
 
@@ -445,59 +473,98 @@ final class ShellHost {
         }
     }
 
-    private func showEditBanner() {
-        let icon = UINode(type: .icon)
-        icon.name = "hand.draw.fill"
-        icon.size = 13
-        icon.color = "#38bdf8"
+    private func showEditBackdrop() {
+        let clickArea = UINode(type: .row)
+        clickArea.flex = 1
+        clickArea.onClick = "finish-editing"
+
+        let spec = GenericSurfaceSpec(
+            screen: "all",
+            level: "status",
+            fullscreen: true,
+            showInFullscreen: true,
+            clickThrough: .disabled,
+            background: "#00000080",
+            enter: .preset("fade"),
+            exit: .preset("fade")
+        )
+        let backdrop = GenericSurfaceController(id: "__edit_backdrop", spec: spec, root: clickArea)
+        backdrop.onEvent = { [weak self] _, _, _ in
+            self?.setEditMode(false)
+        }
+        editBackdrop = backdrop
+        backdrop.start()
+    }
+
+    private func showEditToolbar() {
+        let movable = surfaces.values.filter(\.isMovable)
 
         let label = UINode(type: .text)
-        label.text = "Edit Mode — drag anything outlined · click here to finish"
-        label.size = 12
+        label.text = movable.isEmpty ? "Nothing to move yet. Add a widget first." : "Drag a widget to move it"
+        label.size = 14
         label.weight = "semibold"
-        label.color = "primary"
+        label.color = "#ffffff"
+
+        let doneLabel = UINode(type: .text)
+        doneLabel.text = "Done"
+        doneLabel.size = 14
+        doneLabel.weight = "semibold"
+        doneLabel.color = "#ffffff"
+
+        let done = UINode(type: .row)
+        done.align = "center"
+        done.paddingX = 18
+        done.paddingY = 8
+        done.radius = 10
+        done.background = "#0a84ff"
+        done.hover = VisualPatch(background: "#3b9dff")
+        done.onClick = "finish-editing"
+        done.children = [doneLabel]
 
         let row = UINode(type: .row)
         row.align = "center"
-        row.gap = 8
-        row.paddingX = 14
-        row.paddingY = 8
-        row.onClick = "exit-edit-mode"
-        row.children = [icon, label]
+        row.gap = 18
+        row.paddingX = 20
+        row.paddingY = 12
+        row.children = [label, done]
 
-        let spec = GenericSurfaceSpec(
-            anchor: "bottom",
+        var spec = GenericSurfaceSpec(
             screen: "main",
-            marginX: 16,
-            marginY: 28,
+            marginY: 48,
             level: "overlay",
+            showInFullscreen: true,
             clickThrough: .disabled,
-            background: "#0c1929cc",
-            borderColor: "#38bdf866",
+            background: "#1c1c1ee6",
+            borderColor: "#ffffff2e",
             borderWidth: 1,
             blur: "hud",
             appearance: "dark",
             shadow: true,
-            radius: 16,
+            radius: 18,
             spring: .preset("snappy"),
-            enter: .preset("slide-up"),
+            enter: .preset("pop"),
             exit: .preset("fade")
         )
 
-        if let existing = editBanner {
-            existing.update(spec: spec, root: row)
-        } else {
-            let banner = GenericSurfaceController(id: "__edit_banner", spec: spec, root: row)
-            banner.onEvent = { [weak self] _, _, _ in
-                self?.setEditMode(false)
-            }
-            editBanner = banner
-            banner.start()
+        let toolbar = GenericSurfaceController(id: "__edit_toolbar", spec: spec, root: row)
+        toolbar.onEvent = { [weak self] _, _, _ in
+            self?.setEditMode(false)
+        }
+        editToolbar?.shutdown()
+        editToolbar = toolbar
+        toolbar.start()
+
+        let widgetFrames = movable.flatMap(\.visibleFrames)
+        for anchor in ["center", "top", "bottom"] {
+            spec.anchor = anchor
+            toolbar.update(spec: spec, root: row)
+            let isClear = !toolbar.visibleFrames.contains { frame in widgetFrames.contains { $0.intersects(frame) } }
+            if isClear { break }
         }
     }
 
-    private func hideEditBanner(animated: Bool = true) {
-        editBanner?.shutdown(animated: animated)
-        editBanner = nil
+    private func hideEditToolbar(animated: Bool = true) {
+        editToolbar?.shutdown(animated: animated)
+        editToolbar = nil
     }
 }

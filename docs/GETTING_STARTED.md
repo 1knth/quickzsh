@@ -211,7 +211,7 @@ There is also `notch`, centered on the MacBook notch.
 
 ![Dragging a clock widget down the screen in Edit Layout](../runtime/components/welcome/layout.gif)
 
-**To place it by eye,** choose **Edit Layout** from the menu bar icon or run `quickzsh edit`, drag the window, then click the blue bar at the bottom to finish.
+**To place it by eye,** choose **Edit Layout** from the menu bar icon or run `quickzsh edit`, drag the window, then click **Done** or press Esc.
 
 ### Change widget colors and the picker
 

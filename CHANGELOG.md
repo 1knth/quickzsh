@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Image` plays local `.gif` files.
 
 ### Changed
+- Edit Layout dims the screen and keeps only what you can move bright, including widgets hidden behind windows. Finish with a **Done** button in the middle of the screen, a click on the dimmed area, or Esc. Widgets glide into their snap positions instead of jumping.
 - The welcome guide teaches with a small clock widget you create, change, move and delete, instead of editing the guide itself.
 - The theme picker wraps into rows when its themes don't fit the screen, and the up and down arrows move between them.
 - Each shipped theme (`home`, `float`, `taskbar`, `winter-2017`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.

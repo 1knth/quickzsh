@@ -82,8 +82,8 @@ final class SnapGuides {
         let localHome = home.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY).insetBy(dx: 1, dy: 1)
         let corner = min(radius, min(localHome.width, localHome.height) / 2)
         homeLayer.path = CGPath(roundedRect: localHome, cornerWidth: corner, cornerHeight: corner, transform: nil)
-        homeLayer.fillColor = NSColor.systemPink.withAlphaComponent(0.12).cgColor
-        homeLayer.strokeColor = NSColor.systemPink.withAlphaComponent(0.7).cgColor
+        homeLayer.fillColor = NSColor.white.withAlphaComponent(0.08).cgColor
+        homeLayer.strokeColor = NSColor.white.withAlphaComponent(0.5).cgColor
         homeLayer.lineWidth = 1.5
         homeLayer.lineDashPattern = [4, 3]
         view.layer?.addSublayer(homeLayer)

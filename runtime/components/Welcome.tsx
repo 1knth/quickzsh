@@ -317,7 +317,7 @@ export function Welcome({
           button: { label: "Turn on", run: () => Bun.spawn(["quickzsh", "edit", "on"]) },
         },
         { text: "Drag the clock somewhere else" },
-        { text: "Click the blue bar at the bottom to turn it off", highlighted: editing },
+        { text: "Click Done, or press Esc", highlighted: editing },
         { text: "Next time, use the QuickZsh icon in the menu bar" },
       ],
       done: placedWidget,
