@@ -433,8 +433,8 @@ describe("themes", () => {
       await handleMessage({ type: "event", surfaceId: dock.id, handlerId: secondCard.onClick! });
       expect(calls).toEqual(["workspace 2:web"]);
 
-      const controlsButton = findNode(dock.root, (node) => Boolean(node.onClick) && node.children?.[1]?.text === "Controls")!;
-      await handleMessage({ type: "event", surfaceId: dock.id, handlerId: controlsButton.onClick! });
+      const clock = findNode(dock.root, (node) => Boolean(node.onClick) && /[AP]M$/.test(node.children?.[0]?.text ?? ""))!;
+      await handleMessage({ type: "event", surfaceId: dock.id, handlerId: clock.onClick! });
       await handleMessage({
         type: "system",
         topic: "controls",

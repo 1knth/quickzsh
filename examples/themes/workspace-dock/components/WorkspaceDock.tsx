@@ -61,39 +61,6 @@ function Notice({
   );
 }
 
-function DockButton({
-  icon,
-  label,
-  open,
-  colors,
-  onClick,
-}: {
-  icon: string;
-  label: string;
-  open: boolean;
-  colors: DockColors;
-  onClick: () => void;
-}) {
-  return (
-    <Column
-      width={BUTTON_WIDTH}
-      height={CARD_HEIGHT}
-      align="center"
-      justify="center"
-      gap={6}
-      radius={10}
-      background={open ? colors.accent : colors.selected}
-      press={{ scale: 0.96 }}
-      onClick={onClick}
-    >
-      <Icon name={icon} size={16} color={colors.text} />
-      <Text size={11.5} weight="medium" color={colors.text}>
-        {label}
-      </Text>
-    </Column>
-  );
-}
-
 export function WorkspaceDock({
   hideDock = false,
   colors,
@@ -131,10 +98,9 @@ export function WorkspaceDock({
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
   const cardsWidth = wm.workspaces.length * (CARD_WIDTH + GAP);
   const arrangeWidth = canArrange ? BUTTON_WIDTH + GAP : 0;
-  const controlsAndClockWidth = BUTTON_WIDTH * 2 + GAP;
-  const dockWidth = PADDING * 2 + cardsWidth + arrangeWidth + controlsAndClockWidth;
+  const dockWidth = PADDING * 2 + cardsWidth + arrangeWidth + BUTTON_WIDTH;
   const arrangeCenter = (screenWidth - dockWidth) / 2 + PADDING + cardsWidth + BUTTON_WIDTH / 2;
-  const controlsCenter = arrangeCenter + arrangeWidth;
+  const clockCenter = arrangeCenter + arrangeWidth;
   const arrange = (action: () => void) => {
     action();
     close();
@@ -184,26 +150,39 @@ export function WorkspaceDock({
               />
             ))}
             {canArrange && (
-              <DockButton
-                icon="rectangle.split.2x1"
-                label="Arrange"
-                open={popup === "arrange"}
-                colors={colors}
+              <Column
+                width={BUTTON_WIDTH}
+                height={CARD_HEIGHT}
+                align="center"
+                justify="center"
+                gap={6}
+                radius={10}
+                background={popup === "arrange" ? colors.accent : colors.selected}
+                press={{ scale: 0.96 }}
                 onClick={() => toggle("arrange")}
-              />
+              >
+                <Icon name="rectangle.split.2x1" size={16} color={colors.text} />
+                <Text size={11.5} weight="medium" color={colors.text}>
+                  Arrange
+                </Text>
+              </Column>
             )}
-            <DockButton
-              icon="switch.2"
-              label="Controls"
-              open={popup === "controls"}
-              colors={colors}
+            <Column
+              width={BUTTON_WIDTH}
+              height={CARD_HEIGHT}
+              align="center"
+              justify="center"
+              gap={4}
+              radius={10}
+              background={popup === "controls" ? colors.accent : "clear"}
+              hover={{ background: popup === "controls" ? colors.accent : colors.hover }}
+              press={{ scale: 0.96 }}
               onClick={() => toggle("controls")}
-            />
-            <Column width={BUTTON_WIDTH} height={CARD_HEIGHT} align="center" justify="center" gap={4}>
+            >
               <Text size={14} weight="semibold" color={colors.text} tabular>
                 {shortTime(now)}
               </Text>
-              <Text size={11} color={colors.mutedText}>
+              <Text size={11} color={popup === "controls" ? colors.text : colors.mutedText}>
                 {shortDate(now)}
               </Text>
             </Column>
@@ -225,7 +204,7 @@ export function WorkspaceDock({
         />
       )}
       {popup === "controls" && wm.connected && !mode && (
-        <ControlCenter centerX={controlsCenter} marginY={DOCK_HEIGHT + MARGIN + 6} colors={colors} onClose={close} />
+        <ControlCenter centerX={clockCenter} marginY={DOCK_HEIGHT + MARGIN + 6} colors={colors} onClose={close} />
       )}
     </>
   );
