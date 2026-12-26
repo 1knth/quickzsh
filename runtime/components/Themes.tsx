@@ -12,10 +12,10 @@ import { Pill } from "./Kit";
 
 export const ThemePreviewContext = createContext<{ id: string; previewsDir: string } | null>(null);
 
+export const CARD_WIDTH = 260;
+export const PREVIEW_HEIGHT = 150;
 const PADDING = 20;
 const GAP = 16;
-const CARD_WIDTH = 216;
-const PREVIEW_HEIGHT = 122;
 const OUTLINE = 5;
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const ACTIVE_FILE = join(STATE_DIR, "active-theme");

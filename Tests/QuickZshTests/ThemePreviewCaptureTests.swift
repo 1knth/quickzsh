@@ -58,4 +58,48 @@ struct ThemePreviewCaptureTests {
         )
         #expect(FileManager.default.fileExists(atPath: url.path))
     }
+
+    @Test func zoomsWideBarsOnBothEdgesAndMagnifiesCompactSurfaces() throws {
+        let screen = CGRect(x: 0, y: 0, width: 1512, height: 982)
+
+        let wideBar = CALayer()
+        wideBar.isGeometryFlipped = true
+        wideBar.bounds = CGRect(x: 0, y: 0, width: 1512, height: 40)
+        let leftAccent = CALayer()
+        leftAccent.frame = CGRect(x: 0, y: 0, width: 80, height: 40)
+        leftAccent.backgroundColor = CGColor(srgbRed: 0.95, green: 0.15, blue: 0.15, alpha: 1)
+        let rightAccent = CALayer()
+        rightAccent.frame = CGRect(x: 1432, y: 0, width: 80, height: 40)
+        rightAccent.backgroundColor = CGColor(srgbRed: 0.15, green: 0.90, blue: 0.25, alpha: 1)
+        wideBar.addSublayer(leftAccent)
+        wideBar.addSublayer(rightAccent)
+
+        let wideImage = try #require(
+            ThemePreviewCapture.renderImage(
+                screenFrame: screen,
+                hasNotch: false,
+                surfaces: [.init(frame: CGRect(x: 0, y: 0, width: 1512, height: 40), layer: wideBar)]
+            )
+        )
+        let wideRep = NSBitmapImageRep(cgImage: wideImage)
+        let leftPixel = try #require(wideRep.colorAt(x: 12, y: ThemePreviewCapture.pixelHeight - 10))
+        let rightPixel = try #require(wideRep.colorAt(x: ThemePreviewCapture.pixelWidth - 12, y: ThemePreviewCapture.pixelHeight - 10))
+        #expect(leftPixel.redComponent > 0.8)
+        #expect(rightPixel.greenComponent > 0.75)
+
+        let dock = CALayer()
+        dock.isGeometryFlipped = true
+        dock.bounds = CGRect(x: 0, y: 0, width: 400, height: 68)
+        dock.backgroundColor = CGColor(srgbRed: 0.95, green: 0.55, blue: 0.1, alpha: 1)
+        let dockImage = try #require(
+            ThemePreviewCapture.renderImage(
+                screenFrame: screen,
+                hasNotch: false,
+                surfaces: [.init(frame: CGRect(x: 556, y: 12, width: 400, height: 68), layer: dock)]
+            )
+        )
+        let dockRep = NSBitmapImageRep(cgImage: dockImage)
+        let dockCenter = try #require(dockRep.colorAt(x: ThemePreviewCapture.pixelWidth / 2, y: ThemePreviewCapture.pixelHeight - 36))
+        #expect(dockCenter.redComponent > 0.8)
+    }
 }

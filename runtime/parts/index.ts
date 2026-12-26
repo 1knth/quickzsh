@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { jsx } from "../jsx-runtime";
-import { ThemePreviewContext } from "../components/Themes";
+import { CARD_WIDTH, PREVIEW_HEIGHT, ThemePreviewContext } from "../components/Themes";
 import { Icon, Image, Stack } from "../primitives";
 import { useContext } from "../reconciler";
 import { colors as floatColors, type FloatColors } from "../../examples/themes/float";
@@ -23,7 +23,7 @@ function autoPreview(fallbackId: string) {
     const dir = ctx?.previewsDir ?? PREVIEWS_DIR;
     const file = join(dir, `${id}.png`);
     return existsSync(file)
-      ? jsx(Image, { src: file, width: 216, height: 122, radius: 10 })
+      ? jsx(Image, { src: file, width: CARD_WIDTH, height: PREVIEW_HEIGHT, radius: 10 })
       : jsx(Stack, {
           width: 52,
           height: 52,
