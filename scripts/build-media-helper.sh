@@ -22,7 +22,7 @@ tar -xzf "$ARCHIVE" -C "${ROOT_DIR}/build"
 
 FRAMEWORK="${CONTENTS}/Frameworks/MediaRemoteAdapter.framework"
 mkdir -p "${FRAMEWORK}/Versions/A/Resources" "${CONTENTS}/Resources"
-xcrun clang -dynamiclib -O2 -fobjc-arc -mmacosx-version-min=14.0 -arch arm64 -arch x86_64 \
+xcrun clang -dynamiclib -O2 -fobjc-arc -fvisibility=default -mmacosx-version-min=14.0 -arch arm64 -arch x86_64 \
   -I"${SOURCE_DIR}/include" -I"${SOURCE_DIR}/src" \
   "${SOURCE_DIR}"/src/adapter/*.m "${SOURCE_DIR}"/src/private/*.m "${SOURCE_DIR}"/src/utility/*.m \
   -framework Foundation -framework AppKit -framework UniformTypeIdentifiers \
@@ -42,8 +42,12 @@ cat > "${FRAMEWORK}/Versions/A/Resources/Info.plist" <<'PLIST'
   <string>MediaRemoteAdapter</string>
   <key>CFBundleIdentifier</key>
   <string>com.vandenbe.MediaRemoteAdapter</string>
+  <key>CFBundleName</key>
+  <string>MediaRemoteAdapter</string>
   <key>CFBundlePackageType</key>
   <string>FMWK</string>
+  <key>CFBundleShortVersionString</key>
+  <string>0.9.1</string>
   <key>CFBundleVersion</key>
   <string>0.9.1</string>
 </dict>

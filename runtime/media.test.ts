@@ -154,9 +154,9 @@ test("buttons reach the helper and turning off stops it", async () => {
   const sent = () => readFileSync(calls, "utf8").trim().split("\n");
   await until(() => sent().length === 5);
   const commands = sent().map((line) => line.replace(/^\d+ /, ""));
-  expect(commands).toContain("send 2");
-  expect(commands).toContain("send 4");
-  expect(commands).toContain("send 5");
+  expect(commands).toContain("send --force 2");
+  expect(commands).toContain("send --force 4");
+  expect(commands).toContain("send --force 5");
   expect(commands).toContain("seek 2000000000");
 
   const streamPid = Number(sent().find((line) => line.includes("stream"))!.split(" ")[0]);
@@ -181,6 +181,24 @@ test("a stream without a length is marked live", async () => {
   turnOnBeforehand();
   await showPanel();
   await until(() => shows("LIVE"));
+});
+
+test("playPause sends explicit Pause or Play when TogglePlayPause is unsupported", async () => {
+  installHelper({
+    ...YOUTUBE,
+    playing: true,
+    supportedCommands: [
+      { id: 0, enabled: true },
+      { id: 1, enabled: true },
+    ],
+  });
+  turnOnBeforehand();
+  await showPanel();
+  await until(() => shows("Lo-fi beats"));
+  await click("m-play");
+  const sent = () => readFileSync(calls, "utf8").trim().split("\n");
+  await until(() => sent().length === 2);
+  expect(sent().map((line) => line.replace(/^\d+ /, ""))).toContain("send --force 1");
 });
 
 test("null payloads and blank lines clear the track without failing the helper", async () => {

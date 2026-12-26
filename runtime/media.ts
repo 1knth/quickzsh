@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { useEffect, useState } from "./reconciler";
@@ -36,6 +36,7 @@ interface MediaPayload {
   artworkData?: string;
   bundleIdentifier?: string;
   parentApplicationBundleIdentifier?: string;
+  supportedCommands?: { id: number; enabled?: boolean }[];
 }
 
 const APP_CONTENTS = join(import.meta.dir, "../..");
@@ -44,39 +45,56 @@ const MEDIA_PATHS: MediaPaths = {
   framework: join(APP_CONTENTS, "Frameworks", "MediaRemoteAdapter.framework"),
   setting: join(homedir(), "Library", "Application Support", "quickzsh", "media-controls"),
 };
-const ARTWORK_DIR = join(tmpdir(), `quickzsh-media-artwork-${process.getuid!()}`);
+const ARTWORK_DIR = join(tmpdir(), `quickzsh-media-artwork-${process.getuid?.() ?? 0}`);
 const RESTART_DELAY_MS = 2000;
+const PLAY = "0";
+const PAUSE = "1";
 const TOGGLE_PLAY_PAUSE = "2";
 const NEXT_TRACK = "4";
 const PREVIOUS_TRACK = "5";
 
 const APP_NAMES: Record<string, string> = {
+  "com.apple.QuickTimePlayerX": "QuickTime",
+  "com.apple.WebKit.GPU": "Safari",
+  "com.apple.WebKit.WebContent": "Safari",
   "com.brave.Browser": "Brave",
   "com.colliderli.iina": "IINA",
+  "com.google.Chrome.canary": "Chrome",
   "com.microsoft.edgemac": "Edge",
+  "com.operasoftware.Opera": "Opera",
   "com.spotify.client": "Spotify",
+  "com.tidal.desktop": "TIDAL",
+  "com.vivaldi.Vivaldi": "Vivaldi",
   "company.thebrowser.Browser": "Arc",
+  "org.chromium.Chromium": "Chromium",
   "org.videolan.vlc": "VLC",
 };
 
 function appName(bundleId: string): string {
-  const lastPart = bundleId.split(".").at(-1)!;
-  return APP_NAMES[bundleId] ?? lastPart.charAt(0).toUpperCase() + lastPart.slice(1);
+  const mapped = APP_NAMES[bundleId];
+  if (mapped) return mapped;
+  const lastPart = bundleId.split(".").filter(Boolean).at(-1) ?? "Media";
+  return lastPart.charAt(0).toUpperCase() + lastPart.slice(1);
 }
 
 function saveArtwork(base64: string): string {
-  const file = join(ARTWORK_DIR, Bun.hash(base64).toString(36));
+  const name = Bun.hash(base64).toString(36);
+  const file = join(ARTWORK_DIR, name);
   if (!existsSync(file)) {
-    rmSync(ARTWORK_DIR, { recursive: true, force: true });
-    mkdirSync(ARTWORK_DIR, { mode: 0o700 });
-    writeFileSync(file, Buffer.from(base64, "base64"));
+    mkdirSync(ARTWORK_DIR, { recursive: true, mode: 0o700 });
+    const temp = `${file}.${process.pid}.tmp`;
+    writeFileSync(temp, Buffer.from(base64, "base64"));
+    renameSync(temp, file);
+    for (const entry of readdirSync(ARTWORK_DIR)) {
+      if (entry !== name) rmSync(join(ARTWORK_DIR, entry), { force: true });
+    }
   }
   return file;
 }
 
 function toTrack(payload?: MediaPayload | null): MediaTrack | null {
   if (!payload?.title) return null;
-  const app = appName(payload.parentApplicationBundleIdentifier ?? payload.bundleIdentifier ?? "Media");
+  const app = appName(payload.parentApplicationBundleIdentifier || payload.bundleIdentifier || "Media");
   const parsedTimestamp = payload.timestamp ? Date.parse(payload.timestamp) : NaN;
   return {
     title: payload.title,
@@ -101,6 +119,7 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
   const [setting, setSetting] = useState(() => readSetting(paths.setting));
   const [failed, setFailed] = useState(false);
   const [track, setTrack] = useState<MediaTrack | null>(null);
+  const [supportedIds, setSupportedIds] = useState<Set<number> | null>(null);
 
   const helper = ["/usr/bin/perl", paths.script, paths.framework];
   const running = enabled && available && setting === "on" && !failed;
@@ -127,11 +146,18 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
           const { payload } = JSON.parse(line) as { payload?: MediaPayload | null };
           if (stopped) return;
           reported = true;
-          setTrack(toTrack(payload));
+          const nextTrack = toTrack(payload);
+          setTrack(nextTrack);
+          setSupportedIds(
+            nextTrack && payload?.supportedCommands
+              ? new Set(payload.supportedCommands.filter((cmd) => cmd.enabled !== false).map((cmd) => cmd.id))
+              : null,
+          );
         }
       }
       if (stopped) return;
       setTrack(null);
+      setSupportedIds(null);
       if (reported) restart = setTimeout(run, RESTART_DELAY_MS);
       else setFailed(true);
     };
@@ -149,6 +175,7 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
       clearTimeout(restart);
       stream?.kill();
       setTrack(null);
+      setSupportedIds(null);
     };
   }, [running]);
 
@@ -161,6 +188,13 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
   const send = (...args: string[]) => {
     Bun.spawn([...helper, ...args], { stdout: "ignore", stderr: "ignore" });
   };
+  const playPauseCommand = () => {
+    if (supportedIds && !supportedIds.has(2)) {
+      const explicit = track?.isPlaying ? 1 : 0;
+      if (supportedIds.has(explicit)) return explicit === 1 ? PAUSE : PLAY;
+    }
+    return TOGGLE_PLAY_PAUSE;
+  };
 
   let status: MediaStatus = setting;
   if (!enabled || !available) status = "unavailable";
@@ -171,9 +205,9 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
     track,
     turnOn: () => save("on"),
     turnOff: () => save("off"),
-    playPause: () => send("send", TOGGLE_PLAY_PAUSE),
-    next: () => send("send", NEXT_TRACK),
-    previous: () => send("send", PREVIOUS_TRACK),
+    playPause: () => send("send", "--force", playPauseCommand()),
+    next: () => send("send", "--force", NEXT_TRACK),
+    previous: () => send("send", "--force", PREVIOUS_TRACK),
     seek: (positionMs: number) => send("seek", String(Math.round(positionMs * 1000))),
   };
 }
