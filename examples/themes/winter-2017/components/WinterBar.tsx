@@ -52,7 +52,6 @@ function Pill({
       justify="center"
       background={active ? colors.selected : "clear"}
       hover={{ background: active ? colors.selected : colors.hover }}
-      spring="snappy"
       onClick={onClick}
     >
       <Text
@@ -157,7 +156,6 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
               align="center"
               justify="center"
               hover={{ background: colors.hover }}
-              spring="snappy"
               onClick={() => wm.setLayout(nextLayout)}
             >
               <Icon name={LAYOUT_ICONS[layout]} size={12} color={colors.accent} />
@@ -173,7 +171,6 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
             gap={10}
             background={open ? colors.selected : "clear"}
             hover={{ background: open ? colors.selected : colors.hover }}
-            spring="snappy"
             onClick={() => setOpen((wasOpen) => !wasOpen)}
           >
             <Icon

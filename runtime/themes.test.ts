@@ -580,6 +580,8 @@ describe("themes", () => {
       render(jsx(WinterBar, { colors: winter.colors }), (message) => messages.push(message));
       await flush();
       const bar = lastCommit(messages)!.surfaces[0]!;
+      const slidesWhenMoved = (node: UINode) => node.spring !== undefined;
+      expect(findNode(bar.root, slidesWhenMoved)).toBeUndefined();
       const click = async (matches: (node: UINode) => boolean) => {
         const button = findNode(bar.root, (node) => Boolean(node.onClick) && matches(node))!;
         await handleMessage({ type: "event", surfaceId: bar.id, handlerId: button.onClick! });
