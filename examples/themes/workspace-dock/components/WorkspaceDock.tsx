@@ -16,6 +16,7 @@ import {
 } from "quickzsh";
 import type { DockColors } from "..";
 import { ArrangeMenu } from "./ArrangeMenu";
+import { ControlCenter } from "./ControlCenter";
 import { CARD_HEIGHT, CARD_WIDTH, WorkspaceCard } from "./WorkspaceCard";
 
 const BUTTON_WIDTH = 76;
@@ -75,7 +76,9 @@ export function WorkspaceDock({
   const { apps } = useWindows();
   const { displays, width: fallbackWidth } = useScreen();
   const { now } = useClock();
-  const [arranging, setArranging] = useState(false);
+  const [popup, setPopup] = useState<"arrange" | "controls" | null>(null);
+  const toggle = (next: "arrange" | "controls") => setPopup(popup === next ? null : next);
+  const close = () => setPopup(null);
   const [gaveUp, setGaveUp] = useState(false);
   useReservedBottom(DOCK_HEIGHT + MARGIN);
 
@@ -94,12 +97,13 @@ export function WorkspaceDock({
   const appPaths = new Map(apps.map(({ pid, path }) => [pid, path]));
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
   const cardsWidth = wm.workspaces.length * (CARD_WIDTH + GAP);
-  const trailingButtons = canArrange ? BUTTON_WIDTH * 2 + GAP : BUTTON_WIDTH;
-  const dockWidth = PADDING * 2 + cardsWidth + trailingButtons;
+  const arrangeWidth = canArrange ? BUTTON_WIDTH + GAP : 0;
+  const dockWidth = PADDING * 2 + cardsWidth + arrangeWidth + BUTTON_WIDTH;
   const arrangeCenter = (screenWidth - dockWidth) / 2 + PADDING + cardsWidth + BUTTON_WIDTH / 2;
+  const clockCenter = arrangeCenter + arrangeWidth;
   const arrange = (action: () => void) => {
     action();
-    setArranging(false);
+    close();
   };
 
   return (
@@ -153,9 +157,9 @@ export function WorkspaceDock({
                 justify="center"
                 gap={6}
                 radius={10}
-                background={arranging ? colors.accent : colors.selected}
+                background={popup === "arrange" ? colors.accent : colors.selected}
                 press={{ scale: 0.96 }}
-                onClick={() => setArranging(!arranging)}
+                onClick={() => toggle("arrange")}
               >
                 <Icon name="rectangle.split.2x1" size={16} color={colors.text} />
                 <Text size={11.5} weight="medium" color={colors.text}>
@@ -163,18 +167,29 @@ export function WorkspaceDock({
                 </Text>
               </Column>
             )}
-            <Column width={BUTTON_WIDTH} height={CARD_HEIGHT} align="center" justify="center" gap={4}>
+            <Column
+              width={BUTTON_WIDTH}
+              height={CARD_HEIGHT}
+              align="center"
+              justify="center"
+              gap={4}
+              radius={10}
+              background={popup === "controls" ? colors.accent : "clear"}
+              hover={{ background: popup === "controls" ? colors.accent : colors.hover }}
+              press={{ scale: 0.96 }}
+              onClick={() => toggle("controls")}
+            >
               <Text size={14} weight="semibold" color={colors.text} tabular>
                 {shortTime(now)}
               </Text>
-              <Text size={11} color={colors.mutedText}>
+              <Text size={11} color={popup === "controls" ? colors.text : colors.mutedText}>
                 {shortDate(now)}
               </Text>
             </Column>
           </Row>
         )}
       </Surface>
-      {arranging && canArrange && wm.connected && !mode && (
+      {popup === "arrange" && canArrange && wm.connected && !mode && (
         <ArrangeMenu
           centerX={arrangeCenter}
           marginY={DOCK_HEIGHT + MARGIN + 6}
@@ -185,8 +200,11 @@ export function WorkspaceDock({
           colors={colors}
           onSelectLayout={(layout) => arrange(() => wm.setLayout(layout))}
           onToggleFullscreen={() => arrange(wm.toggleFullscreen)}
-          onClose={() => setArranging(false)}
+          onClose={close}
         />
+      )}
+      {popup === "controls" && wm.connected && !mode && (
+        <ControlCenter centerX={clockCenter} marginY={DOCK_HEIGHT + MARGIN + 6} colors={colors} onClose={close} />
       )}
     </>
   );

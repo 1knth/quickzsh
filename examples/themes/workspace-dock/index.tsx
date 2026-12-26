@@ -4,6 +4,8 @@ import { WorkspaceDock } from "./components/WorkspaceDock";
 export interface DockColors {
   bar: string;
   menus: string;
+  card: string;
+  track: string;
   text: string;
   mutedText: string;
   hover: string;
@@ -11,11 +13,14 @@ export interface DockColors {
   lines: string;
   warning: string;
   accent: string;
+  onAccent: string;
 }
 
 export const colors: DockColors = {
   bar: "#1c1f24f2",
   menus: "#1c1f24fa",
+  card: "#ffffff0f",
+  track: "#0000004d",
   text: "#eef0f3",
   mutedText: "#a4acb8",
   hover: "#ffffff14",
@@ -23,6 +28,7 @@ export const colors: DockColors = {
   lines: "#ffffff24",
   warning: "#ff8f7d",
   accent: "#2f6ea3",
+  onAccent: "#ffffff",
 };
 
 export const available = () => Boolean(getWindowManager());

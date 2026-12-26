@@ -9,6 +9,7 @@ import Network
 final class SystemMonitor {
     var onUpdate: ((_ topic: String, _ payload: SystemDataPayload) -> Void)?
     let windowMonitor = WindowMonitor()
+    let controls = SystemControls()
 
     private var activeTopics: Set<String> = []
     private var appObserver: NSObjectProtocol?
@@ -44,6 +45,9 @@ final class SystemMonitor {
         windowMonitor.onUpdate = { [weak self] snapshot in
             self?.onUpdate?("windows", SystemDataPayload(windows: snapshot))
         }
+        controls.onUpdate = { [weak self] snapshot in
+            self?.onUpdate?("controls", SystemDataPayload(controls: snapshot))
+        }
     }
 
     deinit {
@@ -64,6 +68,7 @@ final class SystemMonitor {
         if removed.contains("audio") { stopAudio() }
         if removed.contains("appearance") { stopAppearance() }
         if removed.contains("windows") { windowMonitor.publishesUpdates = false }
+        if removed.contains("controls") { controls.stop() }
 
         if added.contains("frontApp") { startFrontApp() }
         if added.contains("battery") { startBattery() }
@@ -74,6 +79,7 @@ final class SystemMonitor {
         if added.contains("audio") { startAudio() }
         if added.contains("appearance") { startAppearance() }
         if added.contains("windows") { windowMonitor.publishesUpdates = true }
+        if added.contains("controls") { controls.start() }
     }
 
     func stop() {
@@ -86,6 +92,7 @@ final class SystemMonitor {
         stopNetwork()
         stopAudio()
         stopAppearance()
+        controls.stop()
         windowMonitor.publishesUpdates = false
         windowMonitor.reservedBottom = ReservedBottom()
     }
@@ -179,7 +186,16 @@ final class SystemMonitor {
             let charging = (desc[kIOPSIsChargingKey as String] as? Bool) ?? false
             let sourceState = (desc[kIOPSPowerSourceStateKey as String] as? String) ?? ""
             let pluggedIn = sourceState == (kIOPSACPowerValue as String) || charging
-            return BatterySnapshot(percent: pct, charging: charging, pluggedIn: pluggedIn, lowPowerMode: lowPower, hasBattery: true)
+            let timeKey = charging ? kIOPSTimeToFullChargeKey : kIOPSTimeToEmptyKey
+            let minutes = (desc[timeKey as String] as? Int) ?? 0
+            return BatterySnapshot(
+                percent: pct,
+                charging: charging,
+                pluggedIn: pluggedIn,
+                lowPowerMode: lowPower,
+                hasBattery: true,
+                minutesLeft: minutes > 0 ? minutes : nil
+            )
         }
         return BatterySnapshot(percent: 100, charging: false, pluggedIn: true, lowPowerMode: lowPower, hasBattery: false)
     }

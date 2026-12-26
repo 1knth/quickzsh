@@ -147,17 +147,28 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | Hook | Update source | Returns |
 | --- | --- | --- |
 | `useClock(intervalMs = 1000)` | Timer in Bun | `time`, `timeWithSeconds`, `weekday`, `date`, `now` (`Date`) |
-| `useBattery()` | IOKit power source & Low Power notifications | `percent`, `charging`, `pluggedIn`, `lowPowerMode`, `hasBattery` |
+| `useBattery()` | IOKit power source & Low Power notifications | `percent`, `charging`, `pluggedIn`, `lowPowerMode`, `hasBattery`, `minutesLeft` (until empty, or until full while charging) |
 | `useSystemStats()` | 2 s timer | `cpu` (`0..100`), `memoryPercent` (`0..100`), `memoryUsedGB`, `memoryTotalGB` |
 | `useDisk()` | 15 s timer | `freeGB`, `usedGB`, `totalGB`, `usedPercent`, `path` |
 | `useNetwork()` | `NWPathMonitor` events | `connected`, `interfaceType`, `interfaceName`, `ip`, `isExpensive`, `isConstrained` |
 | `useAudio()` | Core Audio property listeners | `volume` (`0..100`), `muted`, `deviceName` |
+| `useControls()` | 2 s timer, and right after a change | `null` until the first reading, then `wifiOn`, `wifiSignal`, `brightness`, `keyboardBrightness`, `nightShift`, `trueTone`, `keepAwake`, `inputVolume`, `outputs` (each with `id`, `name`), `outputId` |
 | `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
 | `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
 | `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
 | `useWindows()` | Accessibility and `NSWorkspace` notifications | `trusted`, `apps` (each with `pid`, `name`, `path`, `active`, `hidden`, `windows`) |
 
 `Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
+
+These functions change system settings without asking for a macOS permission:
+
+| Function | Settings |
+| --- | --- |
+| `setSwitch(name, on)` | `wifi`, `darkMode`, `nightShift`, `trueTone`, `keepAwake`, `muted` |
+| `setLevel(name, percent)` | `brightness`, `keyboardBrightness`, `volume`, `inputVolume` (`0..100`) |
+| `setAudioOutput(id)` | The speaker, by its `id` in `useControls().outputs` |
+
+A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off or QuickZsh quits.
 
 `useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you give QuickZsh the Accessibility permission, `trusted` is `false` and every `windows` list is empty.
 
@@ -214,7 +225,8 @@ Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` wi
 | Home | `themes/home/` | `HomeBar`, `ControlCenter`, `NotchIsland` |
 | Float | `themes/float/` | `FloatBar`, `ControlCenter` |
 | Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter` |
-| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu` (shown when a window manager is available) |
+| Winter 2017 | `themes/winter-2017/` | `WinterBar`, `ArrangeMenu`, `ControlCenter`, `LakeClock`, `NotchIsland` |
+| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter` (shown when a window manager is available) |
 
 ## CSS
 

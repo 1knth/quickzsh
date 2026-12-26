@@ -13,6 +13,7 @@ final class RuntimeBridge {
     var onLog: ((String, String) -> Void)?
     var onSubscribe: ((Set<String>) -> Void)?
     var onWindowCommand: ((WindowCommand) -> Void)?
+    var onControlCommand: ((ControlCommand) -> Void)?
     var onHotkeys: ((Set<String>) -> Void)?
     var onMenuBar: ((Bool, [MenuBarTheme]) -> Void)?
     var onFullscreen: ((Bool) -> Void)?
@@ -258,6 +259,10 @@ final class RuntimeBridge {
         case "window":
             if let command = msg.windowCommand {
                 onWindowCommand?(command)
+            }
+        case "control":
+            if let command = msg.controlCommand {
+                onControlCommand?(command)
             }
         default:
             break

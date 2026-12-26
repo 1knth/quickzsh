@@ -50,6 +50,9 @@ final class ShellHost {
         bridge.onWindowCommand = { [weak self] command in
             self?.systemMonitor.windowMonitor.perform(command)
         }
+        bridge.onControlCommand = { [weak self] command in
+            self?.systemMonitor.controls.perform(command)
+        }
         bridge.onHotkeys = { [weak self] hotkeys in
             guard let self else { return }
             for hotkey in self.hotkeyCenter.update(hotkeys) {

@@ -74,6 +74,7 @@ Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it 
 - **Home:** Notch island and a teal bottom bar with a Control Center.
 - **Float:** Top bar split around the MacBook notch, with a live CPU graph.
 - **Taskbar:** App buttons, window menus and a tray along the bottom.
+- **Winter 2017:** Notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop.
 - **Workspace dock:** Clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm) or any linked window manager is available.
 
 Each shipped theme owns its own folder in `~/.config/quickzsh/themes/` (`index.tsx` plus its `components/`), so you can read, edit, or duplicate any theme directly. A theme can also be a single `.tsx` or `.jsx` file in `themes/` that exports a component. Save it and it appears in the picker, named after the file or folder, with nothing to import or register:
