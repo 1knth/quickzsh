@@ -2,9 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleMessage, render, unmount, type RuntimeMessage, type UINode } from "./index";
+import { handleMessage, render, unmount, Welcome, type RuntimeMessage, type UINode } from "./index";
 import { jsx } from "./jsx-runtime";
-import { Welcome } from "./parts";
 
 const STARTING_COLOR = "#34d399";
 let configDir: string;
@@ -64,19 +63,19 @@ test("the lines to replace match the shipped files", () => {
   writeFileSync(join(configDir, "active-theme"), "home");
   show("#f472b6");
   const shownText = nodes().map((node) => node.text);
-  const taskbar = readFileSync(join(configDir, "themes", "taskbar.tsx"), "utf8");
+  const taskbar = readFileSync(join(configDir, "themes", "taskbar", "index.tsx"), "utf8");
   expect(shownText).toContain('bar: "#17181cf5",');
   expect(taskbar).toContain('bar: "#17181cf5",');
   expect(readFileSync(file, "utf8")).toContain(`const color = "${STARTING_COLOR}";`);
 });
 
 test("a copied theme counts once it has been edited", () => {
-  const copy = join(configDir, "themes", "mybar.tsx");
-  copyFileSync(join(configDir, "themes", "taskbar.tsx"), copy);
+  const copy = join(configDir, "themes", "mybar");
+  cpSync(join(configDir, "themes", "taskbar"), copy, { recursive: true });
   show();
   expect(isDone("Make your own theme")).toBe(false);
   unmount();
-  writeFileSync(copy, "export default () => null;\n");
+  writeFileSync(join(copy, "index.tsx"), "export default () => null;\n");
   show();
   expect(isDone("Make your own theme")).toBe(true);
 });

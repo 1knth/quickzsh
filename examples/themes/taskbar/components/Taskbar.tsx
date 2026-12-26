@@ -1,4 +1,3 @@
-/** @jsxImportSource quickzsh */
 import {
   Box,
   Column,
@@ -15,19 +14,18 @@ import {
   useAudio,
   useBattery,
   useClock,
-  useContext,
   useNetwork,
-  useReservedBottom,
   useRef,
+  useReservedBottom,
   useScreen,
   useState,
   type WindowSnapshot,
 } from "quickzsh";
-import { TASKBAR_COLORS, type BarColors } from "./colors";
+import type { TaskbarColors } from "..";
+import { openPath, useTaskbarApps, type TaskbarApp } from "../apps";
+import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
 import { ControlCenter } from "./ControlCenter";
-import { batteryIcon, shortDate, shortTime, speakerIcon } from "./system";
-import { openPath, useTaskbarApps, type TaskbarApp } from "./taskbar-apps";
-import { AppMenu, StartMenu, TaskbarColors, WindowList } from "./TaskbarPopups";
+import { AppMenu, StartMenu, WindowList } from "./Popups";
 
 const EDGE = 6;
 const START_WIDTH = 44;
@@ -52,6 +50,7 @@ function AppButton({
   width,
   height,
   accent,
+  colors,
   highlighted,
   onClick,
   onRightClick,
@@ -62,13 +61,13 @@ function AppButton({
   width: number;
   height: number;
   accent: string;
+  colors: TaskbarColors;
   highlighted: boolean;
   onClick: () => void;
   onRightClick: () => void;
   onHoverStart: () => void;
   onHoverEnd: () => void;
 }) {
-  const colors = useContext(TaskbarColors);
   const { running } = app;
   const active = running?.active ?? false;
   const windowCount = running?.windows.length ?? 0;
@@ -113,15 +112,16 @@ function AppButton({
 function Tray({
   height,
   accent,
+  colors,
   open,
   onClick,
 }: {
   height: number;
   accent: string;
+  colors: TaskbarColors;
   open: boolean;
   onClick: () => void;
 }) {
-  const colors = useContext(TaskbarColors);
   const audio = useAudio();
   const battery = useBattery();
   const network = useNetwork();
@@ -138,7 +138,11 @@ function Tray({
       hover={{ background: open ? colors.selected : colors.hover }}
       onClick={onClick}
     >
-      <Icon name={network.connected ? "wifi" : "wifi.slash"} size={13} color={network.connected ? colors.text : colors.warning} />
+      <Icon
+        name={network.connected ? "wifi" : "wifi.slash"}
+        size={13}
+        color={network.connected ? colors.text : colors.warning}
+      />
       <Icon name={speakerIcon(audio.volume, audio.muted)} size={13} color={colors.text} />
       {battery.hasBattery && (
         <Row align="center" gap={5}>
@@ -168,13 +172,12 @@ function Tray({
 export function Taskbar({
   height = 44,
   hideDock = false,
-  colors: customColors,
+  colors,
 }: {
   height?: number;
   hideDock?: boolean;
-  colors?: Partial<BarColors>;
+  colors: TaskbarColors;
 }) {
-  const colors = { ...TASKBAR_COLORS, ...customColors };
   const { trusted, apps, togglePin } = useTaskbarApps();
   const { accentColor } = useAppearance();
   const { displays, width: fallbackWidth } = useScreen();
@@ -228,7 +231,7 @@ export function Taskbar({
   };
 
   return (
-    <TaskbarColors.Provider value={colors}>
+    <>
       <Surface
         id="taskbar"
         anchor="bottom-left"
@@ -265,6 +268,7 @@ export function Taskbar({
                 width={buttonWidth}
                 height={height}
                 accent={accentColor}
+                colors={colors}
                 highlighted={popupApp === app}
                 onClick={() => clickApp(app)}
                 onRightClick={() => show({ kind: "menu", path: app.path })}
@@ -292,6 +296,7 @@ export function Taskbar({
             <Tray
               height={height}
               accent={accentColor}
+              colors={colors}
               open={popup?.kind === "tray"}
               onClick={() => show(popup?.kind === "tray" ? null : { kind: "tray" })}
             />
@@ -313,6 +318,7 @@ export function Taskbar({
           screenWidth={screenWidth}
           marginY={height + 6}
           accent={accentColor}
+          colors={colors}
           onHoverStart={() => clearTimeout(hoverTimer.current)}
           onHoverEnd={closeSoon}
           onMenu={(windowId) => show({ kind: "menu", path: popupApp.path, windowId })}
@@ -330,11 +336,12 @@ export function Taskbar({
           screenWidth={screenWidth}
           marginY={height + 6}
           hasSecondDisplay={displays.length > 1}
+          colors={colors}
           onTogglePin={() => togglePin(popupApp)}
           onClose={() => show(null)}
         />
       )}
-      {popup?.kind === "start" && <StartMenu marginY={height + 6} onClose={() => show(null)} />}
+      {popup?.kind === "start" && <StartMenu marginY={height + 6} colors={colors} onClose={() => show(null)} />}
       {popup?.kind === "tray" && (
         <ControlCenter
           at="bottom-right"
@@ -344,6 +351,6 @@ export function Taskbar({
           onClose={() => show(null)}
         />
       )}
-    </TaskbarColors.Provider>
+    </>
   );
 }
