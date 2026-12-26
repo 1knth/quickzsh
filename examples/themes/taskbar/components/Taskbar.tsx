@@ -30,7 +30,10 @@ import { AppMenu, StartMenu, WindowList } from "./Popups";
 const EDGE = 6;
 const START_WIDTH = 44;
 const MAX_BUTTON_WIDTH = 46;
-const TRAY_WIDTH = 330;
+const MIN_BUTTON_WIDTH = 28;
+const TRAY_WIDTH = 250;
+const ACCESS_BUTTON_WIDTH = 176;
+const SHOW_DESKTOP_WIDTH = 14;
 const HOVER_OPEN_MS = 350;
 const HOVER_CLOSE_MS = 250;
 
@@ -73,7 +76,7 @@ function AppButton({
   const windowCount = running?.windows.length ?? 0;
   const tucked = running && (running.hidden || (windowCount > 0 && running.windows.every((window) => window.minimized)));
   const markerWidth = active ? 18 : windowCount > 1 ? 10 : 5;
-  const iconSize = Math.min(28, width - 6);
+  const iconSize = Math.max(18, Math.min(28, width - 8));
   return (
     <Stack
       width={width}
@@ -187,11 +190,17 @@ export function Taskbar({
 
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
   const appsLeft = EDGE + START_WIDTH;
-  const buttonWidth = Math.min(MAX_BUTTON_WIDTH, Math.floor((screenWidth - appsLeft - TRAY_WIDTH) / apps.length));
+  const rightWidth = TRAY_WIDTH + SHOW_DESKTOP_WIDTH + (trusted ? 0 : ACCESS_BUTTON_WIDTH);
+  const availableWidth = Math.max(0, screenWidth - appsLeft - rightWidth);
+  const buttonWidth = Math.max(
+    MIN_BUTTON_WIDTH,
+    Math.min(MAX_BUTTON_WIDTH, Math.floor(availableWidth / Math.max(1, apps.length))),
+  );
+  const visibleApps = apps.slice(0, Math.max(1, Math.floor(availableWidth / buttonWidth)));
 
   const popupPath = popup?.kind === "windows" || popup?.kind === "menu" ? popup.path : undefined;
-  const popupIndex = apps.findIndex((app) => app.path === popupPath);
-  const popupApp = apps[popupIndex];
+  const popupIndex = visibleApps.findIndex((app) => app.path === popupPath);
+  const popupApp = visibleApps[popupIndex];
   const popupCenter = appsLeft + (popupIndex + 0.5) * buttonWidth;
 
   const show = (next: Popup | null) => {
@@ -261,7 +270,7 @@ export function Taskbar({
               <Icon name="square.grid.2x2.fill" size={17} color={colors.text} />
             </Stack>
             <Spacer width={4} flex={0} />
-            {apps.map((app) => (
+            {visibleApps.map((app) => (
               <AppButton
                 key={app.path}
                 app={app}
@@ -285,6 +294,8 @@ export function Taskbar({
                 paddingX={10}
                 radius={8}
                 background={colors.selected}
+                hover={{ background: colors.hover }}
+                press={{ scale: 0.96 }}
                 onClick={requestWindowAccess}
               >
                 <Icon name="macwindow.badge.plus" size={12} color={accentColor} />

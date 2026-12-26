@@ -541,6 +541,48 @@ describe("taskbar", () => {
     expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-windows")).toBe(false);
   });
 
+  test("reserves room for the access button and tray so many apps do not overflow the bar", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
+    await flush();
+    await handleMessage({
+      type: "system",
+      topic: "screen",
+      data: {
+        screen: {
+          width: 1512,
+          height: 982,
+          visibleWidth: 1512,
+          visibleHeight: 950,
+          scale: 2,
+          hasNotch: true,
+          notchWidth: 180,
+          notchHeight: 32,
+          notchCenterX: 756,
+          menuBarHeight: 32,
+          displays: [{ id: 1, x: 0, y: 0, width: 1512, height: 982, visibleWidth: 1512, visibleHeight: 950, scale: 2, hasNotch: true, notchWidth: 180, notchHeight: 32, notchCenterX: 756, menuBarHeight: 32 }],
+        },
+      },
+    });
+    const manyApps: RunningAppSnapshot[] = Array.from({ length: 30 }, (_, index) => ({
+      pid: 100 + index,
+      name: `App ${index}`,
+      path: `/Apps/App${index}.app`,
+      active: index === 0,
+      hidden: false,
+      windows: [],
+    }));
+    await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: false, apps: manyApps } } });
+    await flush();
+    const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+    const row = bar.root!.children![1]!;
+    const appButtons = (row.children ?? []).filter((child) => Boolean(child.onRightClick));
+    const totalAppWidth = appButtons.reduce((sum, child) => sum + (child.width ?? 0), 0);
+    expect(appButtons.length).toBeGreaterThan(0);
+    expect(50 + totalAppWidth + 440).toBeLessThanOrEqual(1512);
+  });
+
   test("right-clicking opens a menu that places the window", async () => {
     const { messages, button } = await clickNotes(notes);
     await handleMessage({ type: "event", handlerId: button.onRightClick });

@@ -180,7 +180,11 @@ final class WindowMonitor {
 
     func perform(_ command: WindowCommand) {
         if command.action == "request-access" {
-            _ = Self.checkTrustedForAllApplications(prompt: true)
+            let trusted = Self.checkTrustedForAllApplications(prompt: true)
+            if !trusted,
+               let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+                NSWorkspace.shared.open(url)
+            }
             return
         }
         if let pid = command.pid {
