@@ -29,6 +29,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh config` | Print the resolved config directory |
 | `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (`.ts` with `--ts`, or a full-screen overlay with `--overlay`) |
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
+| `quickzsh edit [on\|off]` | Turn Edit Layout on or off |
 | `quickzsh edit reset [id]` | Put one moved window, or all of them, back on its default spot |
 | `quickzsh theme [id\|list\|toggle\|...]` | Open/close the theme picker (`toggle`, `open`, `close`, `previous`, `next`, `choose`), list themes, or switch directly by id. `quickzsh profile` still works |
 | `quickzsh status` | Print daemon PID, config path, edit state, and mounted windows |

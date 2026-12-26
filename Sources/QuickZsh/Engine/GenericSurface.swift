@@ -7,6 +7,12 @@ final class GenericSurfaceController {
     var neighborFrames: (() -> [CGRect])?
     var onDragChange: ((_ isDragging: Bool) -> Void)?
 
+    enum Elevation {
+        case normal
+        case aboveTint
+        case aboveWindows
+    }
+
     private struct WidgetDrag {
         let slotIndex: Int
         let screen: NSScreen
@@ -31,7 +37,8 @@ final class GenericSurfaceController {
     private var spaceObserver: NSObjectProtocol?
     private var moveObservers: [NSObjectProtocol] = []
     private var programmaticMove = false
-    private var isRaised = false
+    private var elevation = Elevation.normal
+    private var editMode = false
     private var wmFullscreen = false
     private var clickOutsideMonitors: [Any] = []
     private var snapGuides: SnapGuides?
@@ -161,9 +168,16 @@ final class GenericSurfaceController {
         syncScreens()
     }
 
-    func setRaised(_ raised: Bool) {
-        isRaised = raised
+    func setElevation(_ elevation: Elevation) {
+        self.elevation = elevation
         syncElevation()
+    }
+
+    func setEditMode(_ enabled: Bool) {
+        editMode = enabled
+        for slot in slots {
+            applyInteractionState(to: slot)
+        }
     }
 
     func cancelDrag() {
@@ -372,9 +386,11 @@ final class GenericSurfaceController {
         }
         slot.view.isDraggable = spec.draggable == true && spec.fullscreen != true
         slot.view.isMovable = isMovable
+        let isEditing = editMode && isMovable
+        slot.view.isEditing = isEditing
         slot.view.configurePointerBehavior(
-            clickThrough: spec.clickThrough ?? (spec.fullscreen == true ? .all : .disabled),
-            suppressMenuBar: spec.suppressMenuBar == true,
+            clickThrough: isEditing ? .empty : spec.clickThrough ?? (spec.fullscreen == true ? .all : .disabled),
+            suppressMenuBar: spec.suppressMenuBar == true && !isEditing,
             displayID: slot.displayID
         )
     }
@@ -612,10 +628,10 @@ final class GenericSurfaceController {
 
     private func windowLevel() -> NSWindow.Level {
         if isHeld { return DragLevel.dragged }
-        if isRaised && isMovable && specLevel.rawValue >= NSWindow.Level.floating.rawValue {
-            return NSWindow.Level(max(specLevel.rawValue, DragLevel.otherWidgets.rawValue))
-        }
-        return specLevel
+        let isAboveTint = elevation == .aboveWindows
+            || (elevation == .aboveTint && specLevel.rawValue >= NSWindow.Level.floating.rawValue)
+        guard isAboveTint && isMovable else { return specLevel }
+        return NSWindow.Level(max(specLevel.rawValue, DragLevel.otherWidgets.rawValue))
     }
 
     private var specLevel: NSWindow.Level {
@@ -663,6 +679,7 @@ private final class GenericSurfaceView: NSView {
             if !isMovable { cancelHold() }
         }
     }
+    var isEditing = false
     var onLift: ((_ grabPoint: CGPoint) -> Void)?
     private var grabPoint: CGPoint?
     private var holdTimer: Timer?
@@ -1058,6 +1075,7 @@ private final class GenericSurfaceView: NSView {
     }
 
     private func lift(at point: CGPoint) {
+        grabPoint = point
         holdTimer = nil
         tree.cancelPress()
         tree.handleHover(at: nil)
@@ -1152,6 +1170,10 @@ private final class GenericSurfaceView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
+        if isEditing {
+            lift(at: event.locationInWindow)
+            return
+        }
         if event.modifierFlags.contains(.control) {
             rightMouseDown(with: event)
             return
@@ -1170,12 +1192,14 @@ private final class GenericSurfaceView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        if isEditing { return }
         if !tree.handleRightMouseDown(at: convert(event.locationInWindow, from: nil)) {
             super.rightMouseDown(with: event)
         }
     }
 
     override func scrollWheel(with event: NSEvent) {
+        if isEditing { return }
         if !tree.handleScroll(at: convert(event.locationInWindow, from: nil), deltaY: event.scrollingDeltaY) {
             super.scrollWheel(with: event)
         }

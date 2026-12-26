@@ -88,7 +88,7 @@ Set `at` on any window to choose its home position:
 2. Drag it. It snaps to screen edges, screen centers and other quickzsh windows within 7 pt, and to its **Default spot** within 22 pt. Hold Option (⌥) to turn off all snapping.
 3. Let go to drop it, or press Esc to put it back where it was.
 
-A window behind your apps can be held once you move the app out of the way.
+To arrange several, or reach one behind your apps, choose **Edit Layout** from the menu bar icon or run `quickzsh edit`. The screen darkens slightly and every window you can move comes to the front, ready to drag without holding. Option and snapping work the same way. Click the darkened screen, press Esc or choose **Edit Layout** again to finish.
 
 Saved positions persist across reloads and restarts. Reset them with `quickzsh edit reset <id>` (or `quickzsh edit reset` for all windows). Changing `at`, `marginX`, or `marginY` in code also invalidates the saved position for that window.
 

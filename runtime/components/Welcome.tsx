@@ -307,6 +307,7 @@ export function Welcome({
         { text: "Drag it somewhere else and let go" },
         { text: "To put it back, drop it on its default spot" },
         { text: "Hold Option (⌥) while dragging to turn off snapping" },
+        { text: "To arrange several, use Edit Layout in the menu bar icon" },
       ],
       done: progress.movedWidget,
     },

@@ -12,13 +12,16 @@ final class MenuBarIcon: NSObject, NSMenuDelegate {
     var themes: [MenuBarTheme] = []
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let configFolder: () -> URL
+    private let isEditing: () -> Bool
     private let runCommand: ([String]) -> Void
 
     init(
         configFolder: @escaping () -> URL,
+        isEditing: @escaping () -> Bool,
         runCommand: @escaping ([String]) -> Void
     ) {
         self.configFolder = configFolder
+        self.isEditing = isEditing
         self.runCommand = runCommand
         super.init()
         statusItem.button?.image = Self.image()
@@ -41,6 +44,7 @@ final class MenuBarIcon: NSObject, NSMenuDelegate {
             menu.addItem(withTitle: "Themes", action: nil, keyEquivalent: "").submenu = themesMenu
         }
         addItem("Open Config Folder", #selector(openConfigFolder), to: menu)
+        addCommand(["edit"], title: "Edit Layout", checked: isEditing(), to: menu)
         menu.addItem(.separator())
         addCommand(["reload"], title: "Reload", to: menu)
         addItem("Show Log", #selector(showLog), to: menu)

@@ -62,7 +62,7 @@ func printUsage() {
       quickzsh config                           Print the config directory path
       quickzsh new <name> [--overlay|--ts]      Create a drop-in widget in widgets/<name>.tsx
       quickzsh widgets                          List drop-in widgets in the config directory
-      quickzsh edit reset [id]                  Put one moved widget, or all of them, back
+      quickzsh edit [on|off|reset [id]]         Toggle Edit Layout, or put moved widgets back
       quickzsh theme [id|list|toggle|...]       Switch theme or open the theme picker
       quickzsh status                           Show daemon and mounted surface status
       quickzsh doctor                           Check environment, config, daemon, and integrations
@@ -202,7 +202,7 @@ func runInit(_ dirArg: String?) -> Int32 {
         }
         print("")
         print("Config ready in \(dir)")
-        print("Next: quickzsh reload | quickzsh theme | quickzsh new hello")
+        print("Next: quickzsh reload | quickzsh theme | quickzsh new hello | quickzsh edit")
         return 0
     } catch {
         fputs("Failed to write config: \(error.localizedDescription)\n", stderr)

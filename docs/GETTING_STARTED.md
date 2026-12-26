@@ -68,6 +68,7 @@ Click the QuickZsh icon in the menu bar to:
 
 - switch **Themes**
 - **Open Config Folder**, where your themes and widgets live
+- **Edit Layout** to drag widgets around, and again to stop
 - **Reload** after changing `.env`, `.json` or a picture
 - **Show Log** when something looks wrong
 - **Quit QuickZsh**. It starts again when you open the app or next log in.
@@ -86,6 +87,7 @@ To hide the icon, set `menuBarIcon` in `shell.tsx`:
 | --- | --- |
 | `quickzsh theme` | Toggle the theme picker (`previous`, `next`, `choose`, `list`, or `<id>`) |
 | `quickzsh new hello` | Create a new live-reloading widget in `~/.config/quickzsh/widgets/hello.tsx` |
+| `quickzsh edit` | Turn Edit Layout on or off |
 | `quickzsh edit reset` | Put every widget you moved back on its default spot |
 | `quickzsh reload` | Reload everything, for example after changing `.env` |
 | `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, Spotify `.env`, and media controls |
@@ -210,7 +212,7 @@ There is also `notch`, centered on the MacBook notch.
 
 ![Holding a clock widget until it lifts, then dragging it](../runtime/components/welcome/layout.gif)
 
-**To place it by eye,** press and hold the window until it lifts, then drag it. Drop it on its **Default spot** to put it back, or hold Option (⌥) while dragging to turn off snapping.
+**To place it by eye,** press and hold the window until it lifts, then drag it. Drop it on its **Default spot** to put it back, or hold Option (⌥) while dragging to turn off snapping. To arrange several, choose **Edit Layout** from the menu bar icon.
 
 ### Change widget colors and the picker
 

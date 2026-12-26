@@ -2,7 +2,7 @@ import AppKit
 import Foundation
 
 final class ShellHost {
-    private static let cancelDragHotkey = "escape"
+    private static let escapeHotkey = "escape"
     private static let tintFadeDuration = 0.5
 
     private let bridge: RuntimeBridge
@@ -12,8 +12,9 @@ final class ShellHost {
     private var menuBarIcon: MenuBarIcon?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
-    private var dragTint: GenericSurfaceController?
+    private var tint: GenericSurfaceController?
     private var draggedSurface: GenericSurfaceController?
+    private var editMode = false
     private var runtimeHotkeys: Set<String> = []
     private var lastErrorAt: CFTimeInterval = 0
     private var wmFullscreen = false
@@ -79,8 +80,12 @@ final class ShellHost {
         }
         hotkeyCenter.onPress = { [weak self] hotkey in
             guard let self else { return }
-            if let dragged = self.draggedSurface, hotkey == Self.cancelDragHotkey {
+            if hotkey == Self.escapeHotkey, let dragged = self.draggedSurface {
                 dragged.cancelDrag()
+                return
+            }
+            if hotkey == Self.escapeHotkey && self.editMode {
+                self.setEditMode(false)
                 return
             }
             self.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
@@ -99,6 +104,7 @@ final class ShellHost {
         controlServer?.start()
         menuBarIcon = MenuBarIcon(
             configFolder: { [bridge] in URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent() },
+            isEditing: { [weak self] in self?.editMode == true },
             runCommand: { [weak self] command in self?.handleControl(command) { _ in } }
         )
         bridge.start()
@@ -110,7 +116,7 @@ final class ShellHost {
         }
         pendingCtl.removeAll()
         hideErrorToast(animated: false)
-        dragTint?.shutdown()
+        tint?.shutdown()
         previewCaptureWork?.cancel()
         previewCaptureWork = nil
         SurfacePositionStore.flushNow()
@@ -239,8 +245,11 @@ final class ShellHost {
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
             }
             surface.onDragChange = { [weak self, unowned surface] isDragging in
-                self?.setDraggedSurface(isDragging ? surface : nil)
+                self?.draggedSurface = isDragging ? surface : nil
+                self?.syncLayoutChanges()
             }
+            surface.setEditMode(editMode)
+            surface.setElevation(editMode ? .aboveWindows : .normal)
             surface.setWindowManagerFullscreen(wmFullscreen)
             surfaces[desc.id] = surface
             surface.start()
@@ -284,7 +293,14 @@ final class ShellHost {
                 }
                 return
             }
-            reply("Hold a widget until it lifts, then drag it. To put it back: quickzsh edit reset [id]")
+            let next: Bool
+            switch sub {
+            case "on", "true", "1": next = true
+            case "off", "false", "0": next = false
+            default: next = !editMode
+            }
+            setEditMode(next)
+            reply("ok edit=\(editMode ? "on" : "off")")
         case "stop", "quit":
             reply("ok stop")
             DispatchQueue.main.async { NSApp.terminate(nil) }
@@ -333,7 +349,7 @@ final class ShellHost {
 
     private func statusText() -> String {
         var lines = [
-            "pid=\(getpid()) config=\(bridge.entryPath) surfaces=\(surfaceOrder.count)"
+            "pid=\(getpid()) config=\(bridge.entryPath) surfaces=\(surfaceOrder.count)\(editMode ? " edit=on" : "")"
         ]
         for id in surfaceOrder {
             if let surface = surfaces[id] {
@@ -428,29 +444,38 @@ final class ShellHost {
         errorToast = nil
     }
 
-    private func syncHotkeys() -> [String] {
-        hotkeyCenter.update(draggedSurface == nil ? runtimeHotkeys : runtimeHotkeys.union([Self.cancelDragHotkey]))
+    private var isChangingLayout: Bool {
+        editMode || draggedSurface != nil
     }
 
-    private func setDraggedSurface(_ surface: GenericSurfaceController?) {
-        draggedSurface = surface
+    private func syncHotkeys() -> [String] {
+        hotkeyCenter.update(isChangingLayout ? runtimeHotkeys.union([Self.escapeHotkey]) : runtimeHotkeys)
+    }
+
+    private func setEditMode(_ enabled: Bool) {
+        editMode = enabled
+        for surface in surfaces.values {
+            surface.setEditMode(enabled)
+        }
+        syncLayoutChanges()
+    }
+
+    private func syncLayoutChanges() {
         _ = syncHotkeys()
-        if surface != nil {
-            setWidgetsRaised(true)
-            showDragTint()
+        if isChangingLayout {
+            for surface in surfaces.values {
+                surface.setElevation(editMode || surface === draggedSurface ? .aboveWindows : .aboveTint)
+            }
+            showTint()
             return
         }
-        dragTint?.shutdown(animated: true)
-        dragTint = nil
+        tint?.shutdown(animated: true)
+        tint = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.tintFadeDuration) { [weak self] in
-            guard let self, self.draggedSurface == nil else { return }
-            self.setWidgetsRaised(false)
-        }
-    }
-
-    private func setWidgetsRaised(_ raised: Bool) {
-        for surface in surfaces.values {
-            surface.setRaised(raised)
+            guard let self, !self.isChangingLayout else { return }
+            for surface in self.surfaces.values {
+                surface.setElevation(.normal)
+            }
         }
     }
 
@@ -462,19 +487,30 @@ final class ShellHost {
         }
     }
 
-    private func showDragTint() {
+    private func showTint() {
+        let clickArea = UINode(type: .row)
+        clickArea.flex = 1
+        clickArea.onClick = "finish-editing"
+
         let spec = GenericSurfaceSpec(
             screen: "all",
             level: "status",
             fullscreen: true,
             showInFullscreen: true,
-            clickThrough: .all,
+            clickThrough: editMode ? .disabled : .all,
             background: "#00000057",
             enter: .preset("fade"),
             exit: .preset("fade")
         )
-        let tint = GenericSurfaceController(id: "__drag_tint", spec: spec, root: nil)
-        dragTint = tint
+        if let tint {
+            tint.update(spec: spec, root: clickArea)
+            return
+        }
+        let tint = GenericSurfaceController(id: "__tint", spec: spec, root: clickArea)
+        tint.onEvent = { [weak self] _, _, _ in
+            self?.setEditMode(false)
+        }
+        self.tint = tint
         tint.start()
     }
 }
