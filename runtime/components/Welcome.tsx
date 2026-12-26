@@ -23,6 +23,7 @@ interface Progress {
   choseTheme: boolean;
   madeTheme: boolean;
   movedCard: boolean;
+  addedSkill: boolean;
 }
 
 interface Instruction {
@@ -50,7 +51,7 @@ const GOOD_TO_KNOW = [
   ["macwindow", "Other windows", "To keep them off a bottom bar, allow QuickZsh in System Settings, Privacy & Security, Accessibility."],
   ["menubar.rectangle", "Menu bar icon", "Click it to switch themes, open your files, move windows, see the log or quit QuickZsh."],
   ["rectangle.split.2x1", "Window manager", "Optional. With Ring running, bars list your workspaces and windows, and Workspace dock joins the themes."],
-  ["sparkles", "Your agent", "Open ~/.config/quickzsh in Claude Code, Codex or another agent and ask. AGENTS.md there tells it how."],
+  ["sparkles", "Your agent", "Ask Claude Code, Codex or another agent for a change. Run quickzsh skill in Terminal to teach it how."],
   ["wrench.and.screwdriver", "Problems", "A card at the bottom right names the broken file. In Terminal, quickzsh doctor checks your setup."],
 ] as const;
 
@@ -65,6 +66,7 @@ function readProgress(configDir: string, stateDir: string, widgetId: string): Pr
     choseTheme: existsSync(join(stateDir, "active-theme")),
     madeTheme: existsSync(themesDir) && readdirSync(themesDir).some((entry) => isOwnTheme(themesDir, entry)),
     movedCard: existsSync(positionsFile) && widgetId in JSON.parse(readFileSync(positionsFile, "utf8")),
+    addedSkill: existsSync(join(homedir(), ".claude", "skills", "quickzsh", "SKILL.md")),
   };
 }
 
@@ -282,8 +284,11 @@ export function Welcome({
       picture: "agent.gif",
       about: "Claude Code, Codex and other agents can make themes, add widgets and change anything here for you.",
       instructions: [
-        { text: "Open Terminal in your config folder", copy: "cd ~/.config/quickzsh" },
-        { text: "Start your agent, for example claude or codex" },
+        {
+          text: "Add the QuickZsh skill to your agents",
+          button: { label: progress.addedSkill ? "Added" : "Add", run: () => Bun.spawn(["quickzsh", "skill"]) },
+        },
+        { text: "Open your agent, for example claude or codex" },
         { text: "Ask for what you want, such as this theme", copy: "Make me a Gruvbox theme with a slim bar along the top" },
         { text: "Press Alt+P and choose it" },
       ],

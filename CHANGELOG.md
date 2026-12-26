@@ -15,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Winter 2017** theme: a notch island, a misty pill bar with your workspaces and windows, and a frosted glass clock on the desktop with the date and this week's days. With a window manager, a menu in the bar arranges windows side by side, top and bottom, as tabs or filling the screen. Its control center has Wi-Fi, dark mode, Night Shift, True Tone, keep awake, screen and keyboard brightness, volume, microphone and speaker choice, and asks for no macOS permission. It works with or without a window manager. To add it to an existing setup, copy its folder as shown in [Add the Workspace dock theme](docs/GETTING_STARTED.md#add-the-workspace-dock-theme).
 - Automatic theme picker thumbnails captured directly from each theme's own windows (no Screen Recording permission needed, no hand-coded preview JSX required; exporting `preview` still overrides).
 - The welcome guide shows a short recording of every step, and has two new ones: **Or just ask your agent** and **Add a window manager**, which walks through installing [Ring](https://github.com/1knth/ring-wm).
-- New setups include `AGENTS.md`, and the app includes the docs, so a coding agent opened in `~/.config/quickzsh` knows how to make themes and widgets. See [Ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
+- An agent skill that teaches Claude Code, Codex and other agents to make themes and widgets. Add it from the welcome guide or with `quickzsh skill`. See [Ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
 - `Image` plays local `.gif` files.
 
 ### Changed

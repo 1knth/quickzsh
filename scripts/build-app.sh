@@ -22,6 +22,7 @@ chmod 755 "${APP_STAGE}/Contents/MacOS/quickzsh"
 
 rsync -a --exclude '*.test.ts' "${ROOT_DIR}/runtime/" "${APP_STAGE}/Contents/Resources/runtime/"
 rsync -a "${ROOT_DIR}/examples/" "${APP_STAGE}/Contents/Resources/examples/"
+rsync -a "${ROOT_DIR}/skills/" "${APP_STAGE}/Contents/Resources/skills/"
 rsync -a --exclude images "${ROOT_DIR}/docs/" "${APP_STAGE}/Contents/Resources/docs/"
 "${ROOT_DIR}/scripts/build-media-helper.sh" "$APP_STAGE"
 cp "${ROOT_DIR}/assets/QuickZsh.icns" "${ROOT_DIR}/LICENSE" "${APP_STAGE}/Contents/Resources/"

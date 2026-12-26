@@ -77,7 +77,7 @@ Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it 
 - **Winter 2017:** Notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop.
 - **Workspace dock:** Clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm) or any linked window manager is available.
 
-To get workspaces in your bar, [add a window manager](docs/GETTING_STARTED.md#add-a-window-manager). To get a theme without writing it, [ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
+To get workspaces in your bar, [add a window manager](docs/GETTING_STARTED.md#add-a-window-manager). To get a theme without writing it, run `quickzsh skill`, then [ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
 
 Each shipped theme owns its own folder in `~/.config/quickzsh/themes/` (`index.tsx` plus its `components/`), so you can read, edit, or duplicate any theme directly. A theme can also be a single `.tsx` or `.jsx` file in `themes/` that exports a component. Save it and it appears in the picker, named after the file or folder, with nothing to import or register:
 

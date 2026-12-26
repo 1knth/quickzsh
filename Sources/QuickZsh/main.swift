@@ -56,6 +56,7 @@ func printUsage() {
       quickzsh run [path/to/shell.tsx]          Run the shell daemon in the foreground
       quickzsh reload                           Hot-reload the active shell config
       quickzsh init [dir]                       Scaffold a starter shell.tsx + tsconfig.json
+      quickzsh skill                            Add the QuickZsh skill to Claude Code, Codex and other agents
       quickzsh config                           Print the config directory path
       quickzsh new <name> [--overlay|--ts]      Create a drop-in widget in widgets/<name>.tsx
       quickzsh widgets                          List drop-in widgets in the config directory
@@ -191,14 +192,6 @@ func runInit(_ dirArg: String?) -> Int32 {
         } else {
             print("Kept existing \(shellPath)")
         }
-        for name in ["AGENTS.md", "CLAUDE.md"] {
-            let template = "\(examplesDir)/\(name)"
-            let path = "\(dir)/\(name)"
-            if fm.fileExists(atPath: template), !fm.fileExists(atPath: path) {
-                try fm.copyItem(atPath: template, toPath: path)
-                print("Created \(path)")
-            }
-        }
         if !fm.fileExists(atPath: cssPath) {
             try (starterCSS + "\n").write(toFile: cssPath, atomically: true, encoding: .utf8)
             print("Created \(cssPath)")
@@ -218,6 +211,36 @@ func runInit(_ dirArg: String?) -> Int32 {
 func isEmptyFile(_ path: String) -> Bool {
     let contents = try? String(contentsOfFile: path, encoding: .utf8)
     return contents?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+}
+
+func runSkill() -> Int32 {
+    let fm = FileManager.default
+    let skill = URL(fileURLWithPath: RuntimeBridge.resolveRuntimeDir())
+        .deletingLastPathComponent()
+        .appendingPathComponent("skills/quickzsh")
+    guard fm.fileExists(atPath: skill.path) else {
+        fputs("Skill not found at \(skill.path). Reinstall QuickZsh.\n", stderr)
+        return 1
+    }
+    for folder in [".claude/skills", ".agents/skills"] {
+        let skillsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent(folder)
+        let link = skillsDir.appendingPathComponent("quickzsh")
+        do {
+            try fm.createDirectory(at: skillsDir, withIntermediateDirectories: true)
+            if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil {
+                try fm.removeItem(at: link)
+            } else if fm.fileExists(atPath: link.path) {
+                print("Kept existing \(link.path)")
+                continue
+            }
+            try fm.createSymbolicLink(at: link, withDestinationURL: skill)
+            print("Added \(link.path)")
+        } catch {
+            fputs("Failed to add \(link.path): \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+    return 0
 }
 
 func runNewWidget(_ subArgs: [String]) -> Int32 {
@@ -521,6 +544,8 @@ case "-h", "--help", "help":
     exit(0)
 case "init":
     exit(runInit(args.count > 1 ? args[1] : nil))
+case "skill":
+    exit(runSkill())
 case "config":
     print(resolveConfigDir())
     exit(0)

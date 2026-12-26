@@ -24,6 +24,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh run [shell.tsx]` | Run in the foreground until Control-C |
 | `quickzsh reload` | Restart the Bun TSX worker and reload config |
 | `quickzsh init [dir]` | Create a starter config without overwriting existing files |
+| `quickzsh skill` | Add the QuickZsh skill to `~/.claude/skills` and `~/.agents/skills`, so Claude Code, Codex and other agents know how to make themes and widgets. It links to the copy in the app, so it updates with it |
 | `quickzsh config` | Print the resolved config directory |
 | `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (`.ts` with `--ts`, or a full-screen overlay with `--overlay`) |
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |

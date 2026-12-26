@@ -102,7 +102,6 @@ Everything you edit lives in one folder:
 ├── shell.tsx                 # Root entry point (shows the active theme and the picker)
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
 ├── tsconfig.json             # Lets your editor check your files
-├── AGENTS.md, CLAUDE.md      # Tell coding agents how this folder works
 ├── themes/                   # One folder (or file) per theme
 │   ├── home/                 # index.tsx + components/ (HomeBar, ControlCenter, NotchIsland)
 │   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
@@ -120,22 +119,17 @@ Saving `style.css` updates the screen without resetting anything. Saving a widge
 
 ### Ask your agent
 
-![An agent makes a Gruvbox theme from one request, then changes the clock color](../runtime/components/welcome/agent.gif)
+![A Claude Code session makes a Gruvbox theme from one request, then makes its bar float](../runtime/components/welcome/agent.gif)
 
-Claude Code, Codex and other coding agents can make themes, add widgets and change anything in your config folder:
-
-```bash
-cd ~/.config/quickzsh
-claude   # or codex, or another agent
-```
-
-Then ask, for example: *Make me a Gruvbox theme with a slim bar along the top.* New themes appear in the picker as soon as the file is saved.
-
-New setups include `AGENTS.md`, which tells agents how the folder works and where the docs are. To add it to an older setup:
+Claude Code, Codex and other coding agents can make themes, add widgets and change anything in your config folder. QuickZsh comes with a skill that teaches them how. Add it once:
 
 ```bash
-cp -n /Applications/QuickZsh.app/Contents/Resources/examples/{AGENTS,CLAUDE}.md ~/.config/quickzsh/
+quickzsh skill
 ```
+
+Then open your agent anywhere and ask, for example: *Make me a Gruvbox theme with a slim bar along the top.* New themes appear in the picker as soon as the file is saved.
+
+The command links the skill into `~/.claude/skills` (Claude Code) and `~/.agents/skills` (Codex and others). It updates with the app. To remove it, delete `quickzsh` from those two folders.
 
 ### Make your own theme
 
