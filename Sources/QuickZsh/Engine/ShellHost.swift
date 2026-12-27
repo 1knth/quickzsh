@@ -246,10 +246,9 @@ final class ShellHost {
             }
             surface.onDragChange = { [weak self, unowned surface] isDragging in
                 self?.draggedSurface = isDragging ? surface : nil
-                self?.syncLayoutChanges()
             }
             surface.setEditMode(editMode)
-            surface.setElevation(editMode ? .aboveWindows : .normal)
+            surface.setRaised(editMode)
             surface.setWindowManagerFullscreen(wmFullscreen)
             surfaces[desc.id] = surface
             surface.start()
@@ -444,38 +443,33 @@ final class ShellHost {
         errorToast = nil
     }
 
-    private var isChangingLayout: Bool {
-        editMode || draggedSurface != nil
-    }
-
     private func syncHotkeys() -> [String] {
-        hotkeyCenter.update(isChangingLayout ? runtimeHotkeys.union([Self.escapeHotkey]) : runtimeHotkeys)
+        hotkeyCenter.update(editMode ? runtimeHotkeys.union([Self.escapeHotkey]) : runtimeHotkeys)
     }
 
     private func setEditMode(_ enabled: Bool) {
+        guard editMode != enabled else { return }
         editMode = enabled
+        _ = syncHotkeys()
         for surface in surfaces.values {
             surface.setEditMode(enabled)
         }
-        syncLayoutChanges()
-    }
-
-    private func syncLayoutChanges() {
-        _ = syncHotkeys()
-        if isChangingLayout {
-            for surface in surfaces.values {
-                surface.setElevation(editMode || surface === draggedSurface ? .aboveWindows : .aboveTint)
-            }
+        if enabled {
+            setWidgetsRaised(true)
             showTint()
             return
         }
         tint?.shutdown(animated: true)
         tint = nil
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.tintFadeDuration) { [weak self] in
-            guard let self, !self.isChangingLayout else { return }
-            for surface in self.surfaces.values {
-                surface.setElevation(.normal)
-            }
+            guard let self, !self.editMode else { return }
+            self.setWidgetsRaised(false)
+        }
+    }
+
+    private func setWidgetsRaised(_ raised: Bool) {
+        for surface in surfaces.values {
+            surface.setRaised(raised)
         }
     }
 
@@ -497,15 +491,11 @@ final class ShellHost {
             level: "status",
             fullscreen: true,
             showInFullscreen: true,
-            clickThrough: editMode ? .disabled : .all,
+            clickThrough: .disabled,
             background: "#00000057",
             enter: .preset("fade"),
             exit: .preset("fade")
         )
-        if let tint {
-            tint.update(spec: spec, root: clickArea)
-            return
-        }
         let tint = GenericSurfaceController(id: "__tint", spec: spec, root: clickArea)
         tint.onEvent = { [weak self] _, _, _ in
             self?.setEditMode(false)

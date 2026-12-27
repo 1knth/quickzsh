@@ -84,16 +84,14 @@ Set `at` on any window to choose its home position:
 
 ### Moving windows visually
 
-1. Press and hold a window for a moment. It lifts and the rest of the screen darkens slightly. Quick clicks and sliders work as usual.
-2. Drag it. It snaps to screen edges, screen centers and other quickzsh windows within 7 pt, and to its **Default spot** within 22 pt. Hold Option (⌥) to turn off all snapping.
-3. Let go to drop it, or press Esc to put it back where it was.
-
-To arrange several, or reach one behind your apps, choose **Edit Layout** from the menu bar icon or run `quickzsh edit`. The screen darkens slightly and every window you can move comes to the front, ready to drag without holding. Option and snapping work the same way. Click the darkened screen, press Esc or choose **Edit Layout** again to finish.
+1. Choose **Edit Layout** from the menu bar icon or run `quickzsh edit`. The screen darkens slightly and every window you can move comes to the front, including ones behind your apps.
+2. Drag any window. It snaps to screen edges, screen centers and other quickzsh windows within 7 pt, and to its **Default spot** within 22 pt. Hold Option (⌥) to turn off all snapping. Esc while dragging puts it back where it was.
+3. Click the darkened screen, press Esc or choose **Edit Layout** again to finish.
 
 Saved positions persist across reloads and restarts. Reset them with `quickzsh edit reset <id>` (or `quickzsh edit reset` for all windows). Changing `at`, `marginX`, or `marginY` in code also invalidates the saved position for that window.
 
-- Set `draggable` on a window to drag it from empty areas right away, without holding first.
-- Set `rememberPosition={false}` to lock a window to its code position.
+- Set `draggable` on a window to allow dragging it from empty areas outside Edit Layout.
+- Set `rememberPosition={false}` to lock a window to its code position, even in Edit Layout.
 - Full-width windows, `anchor="notch"` and `<Overlay>` stay put; position an overlay's children with `x` and `y`.
 - Two widgets with the same `at` overlap until you move one or give them different anchors.
 
@@ -240,7 +238,7 @@ When a widget has an error, quickzsh shows a card in the bottom-right corner wit
 | `"Hooks can only be called while a component renders"` | A hook (e.g. `useClock()`) ran at module top level. Wrap it in a function: `export default () => pill(useClock().time)`. |
 | `"needs an 'export default'"` | Add `export default` before the component function. |
 | Widget doesn't appear | Check `quickzsh widgets`. Files starting with `_` or `.`, `.test.ts(x)`, and files inside subfolders are ignored. |
-| Holding a window doesn't lift it | It has `rememberPosition={false}`, as the built-in bars do, is full width, uses `anchor="notch"`, or is an `<Overlay>`. |
+| Window won't move in Edit Layout | It has `rememberPosition={false}`, as the built-in bars do, is full width, uses `anchor="notch"`, or is an `<Overlay>`. |
 | A prop does nothing | Check its spelling. Unknown props are ignored; an editor with TypeScript support underlines them. |
 | Bar floats above the bottom edge | The Dock is showing, or `marginY` is still `16`. Auto-hide the Dock and set `marginY={0}`. |
 | Window vanishes in full-screen apps | Default behavior for normal/floating windows. Add `showInFullscreen` to keep it visible. |

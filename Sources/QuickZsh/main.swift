@@ -338,7 +338,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
         try (source + "\n").write(toFile: filePath, atomically: true, encoding: .utf8)
         print("Created \(filePath)")
         if !overlay {
-            print("It appears at the top right. Hold it until it lifts, then drag it somewhere else.")
+            print("It appears at the top right. Run 'quickzsh edit' to drag it somewhere else.")
         }
         return 0
     } catch {

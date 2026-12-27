@@ -210,9 +210,9 @@ There is also `notch`, centered on the MacBook notch.
 - `y={0}` is behind the menu bar. Use a larger `y`, or add `level="above-menu"` to cover the menu bar.
 - `anchor="center"` with `x` and `y` puts the window's middle there instead of its corner.
 
-![Holding a clock widget until it lifts, then dragging it](../runtime/components/welcome/layout.gif)
+![Dragging a clock widget in Edit Layout, then dropping it back on its default spot](../runtime/components/welcome/layout.gif)
 
-**To place it by eye,** press and hold the window until it lifts, then drag it. Drop it on its **Default spot** to put it back, or hold Option (⌥) while dragging to turn off snapping. To arrange several, choose **Edit Layout** from the menu bar icon.
+**To place it by eye,** choose **Edit Layout** from the menu bar icon or run `quickzsh edit`, then drag the window. Drop it on its **Default spot** to put it back, or hold Option (⌥) while dragging to turn off snapping. Click the darkened screen or press Esc to finish.
 
 ### Change widget colors and the picker
 
@@ -273,7 +273,7 @@ export default function Hello() {
 }
 ```
 
-Press and hold it until it lifts to drag it anywhere on screen. Delete `widgets/hello.tsx` to remove it.
+Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Delete `widgets/hello.tsx` to remove it.
 
 ## 7. Hotkeys & optional window managers
 

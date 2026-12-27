@@ -21,8 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 - **Workspace dock** dims the workspace number so the app name stands out.
-- Move a widget by holding it until it lifts, then dragging. The screen darkens slightly, the widget lines up with others and locks back onto its marked default spot. Hold Option (⌥) to turn off snapping, which a small label near the middle of the screen confirms, or press Esc to cancel.
-- **Edit Layout** darkens the screen slightly and brings everything you can move to the front, including widgets behind windows. Click the darkened screen or press Esc to finish. Snapping and Option work the same way there.
+- **Edit Layout** darkens the screen slightly and brings everything you can move to the front, including widgets behind windows. Widgets glide into place, line up with each other and lock back onto their marked default spot. Hold Option (⌥) while dragging to turn off snapping, which a small label near the middle of the screen confirms. Click the darkened screen or press Esc to finish.
 - The welcome guide teaches with a small clock widget you create, change, move and delete, instead of editing the guide itself.
 - The theme picker wraps into rows when its themes don't fit the screen, and the up and down arrows move between them.
 - Each shipped theme (`home`, `float`, `taskbar`, `winter-2017`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.
@@ -30,7 +29,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A theme's `available` export can now be a function `() => boolean` that reacts to window manager registration changes.
 
 ### Fixed
-- The pointer turns into a hand over buttons and widgets you can move.
+- The pointer turns into a hand over buttons, and over widgets you can move in Edit Layout.
 - With Ring's per-monitor workspaces, bars list all of one monitor's workspaces before the next monitor's, and show `2:1` for workspace 1 on monitor 2 instead of `2`.
 - The theme picker and other windows open smoothly. Their opening animation no longer waits for thumbnails to load.
 - Clicking an open app icon in the Taskbar now reliably re-minimizes it, including after restoring from minimized or hidden state and on macOS 27.3+.

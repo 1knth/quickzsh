@@ -59,11 +59,11 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible during native macOS full-screen Spaces and window-manager full screen. When hidden, clicks pass through to the app behind |
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
 | `onClickOutside` | | Called when the user clicks anywhere outside the window |
-| `draggable` | `false` | Drag from empty areas right away, without holding first |
+| `draggable` | `false` | Allow dragging from empty areas outside Edit Layout |
 | `radius` | `12` | Corner radius. `Pill` and `Card` use `--radius` instead, and `Overlay` uses `0` |
 | `reserveSpace` | `false` | Shorten windows that would sit under this bottom bar (needs Accessibility) |
 | `replacesDock` | `false` | Hide the Dock while this window is on screen; restarts the Dock |
-| `rememberPosition` | `true` | `false` prevents holding to move and ignores saved positions |
+| `rememberPosition` | `true` | `false` prevents moving it in Edit Layout and ignores saved positions |
 | `glass` / `blur` | | `true` (`"hud"`), `false` (off), or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
 | `appearance` | `"dark"` | `"dark"` or `"light"` tint for the window's `glass` or `blur`. It doesn't follow the system setting |
 | `shadow` | `true` when glass is set | Window drop shadow |

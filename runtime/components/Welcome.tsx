@@ -35,6 +35,7 @@ interface Instruction {
   button?: { label: string; run: () => void };
   copy?: string;
   replaces?: string;
+  highlighted?: boolean;
 }
 
 interface Step {
@@ -117,6 +118,10 @@ function isOwnTheme(themesDir: string, entry: string): boolean {
   });
 }
 
+function isEditingLayout(): boolean {
+  return Bun.spawnSync(["quickzsh", "status"]).stdout.toString().includes("edit=on");
+}
+
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   const copy = () => {
@@ -147,15 +152,15 @@ function LineChange({ before, after }: { before: string; after: string }) {
   );
 }
 
-function InstructionRow({ number, instruction }: { number: number; instruction: Instruction }) {
-  const { text, button, copy, replaces } = instruction;
+function InstructionRow({ number, instruction, color }: { number: number; instruction: Instruction; color: string }) {
+  const { text, button, copy, replaces, highlighted } = instruction;
   return (
     <Column align="end" gap={8}>
       <Row align="center" width={TEXT_WIDTH} height={24}>
         <Text size={12} weight="semibold" color="faint" width={NUMBER_WIDTH}>
           {number}
         </Text>
-        <Text size={12} color="dim">
+        <Text size={12} color={highlighted ? color : "dim"} weight={highlighted ? "semibold" : "regular"}>
           {text}
         </Text>
         <Spacer />
@@ -198,7 +203,7 @@ function StepDetail({ step, color }: { step: Step; color: string }) {
         </Text>
       )}
       {step.instructions.map((instruction, index) => (
-        <InstructionRow key={index} number={index + 1} instruction={instruction} />
+        <InstructionRow key={index} number={index + 1} instruction={instruction} color={color} />
       ))}
     </Column>
   );
@@ -219,15 +224,19 @@ export function Welcome({
   const widgetFile = join(widgetsDir, `${WIDGET_NAME}.tsx`);
 
   const [progress, setProgress] = useState(() => readProgress(configDir, stateDir));
+  const [editing, setEditing] = useState(() => progress.movedWidget && isEditingLayout());
   const [openTitle, setOpenTitle] = useState("");
   const [skipped, setSkipped] = useState(false);
   const windowManager = useWindowManager();
+  const placedWidget = progress.movedWidget && !editing;
   const taskbarSource = progress.hasSingleFileTaskbar ? "taskbar.tsx" : "the taskbar folder";
   const copiedTaskbar = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar";
   const copiedTaskbarFile = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar/index.tsx";
   const close = () => renameSync(file, join(widgetsDir, `_${base}`));
   useInterval(() => {
-    setProgress(readProgress(configDir, stateDir));
+    const next = readProgress(configDir, stateDir);
+    if (next.movedWidget && !placedWidget) setEditing(isEditingLayout());
+    setProgress(next);
   }, 1000);
 
   const steps: Step[] = [
@@ -300,16 +309,20 @@ export function Welcome({
       done: progress.madeTheme,
     },
     {
-      title: "Move a widget",
+      title: "Edit the layout",
       picture: "layout.gif",
       instructions: [
-        { text: "Press and hold the clock until it lifts" },
-        { text: "Drag it somewhere else and let go" },
+        {
+          text: "Turn on Edit Layout",
+          button: { label: "Turn on", run: () => Bun.spawn(["quickzsh", "edit", "on"]) },
+        },
+        { text: "Drag the clock somewhere else" },
         { text: "To put it back, drop it on its default spot" },
         { text: "Hold Option (⌥) while dragging to turn off snapping" },
-        { text: "To arrange several, use Edit Layout in the menu bar icon" },
+        { text: "Click the darkened screen or press Esc to finish", highlighted: editing },
+        { text: "Next time, use the QuickZsh icon in the menu bar" },
       ],
-      done: progress.movedWidget,
+      done: placedWidget,
     },
     {
       title: "Add a window manager",

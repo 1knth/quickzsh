@@ -7,12 +7,6 @@ final class GenericSurfaceController {
     var neighborFrames: (() -> [CGRect])?
     var onDragChange: ((_ isDragging: Bool) -> Void)?
 
-    enum Elevation {
-        case normal
-        case aboveTint
-        case aboveWindows
-    }
-
     private struct WidgetDrag {
         let slotIndex: Int
         let screen: NSScreen
@@ -37,7 +31,7 @@ final class GenericSurfaceController {
     private var spaceObserver: NSObjectProtocol?
     private var moveObservers: [NSObjectProtocol] = []
     private var programmaticMove = false
-    private var elevation = Elevation.normal
+    private var isRaised = false
     private var editMode = false
     private var wmFullscreen = false
     private var clickOutsideMonitors: [Any] = []
@@ -168,8 +162,8 @@ final class GenericSurfaceController {
         syncScreens()
     }
 
-    func setElevation(_ elevation: Elevation) {
-        self.elevation = elevation
+    func setRaised(_ raised: Bool) {
+        isRaised = raised
         syncElevation()
     }
 
@@ -325,7 +319,7 @@ final class GenericSurfaceController {
         guard let drag, !drag.isReleased else { return }
         self.drag?.isReleased = true
         snapGuides = nil
-        slots[drag.slotIndex].view.endHold()
+        slots[drag.slotIndex].view.drop()
         syncElevation()
         onDragChange?(false)
     }
@@ -379,13 +373,12 @@ final class GenericSurfaceController {
         slot.panel.level = windowLevel()
         if !visible {
             slot.view.isDraggable = false
-            slot.view.isMovable = false
+            slot.view.isEditing = false
             slot.view.tree.handleHover(at: nil)
             slot.view.configurePointerBehavior(clickThrough: .all, suppressMenuBar: false, displayID: slot.displayID)
             return
         }
         slot.view.isDraggable = spec.draggable == true && spec.fullscreen != true
-        slot.view.isMovable = isMovable
         let isEditing = editMode && isMovable
         slot.view.isEditing = isEditing
         slot.view.configurePointerBehavior(
@@ -628,9 +621,7 @@ final class GenericSurfaceController {
 
     private func windowLevel() -> NSWindow.Level {
         if isHeld { return DragLevel.dragged }
-        let isAboveTint = elevation == .aboveWindows
-            || (elevation == .aboveTint && specLevel.rawValue >= NSWindow.Level.floating.rawValue)
-        guard isAboveTint && isMovable else { return specLevel }
+        guard isRaised && isMovable else { return specLevel }
         return NSWindow.Level(max(specLevel.rawValue, DragLevel.otherWidgets.rawValue))
     }
 
@@ -673,17 +664,15 @@ private final class GenericSurfaceView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     let tree: NodeLayerTree
     var isDraggable = false
-    var isMovable = false {
+    var isEditing = false {
         didSet {
-            tree.isMovable = isMovable
-            if !isMovable { cancelHold() }
+            guard isEditing != oldValue else { return }
+            tree.isEditing = isEditing
+            tree.handleHover(at: nil)
         }
     }
-    var isEditing = false
     var onLift: ((_ grabPoint: CGPoint) -> Void)?
-    private var grabPoint: CGPoint?
-    private var holdTimer: Timer?
-    private var isLifted: Bool { grabPoint != nil && holdTimer == nil }
+    private var isLifted = false
     private let clock = DisplayClock()
     private let surfaceLayer = CALayer()
     private let chromeView = FlippedContentView()
@@ -782,7 +771,6 @@ private final class GenericSurfaceView: NSView {
     func playExit(patch: VisualPatch, config: SpringConfig, completion: @escaping () -> Void) {
         tree.onEvent = nil
         tree.handleHover(at: nil)
-        cancelHold()
         exitCompletion = completion
         let shown = surfaceLayer.presentation() ?? surfaceLayer
         let transform = shown.sublayerTransform
@@ -1061,43 +1049,16 @@ private final class GenericSurfaceView: NSView {
         window!.convertToScreen(convert(visibleArea, to: nil))
     }
 
-    private func startHold(at point: CGPoint) {
-        grabPoint = point
-        setSurfaceScale(0.97)
-        let timer = Timer(timeInterval: 0.3, repeats: false) { [weak self] _ in self?.lift(at: point) }
-        RunLoop.main.add(timer, forMode: .common)
-        holdTimer = timer
-    }
-
-    private func cancelHold() {
-        guard holdTimer != nil else { return }
-        endHold()
-    }
-
     private func lift(at point: CGPoint) {
-        grabPoint = point
-        holdTimer = nil
-        tree.cancelPress()
+        isLifted = true
         tree.handleHover(at: nil)
-        setSurfaceScale(1)
         NSCursor.closedHand.push()
         onLift?(point)
     }
 
-    func endHold() {
-        if isLifted {
-            NSCursor.pop()
-        }
-        holdTimer?.invalidate()
-        holdTimer = nil
-        grabPoint = nil
-        setSurfaceScale(1)
-    }
-
-    private func setSurfaceScale(_ scale: CGFloat) {
-        surfaceScaleSpring = surfaceScaleSpring ?? SpringValue(1)
-        surfaceScaleSpring?.set(scale, config: .crisp)
-        startClock()
+    func drop() {
+        isLifted = false
+        NSCursor.pop()
     }
 
     func teardown() {
@@ -1107,7 +1068,6 @@ private final class GenericSurfaceView: NSView {
         tree.onEvent = nil
         tree.onNeedAnimation = nil
         tree.handleHover(at: nil)
-        cancelHold()
         stopClock()
     }
 
@@ -1178,11 +1138,7 @@ private final class GenericSurfaceView: NSView {
             rightMouseDown(with: event)
             return
         }
-        let isControl = tree.handleMouseDown(at: convert(event.locationInWindow, from: nil))
-        if isMovable && !tree.isDragging && (isControl || !isDraggable) {
-            startHold(at: event.locationInWindow)
-        }
-        if !isControl {
+        if !tree.handleMouseDown(at: convert(event.locationInWindow, from: nil)) {
             if isDraggable {
                 window?.performDrag(with: event)
             } else {
@@ -1206,14 +1162,10 @@ private final class GenericSurfaceView: NSView {
     }
 
     override func mouseDragged(with event: NSEvent) {
-        if let grabPoint, hypot(event.locationInWindow.x - grabPoint.x, event.locationInWindow.y - grabPoint.y) > 6 {
-            cancelHold()
-        }
         tree.handleMouseDragged(at: convert(event.locationInWindow, from: nil))
     }
 
     override func mouseUp(with event: NSEvent) {
-        cancelHold()
         if isLifted { return }
         let p = convert(event.locationInWindow, from: nil)
         _ = tree.handleMouseUp(at: p)
