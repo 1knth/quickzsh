@@ -104,15 +104,16 @@ final class SnapGuides {
         view.layer?.addSublayer(lineLayer)
 
         let freeText = NSAttributedString(string: "⌥  Snapping off", attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium),
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
             .foregroundColor: NSColor.white.withAlphaComponent(0.85),
         ])
         let freeTextSize = freeText.size()
         let freeLabel = CATextLayer()
         freeLabel.string = freeText
         freeLabel.contentsScale = screen.backingScaleFactor
-        freeLabel.frame = CGRect(x: 10, y: 5, width: ceil(freeTextSize.width), height: ceil(freeTextSize.height))
-        freePill.bounds.size = CGSize(width: freeLabel.frame.width + 20, height: freeLabel.frame.height + 10)
+        freeLabel.frame = CGRect(x: 14, y: 7, width: ceil(freeTextSize.width), height: ceil(freeTextSize.height))
+        freePill.bounds.size = CGSize(width: freeLabel.frame.width + 28, height: freeLabel.frame.height + 14)
+        freePill.position = CGPoint(x: (screen.frame.width / 2).rounded(), y: (screen.frame.height * 0.38).rounded())
         freePill.cornerRadius = freePill.bounds.height / 2
         freePill.backgroundColor = NSColor.black.withAlphaComponent(0.55).cgColor
         freePill.opacity = 0
@@ -150,20 +151,7 @@ final class SnapGuides {
         homeLayer.backgroundColor = NSColor.white.withAlphaComponent(0.22).cgColor
         homeLabel.frame = CGRect(x: 0, y: homeLayer.bounds.midY - 8, width: homeLayer.bounds.width, height: 16)
         homeLabel.isHidden = homeLayer.bounds.width < 90 || homeLayer.bounds.height < 24
-        freePill.position = pillPosition(near: snap.frame.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY))
         CATransaction.commit()
         freePill.opacity = snap.isFree ? 1 : 0
-    }
-
-    private func pillPosition(near widget: CGRect) -> CGPoint {
-        let pill = freePill.bounds.size
-        let edgeGap: CGFloat = 8
-        let distance = 10 + pill.height / 2
-        let fitsBelow = widget.minY - distance - pill.height / 2 >= edgeGap
-        let furthestLeft = edgeGap + pill.width / 2
-        return CGPoint(
-            x: min(max(widget.midX, furthestLeft), panel.frame.width - furthestLeft),
-            y: fitsBelow ? widget.minY - distance : widget.maxY + distance
-        )
     }
 }
