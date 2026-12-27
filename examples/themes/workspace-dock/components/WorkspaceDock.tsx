@@ -75,7 +75,7 @@ export function WorkspaceDock({
   const canArrange = canSetLayout || canToggleFullscreen;
   const { apps } = useWindows();
   const { displays, width: fallbackWidth } = useScreen();
-  const { now } = useClock();
+  const { now } = useClock(60_000);
   const [popup, setPopup] = useState<"arrange" | "controls" | null>(null);
   const toggle = (next: "arrange" | "controls") => setPopup(popup === next ? null : next);
   const close = () => setPopup(null);

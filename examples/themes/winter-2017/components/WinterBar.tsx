@@ -71,7 +71,7 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
   const battery = useBattery();
   const audio = useAudio();
   const network = useNetwork();
-  const { now } = useClock();
+  const { now } = useClock(60_000);
   const [popup, setPopup] = useState<"arrange" | "controls" | null>(null);
   const toggle = (next: "arrange" | "controls") => setPopup(popup === next ? null : next);
   const close = () => setPopup(null);

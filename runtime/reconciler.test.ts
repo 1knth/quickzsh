@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import {
   Badge,
   Bar,
@@ -10,6 +10,7 @@ import {
   Button,
   Card,
   Circle,
+  Column,
   createContext,
   forceCommit,
   handleMessage,
@@ -36,6 +37,7 @@ import {
   useAppearance,
   useAudio,
   useBattery,
+  useClock,
   useCommand,
   useContext,
   useControl,
@@ -950,6 +952,61 @@ describe("serialization", () => {
       expect(tree.surfaces[0]!.root).toEqual({ type: "box", id: "special", padding: 6, background: "#333" });
     } finally {
       setStylesheet("");
+    }
+  });
+
+  test("with CSS, an unchanged component is reused until an ancestor's class changes", async () => {
+    setStylesheet(".calm .label { color: #00ff00; } .alert .label { color: #ff0000; }");
+    let labelRenders = 0;
+    let update!: (next: { tick: number; mood: string }) => void;
+
+    function Label() {
+      labelRenders++;
+      return jsx(Text, { className: "label", children: "hi" });
+    }
+
+    function Panel() {
+      const [state, setState] = useState({ tick: 0, mood: "calm" });
+      update = setState;
+      return jsxs(Column, { className: state.mood, children: [jsx(Text, { children: `${state.tick}` }), jsx(Label, {})] });
+    }
+
+    const tree = renderTree(inSurface(jsx(Panel, {})));
+    const labelColor = () => tree.surfaces[0]!.root!.children![1]!.color;
+    const calmColor = labelColor();
+    expect(labelRenders).toBe(1);
+
+    update({ tick: 1, mood: "calm" });
+    await flush();
+    expect(tree.surfaces[0]!.root!.children![0]!.text).toBe("1");
+    expect(labelRenders).toBe(1);
+    expect(labelColor()).toBe(calmColor);
+
+    update({ tick: 1, mood: "alert" });
+    await flush();
+    expect(labelRenders).toBe(2);
+    expect(labelColor()).not.toBe(calmColor);
+  });
+
+  test("a minute clock re-renders only when the minute changes", async () => {
+    setSystemTime(new Date("2026-01-01T10:00:58Z"));
+    let renders = 0;
+
+    function Clock() {
+      renders++;
+      return jsx(Text, { children: String(useClock(60_000).now.getUTCMinutes()) });
+    }
+
+    try {
+      const tree = renderTree(inSurface(jsx(Clock, {})));
+      await Bun.sleep(1100);
+      expect(renders).toBe(1);
+      setSystemTime(new Date("2026-01-01T10:01:00Z"));
+      await Bun.sleep(1100);
+      expect(renders).toBe(2);
+      expect(tree.surfaces[0]!.root!.text).toBe("1");
+    } finally {
+      setSystemTime();
     }
   });
 

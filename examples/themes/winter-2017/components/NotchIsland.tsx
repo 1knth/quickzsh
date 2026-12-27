@@ -545,11 +545,9 @@ export function MusicTab({ media: mediaEnabled = true, mediaPaths }: MusicTabPro
     };
   }, [media.status]);
 
-  useInterval(() => {
-    if (track?.isPlaying && ctx && ctx.expansion !== "idle" && ctx.effectiveTabId === "music" && !ctx.isOffIdle) {
-      setNowMs(Date.now());
-    }
-  }, 1000);
+  const showsProgress =
+    track?.isPlaying && ctx && ctx.expansion !== "idle" && ctx.effectiveTabId === "music" && !ctx.isOffIdle;
+  useInterval(() => setNowMs(Date.now()), showsProgress ? 1000 : null);
 
   useRegisterTab(ctx, {
     id: "music",
@@ -1310,14 +1308,13 @@ export function TimerTab(): VNode | null {
   const endRef = useRef(0);
 
   useInterval(() => {
-    if (!running) return;
     const left = Math.max(0, endRef.current - Date.now());
     setRemainingMs(left);
     if (left <= 0) {
       setRunning(false);
       setDone(true);
     }
-  }, 250);
+  }, running ? 250 : null);
 
   const secs = Math.ceil(remainingMs / 1000);
   const formatted = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;

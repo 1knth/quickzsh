@@ -6,7 +6,7 @@ const DAY_WIDTH = 32;
 const PADDING = 18;
 
 export function LakeClock({ colors }: { colors: WinterColors }) {
-  const { now } = useClock();
+  const { now } = useClock(60_000);
 
   return (
     <Surface

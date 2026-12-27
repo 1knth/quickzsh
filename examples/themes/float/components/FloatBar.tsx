@@ -94,7 +94,7 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
   const audio = useAudio();
   const network = useNetwork();
   const battery = useBattery();
-  const { now } = useClock();
+  const { now } = useClock(60_000);
   const [open, setOpen] = useState(false);
   const [cpuHistory, setCpuHistory] = useState<number[]>(() => Array(SAMPLES).fill(stats.cpu));
 
