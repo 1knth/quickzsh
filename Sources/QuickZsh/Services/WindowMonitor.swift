@@ -516,7 +516,6 @@ final class WindowMonitor {
         everythingDirty = false
         dirtyPids.removeAll()
         let layout = currentLayout()
-        let liveWindowIDsByPid = access.anyAccess ? Self.liveCGWindowIDsByPid() : nil
 
         accessibilityQueue.async { [self] in
             for pid in trackedApps.keys where !access.anyAccess || !runningPids.contains(pid) {
@@ -524,6 +523,7 @@ final class WindowMonitor {
             }
             var snapshot = WindowsSnapshot(trusted: access.fullAccess, apps: apps)
             if access.anyAccess {
+                let liveWindowIDsByPid = Self.liveCGWindowIDsByPid()
                 for index in apps.indices {
                     let pid = apps[index].pid
                     if changedPids?.contains(pid) != false || trackedApps[pid] == nil {

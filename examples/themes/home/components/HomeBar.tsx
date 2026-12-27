@@ -30,7 +30,7 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
   const battery = useBattery();
   const audio = useAudio();
   const network = useNetwork();
-  const { now } = useClock();
+  const { now } = useClock(60_000);
   const [open, setOpen] = useState(false);
 
   const focusedIndex = wm.workspaces.findIndex((workspace) => workspace.focused);

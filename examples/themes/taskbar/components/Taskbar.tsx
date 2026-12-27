@@ -128,7 +128,7 @@ function Tray({
   const audio = useAudio();
   const battery = useBattery();
   const network = useNetwork();
-  const { now } = useClock();
+  const { now } = useClock(60_000);
   const lowBattery = battery.percent <= 15 && !battery.charging;
   return (
     <Row

@@ -148,7 +148,7 @@ Native monitors activate lazily when subscribed and emit current values immediat
 
 | Hook | Update source | Returns |
 | --- | --- | --- |
-| `useClock(intervalMs = 1000)` | Timer in Bun | `time`, `timeWithSeconds`, `weekday`, `date`, `now` (`Date`) |
+| `useClock(intervalMs = 1000)` | Timer in Bun. Use `useClock(60_000)` when you don't show seconds: it changes as each minute starts | `time`, `timeWithSeconds`, `weekday`, `date`, `now` (`Date`) |
 | `useBattery()` | IOKit power source & Low Power notifications | `percent`, `charging`, `pluggedIn`, `lowPowerMode`, `hasBattery`, `minutesLeft` (until empty, or until full while charging) |
 | `useSystemStats()` | 2 s timer | `cpu` (`0..100`), `memoryPercent` (`0..100`), `memoryUsedGB`, `memoryTotalGB` |
 | `useDisk()` | 15 s timer | `freeGB`, `usedGB`, `totalGB`, `usedPercent`, `path` |
@@ -193,7 +193,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 ### State and context
 
-`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, and `useInterval(callback, intervalMs)`.
+`useState`, `useEffect`, `useMemo`, `useCallback`, `useRef`, `createContext`, `useContext`, and `useInterval(callback, intervalMs)` (`null` pauses it).
 
 ### Control
 

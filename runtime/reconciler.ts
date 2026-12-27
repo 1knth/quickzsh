@@ -81,6 +81,7 @@ interface Instance {
   lastKey: string | number | undefined;
   lastInheritedText: Record<string, any> | null;
   lastWidgetScope: string | undefined;
+  lastAncestors: CssElementInfo[];
   lastCssVersion: number;
   lastForceEpoch: number;
   lastVNode: Child;
@@ -230,6 +231,17 @@ function shallowEqualRecord(a: Record<string, any> | null | undefined, b: Record
   return aCount === bCount;
 }
 
+function sameAncestors(previous: CssElementInfo[], next: CssElementInfo[]): boolean {
+  if (previous.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    const before = previous[i]!;
+    const after = next[i]!;
+    if (before.tag !== after.tag || before.id !== after.id) return false;
+    if (before.classes.join(" ") !== after.classes.join(" ")) return false;
+  }
+  return true;
+}
+
 function contextsChanged(inst: Instance): boolean {
   const list = inst.consumedContexts;
   for (let i = 0; i < list.length; i++) {
@@ -303,10 +315,11 @@ export function useCallback<T extends (...args: any[]) => unknown>(callback: T, 
   return useMemo(() => callback, deps);
 }
 
-export function useInterval(callback: () => void, intervalMs: number) {
+export function useInterval(callback: () => void, intervalMs: number | null) {
   const latest = useRef(callback);
   latest.current = callback;
   useEffect(() => {
+    if (intervalMs === null) return;
     const timer = setInterval(() => latest.current(), intervalMs);
     return () => clearInterval(timer);
   }, [intervalMs]);
@@ -314,7 +327,12 @@ export function useInterval(callback: () => void, intervalMs: number) {
 
 export function useClock(intervalMs = 1000) {
   const [now, setNow] = useState(() => new Date());
-  useInterval(() => setNow(new Date()), intervalMs);
+  useInterval(() => {
+    const next = new Date();
+    setNow((previous) =>
+      Math.floor(previous.getTime() / intervalMs) === Math.floor(next.getTime() / intervalMs) ? previous : next,
+    );
+  }, Math.min(intervalMs, 1000));
   return {
     now,
     get time() {
@@ -352,7 +370,10 @@ export function useCommand(command: string, intervalMs?: number) {
     ]);
     if (running.current !== child) return;
     running.current = null;
-    setResult({ stdout, stderr, exitCode, loading: false });
+    setResult((previous) => {
+      const next = { stdout, stderr, exitCode, loading: false };
+      return shallowEqualRecord(previous, next) ? previous : next;
+    });
   }, [command]);
 
   useEffect(() => {
@@ -753,6 +774,7 @@ function renderChildInto(
         lastKey: undefined,
         lastInheritedText: null,
         lastWidgetScope: undefined,
+        lastAncestors: [],
         lastCssVersion: -1,
         lastForceEpoch: -1,
         lastVNode: null,
@@ -773,7 +795,7 @@ function renderChildInto(
       instance.lastCssVersion === commitCssVersion &&
       instance.lastKey === key &&
       instance.lastWidgetScope === widgetScope &&
-      !(cssActive && ancestorStack.length > 0) &&
+      (!cssActive || sameAncestors(instance.lastAncestors, ancestorStack)) &&
       shallowEqualRecord(instance.lastProps, props) &&
       shallowEqualRecord(instance.lastInheritedText, inheritedText) &&
       !contextsChanged(instance);
@@ -839,6 +861,7 @@ function renderChildInto(
     instance.lastKey = key;
     instance.lastInheritedText = inheritedText;
     instance.lastWidgetScope = widgetScope;
+    instance.lastAncestors = ancestorStack.slice();
     instance.lastCssVersion = commitCssVersion;
     instance.lastForceEpoch = forceEpoch;
     instance.lastVNode = output;
