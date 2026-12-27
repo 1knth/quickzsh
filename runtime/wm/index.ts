@@ -85,6 +85,13 @@ export function listWindowManagers(): readonly WindowManagerConnector[] {
   return connectors;
 }
 
+export function subscribeWindowManagerRegistry(listener: () => void): () => void {
+  registryListeners.add(listener);
+  return () => {
+    registryListeners.delete(listener);
+  };
+}
+
 export function getWindowManager(id?: string): WindowManagerConnector | null {
   const targetId = id ?? preferredId;
   if (targetId === "none") return null;

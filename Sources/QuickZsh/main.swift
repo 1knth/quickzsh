@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        BackgroundCursor.allow()
         let shellHost = ShellHost(explicitEntry: explicitEntry)
         self.host = shellHost
         shellHost.start()
@@ -56,10 +57,12 @@ func printUsage() {
       quickzsh run [path/to/shell.tsx]          Run the shell daemon in the foreground
       quickzsh reload                           Hot-reload the active shell config
       quickzsh init [dir]                       Scaffold a starter shell.tsx + tsconfig.json
+      quickzsh update-themes                    Update unedited shipped themes and add new ones
+      quickzsh skill                            Add the QuickZsh skill to Claude Code, Codex and other agents
       quickzsh config                           Print the config directory path
       quickzsh new <name> [--overlay|--ts]      Create a drop-in widget in widgets/<name>.tsx
       quickzsh widgets                          List drop-in widgets in the config directory
-      quickzsh edit [on|off|reset [id]]         Toggle on-screen edit mode or reset positions
+      quickzsh edit [on|off|reset [id]]         Toggle Edit Layout, or put moved widgets back
       quickzsh theme [id|list|toggle|...]       Switch theme or open the theme picker
       quickzsh status                           Show daemon and mounted surface status
       quickzsh doctor                           Check environment, config, daemon, and integrations
@@ -210,6 +213,50 @@ func runInit(_ dirArg: String?) -> Int32 {
 func isEmptyFile(_ path: String) -> Bool {
     let contents = try? String(contentsOfFile: path, encoding: .utf8)
     return contents?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+}
+
+func runUpdateThemes() -> Int32 {
+    let shippedThemes = URL(fileURLWithPath: RuntimeBridge.resolveRuntimeDir())
+        .deletingLastPathComponent()
+        .appendingPathComponent("examples/themes")
+    do {
+        let report = try ThemeUpdate.run(shippedThemes: shippedThemes, configDir: URL(fileURLWithPath: resolveConfigDir()))
+        print(report.joined(separator: "\n"))
+        return 0
+    } catch {
+        fputs("Failed to update themes: \(error.localizedDescription)\n", stderr)
+        return 1
+    }
+}
+
+func runSkill() -> Int32 {
+    let fm = FileManager.default
+    let skill = URL(fileURLWithPath: RuntimeBridge.resolveRuntimeDir())
+        .deletingLastPathComponent()
+        .appendingPathComponent("skills/quickzsh")
+    guard fm.fileExists(atPath: skill.path) else {
+        fputs("Skill not found at \(skill.path). Reinstall QuickZsh.\n", stderr)
+        return 1
+    }
+    for folder in [".claude/skills", ".agents/skills"] {
+        let skillsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent(folder)
+        let link = skillsDir.appendingPathComponent("quickzsh")
+        do {
+            try fm.createDirectory(at: skillsDir, withIntermediateDirectories: true)
+            if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil {
+                try fm.removeItem(at: link)
+            } else if fm.fileExists(atPath: link.path) {
+                print("Kept existing \(link.path)")
+                continue
+            }
+            try fm.createSymbolicLink(at: link, withDestinationURL: skill)
+            print("Added \(link.path)")
+        } catch {
+            fputs("Failed to add \(link.path): \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+    return 0
 }
 
 func runNewWidget(_ subArgs: [String]) -> Int32 {
@@ -454,6 +501,19 @@ func runDoctor() -> Int32 {
         print("[info] spotify: optional (not configured; see docs/NOTCH_ISLAND.md)")
     }
 
+    let appContents = URL(fileURLWithPath: runtimeDir).deletingLastPathComponent().deletingLastPathComponent().path
+    let mediaSetting = (try? String(
+        contentsOfFile: "\(home)/Library/Application Support/quickzsh/media-controls",
+        encoding: .utf8
+    ))?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !fm.fileExists(atPath: "\(appContents)/Frameworks/MediaRemoteAdapter.framework") {
+        print("[info] media: optional (not included when running from source; build the app with ./scripts/install.sh)")
+    } else if mediaSetting == "on" {
+        print("[ok]   media: on (the notch can show YouTube, Apple Music and other apps)")
+    } else {
+        print("[info] media: optional, off (adds YouTube, Apple Music and other apps to the notch; see docs/NOTCH_ISLAND.md)")
+    }
+
     return failures == 0 ? 0 : 1
 }
 
@@ -500,6 +560,10 @@ case "-h", "--help", "help":
     exit(0)
 case "init":
     exit(runInit(args.count > 1 ? args[1] : nil))
+case "update-themes":
+    exit(runUpdateThemes())
+case "skill":
+    exit(runSkill())
 case "config":
     print(resolveConfigDir())
     exit(0)

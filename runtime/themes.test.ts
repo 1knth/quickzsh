@@ -1,12 +1,21 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FloatBar, HomeBar, Taskbar, WorkspaceDock } from "./parts";
-import { mergeApps } from "./parts/taskbar-apps";
 import * as float from "../examples/themes/float";
+import { FloatBar } from "../examples/themes/float/components/FloatBar";
 import * as home from "../examples/themes/home";
+import { HomeBar } from "../examples/themes/home/components/HomeBar";
 import * as taskbar from "../examples/themes/taskbar";
+import { mergeApps } from "../examples/themes/taskbar/apps";
+import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
+import * as workspaceDock from "../examples/themes/workspace-dock";
+import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
+import * as winter from "../examples/themes/winter-2017";
+import { weekOf } from "../examples/themes/winter-2017/system";
+import { ControlCenter } from "../examples/themes/winter-2017/components/ControlCenter";
+import { WinterBar } from "../examples/themes/winter-2017/components/WinterBar";
+import { HomePreview } from "./parts";
 import {
   forceCommit,
   getThemeVar,
@@ -161,7 +170,7 @@ describe("themes", () => {
 
   test("a bare theme gets a window and a throwing one shows its error", async () => {
     const { surfaceIds, run } = await mountThemes([
-      { id: "bare", Component: () => jsx(Taskbar, {}) },
+      { id: "bare", Component: () => jsx(Taskbar, { colors: taskbar.colors }) },
       { id: "text", Component: () => "hello" },
       {
         id: "throws",
@@ -217,7 +226,7 @@ describe("themes", () => {
     ]);
     await run("open");
     const picker = () => lastCommit(messages)!.surfaces[0]!;
-    const ringOpacities = () => picker().root!.children!.map((card) => card.children![0]!.children![1]!.opacity);
+    const ringOpacities = () => picker().root!.children![0]!.children!.map((card) => card.children![0]!.children![1]!.opacity);
     expect(picker().surface).toMatchObject({ background: "#16181cf0", radius: 24 });
     expect(findNode(picker().root, (node) => node.src === "/tmp/a.png")).toBeDefined();
     expect(findNode(picker().root, (node) => node.name === "rectangle.stack")).toBeDefined();
@@ -229,6 +238,46 @@ describe("themes", () => {
     await handleMessage({ type: "event", surfaceId: "themes", handlerId: picker().surface!.onClickOutside! });
     await flush();
     expect(surfaceIds()).toEqual([]);
+  });
+
+  test("themes that do not fit the screen wrap into rows the arrow keys can reach", async () => {
+    const { messages, press } = await mountThemes(["a", "b", "c", "d", "e", "f"].map(plain), { hotkey: "alt+p" });
+    await press("alt+p");
+    const rows = lastCommit(messages)!.surfaces[0]!.root!.children!;
+    expect(rows.map((row) => row.children!.length)).toEqual([3, 3]);
+
+    await press("down");
+    await press("right");
+    await press("return");
+    expect(readFileSync(stateFile, "utf8")).toBe("e");
+  });
+
+  test("the picker uses auto-captured previews when a theme omits preview, and lets explicit previews override", async () => {
+    const previewsDir = join(stateDir, "nested", "previews");
+    mkdirSync(previewsDir, { recursive: true });
+    const capturedA = join(previewsDir, "a.png");
+    const capturedB = join(previewsDir, "b.png");
+    const capturedHome = join(previewsDir, "home.png");
+    const capturedWinter = join(previewsDir, "winter-2017.png");
+    writeFileSync(capturedA, "png");
+    writeFileSync(capturedB, "png");
+    writeFileSync(capturedHome, "png");
+    writeFileSync(capturedWinter, "png");
+
+    const { messages, run } = await mountThemes([
+      plain("a"),
+      { ...plain("b"), preview: "/tmp/custom-b.png" },
+      plain("c"),
+      { ...plain("winter-2017"), preview: jsx(HomePreview, {}) },
+    ]);
+    await run("open");
+    const picker = lastCommit(messages)!.surfaces[0]!;
+    expect(findNode(picker.root, (node) => node.src === capturedA)).toBeDefined();
+    expect(findNode(picker.root, (node) => node.src === "/tmp/custom-b.png")).toBeDefined();
+    expect(findNode(picker.root, (node) => node.src === capturedB)).toBeUndefined();
+    expect(findNode(picker.root, (node) => node.src === capturedWinter)).toBeDefined();
+    expect(findNode(picker.root, (node) => node.src === capturedHome)).toBeUndefined();
+    expect(findNode(picker.root, (node) => node.name === "rectangle.stack")).toBeDefined();
   });
 
   test("bars ask the window manager for space, or the host when none is connected", async () => {
@@ -250,7 +299,7 @@ describe("themes", () => {
       for (connected of [true, false]) {
         setWindowManager("test-wm");
         const messages: RuntimeMessage[] = [];
-        render(jsx(HomeBar, {}), (message) => messages.push(message));
+        render(jsx(HomeBar, { colors: home.colors }), (message) => messages.push(message));
         await flush();
         expect(lastCommit(messages)!.surfaces[0]!.surface!.reserveSpace).toBe(!connected);
         unmount();
@@ -300,7 +349,7 @@ describe("themes", () => {
     setWindowManager("test-wm");
     try {
       const messages: RuntimeMessage[] = [];
-      render(jsx(WorkspaceDock, {}), (message) => messages.push(message));
+      render(jsx(WorkspaceDock, { colors: workspaceDock.colors }), (message) => messages.push(message));
       await handleMessage({
         type: "system",
         topic: "windows",
@@ -324,8 +373,8 @@ describe("themes", () => {
       };
 
       expect(findNode(surface(0).root, (node) => node.src === "/Notes.app")).toBeDefined();
-      expect(findNode(surface(0).root, (node) => node.text === "1 Notes")).toBeDefined();
-      await click(0, "2 Empty");
+      expect(findNode(surface(0).root, (node) => node.text === "Notes")).toBeDefined();
+      await click(0, "Empty");
       await click(0, "Arrange");
       expect(findNode(surface(1).root, (node) => node.text === "⌥ W")).toBeDefined();
       expect(findNode(surface(1).root, (node) => node.text === "Fill the screen")).toBeUndefined();
@@ -349,10 +398,262 @@ describe("themes", () => {
     }
   });
 
+  test("workspace dock is available for any linked window manager and adapts when optional WM features are absent", async () => {
+    const dockTheme: Theme = {
+      id: "workspace-dock",
+      Component: workspaceDock.default,
+      summary: workspaceDock.summary,
+      available: workspaceDock.available,
+    };
+    const { run } = await mountThemes([...SHIPPED, dockTheme], { initial: "home" });
+    expect(await run("list")).not.toContain("workspace-dock");
+
+    const calls: string[] = [];
+    const minimalState: WindowManagerState = {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+      workspaces: [
+        { name: "1", label: "1", focused: true, visible: true, urgent: false },
+        { name: "2:web", label: "2", focused: false, visible: false, urgent: false },
+      ],
+    };
+    registerWindowManager({
+      id: "custom-wm",
+      name: "AeroSpace",
+      isAvailable: () => true,
+      getState: () => minimalState,
+      subscribe: (listener) => {
+        listener(minimalState);
+        return () => {};
+      },
+      focusWorkspace: (name) => calls.push(`workspace ${name}`),
+    });
+    setWindowManager("custom-wm");
+    await flush();
+    try {
+      expect(await run("list")).toContain("workspace-dock");
+
+      const messages: RuntimeMessage[] = [];
+      unmount();
+      render(jsx(WorkspaceDock, { colors: workspaceDock.colors }), (message) => messages.push(message));
+      await flush();
+      const dock = lastCommit(messages)!.surfaces[0]!;
+      expect(findNode(dock.root, (node) => node.text === "1")).toBeDefined();
+      expect(findNode(dock.root, (node) => node.text === "web")).toBeDefined();
+      expect(findNode(dock.root, (node) => node.text === "Empty")).toBeUndefined();
+      expect(findNode(dock.root, (node) => node.text === "Arrange")).toBeUndefined();
+      const secondCard = findNode(dock.root, (node) => Boolean(node.onClick) && hasText(node, "web"))!;
+      await handleMessage({ type: "event", surfaceId: dock.id, handlerId: secondCard.onClick! });
+      expect(calls).toEqual(["workspace 2:web"]);
+
+      const clock = findNode(dock.root, (node) => Boolean(node.onClick) && /[AP]M$/.test(node.children?.[0]?.text ?? ""))!;
+      await handleMessage({ type: "event", surfaceId: dock.id, handlerId: clock.onClick! });
+      await handleMessage({
+        type: "system",
+        topic: "controls",
+        data: { controls: { brightness: 40, keepAwake: false, outputs: [], outputId: 0 } },
+      });
+      await flush();
+      const panel = lastCommit(messages)!.surfaces.find(({ id }) => id === "workspace-dock-controls")!;
+      expect(hasText(panel.root!, "40%")).toBe(true);
+    } finally {
+      unmount();
+      unregisterWindowManager("custom-wm");
+    }
+  });
+
+  test("Winter bar shows the front app and real volume without a window manager", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(WinterBar, { colors: winter.colors }), (message) => messages.push(message));
+    await handleMessage({ type: "system", topic: "frontApp", data: { frontApp: { name: "Ghostty", bundleId: "com.mitchellh.ghostty" } } });
+    await handleMessage({ type: "system", topic: "audio", data: { audio: { volume: 65, muted: false, deviceName: "Speakers" } } });
+    await flush();
+    const bar = lastCommit(messages)!.surfaces[0]!;
+    expect(bar.id).toBe("winter-bar");
+    expect(hasText(bar.root!, "Ghostty")).toBe(true);
+
+    const buttons: UINode[] = [];
+    findNode(bar.root, (node) => {
+      if (node.onClick) buttons.push(node);
+      return false;
+    });
+    expect(buttons).toHaveLength(1);
+    await handleMessage({ type: "event", surfaceId: "winter-bar", handlerId: buttons[0]!.onClick! });
+    await flush();
+    const findPanel = () => lastCommit(messages)!.surfaces.find(({ id }) => id === "winter-control-center");
+    expect(findPanel()).toBeUndefined();
+    await handleMessage({
+      type: "system",
+      topic: "controls",
+      data: { controls: { keepAwake: false, outputs: [], outputId: 0 } },
+    });
+    await flush();
+    const panel = findPanel()!;
+    expect(hasText(panel.root!, "65%")).toBe(true);
+    expect(hasText(panel.root!, "Split")).toBe(false);
+    unmount();
+  });
+
+  test("Winter control center switches settings, moves sliders and picks a speaker", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(ControlCenter, { colors: winter.colors, marginY: 54, onClose: () => {} }), (message) => messages.push(message));
+    const controls = {
+      wifiOn: true,
+      wifiSignal: 62,
+      brightness: 50,
+      keyboardBrightness: 30,
+      nightShift: false,
+      keepAwake: false,
+      inputVolume: 59,
+      outputs: [{ id: 4, name: "MacBook Air Speakers" }, { id: 9, name: "Studio Display" }],
+      outputId: 4,
+    };
+    const audio = { volume: 19, muted: false, deviceName: "MacBook Air Speakers" };
+    await handleMessage({ type: "system", topic: "controls", data: { controls } });
+    await handleMessage({ type: "system", topic: "audio", data: { audio } });
+    await handleMessage({ type: "system", topic: "appearance", data: { appearance: { dark: true, accentColor: "#007aff" } } });
+    await flush();
+
+    const panel = () => lastCommit(messages)!.surfaces[0]!;
+    const send = (handlerId: string, value?: number) =>
+      handleMessage({ type: "event", surfaceId: panel().id, handlerId, value });
+    const click = async (label: string) => {
+      const matches: UINode[] = [];
+      findNode(panel().root, (node) => {
+        if (node.onClick && hasText(node, label)) matches.push(node);
+        return false;
+      });
+      await send(matches.at(-1)!.onClick!);
+      await flush();
+    };
+    const sliders = () => {
+      const found: UINode[] = [];
+      findNode(panel().root, (node) => {
+        if (node.type === "slider") found.push(node);
+        return false;
+      });
+      return found;
+    };
+
+    expect(hasText(panel().root!, "62% signal")).toBe(true);
+    expect(hasText(panel().root!, "True Tone")).toBe(false);
+    await click("Dark mode");
+    await click("Night Shift");
+    await click("Keep awake");
+    const [brightness, keyboard, volume] = sliders();
+    await send(brightness!.onChange!, 0.8);
+    await send(keyboard!.onCommit!, 0.4);
+    await send(volume!.onChange!, 0.25);
+    await click("MacBook Air Speakers");
+    await click("Studio Display");
+    await send(sliders()[1]!.onChange!, 0.5);
+
+    const sent = messages.flatMap((message) => (message.type === "control" ? [[message.control, message.value]] : []));
+    expect(sent).toEqual([
+      ["darkMode", 0],
+      ["nightShift", 1],
+      ["keepAwake", 1],
+      ["brightness", 80],
+      ["keyboardBrightness", 40],
+      ["volume", 25],
+      ["output", 9],
+      ["inputVolume", 50],
+    ]);
+    unmount();
+  });
+
+  test("Winter bar focuses workspaces and windows, and arranges windows from its menu", async () => {
+    const calls: string[] = [];
+    const state: WindowManagerState = {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+      layout: "columns",
+      workspaces: [
+        {
+          name: "1",
+          label: "1",
+          focused: true,
+          visible: true,
+          urgent: false,
+          windows: [
+            { id: 10, app: "Safari", pid: 1, focused: true },
+            { id: 11, app: "Notes", pid: 2, focused: false },
+          ],
+        },
+        { name: "2", label: "Mail", focused: false, visible: false, urgent: false },
+      ],
+    };
+    registerWindowManager({
+      id: "winter-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => state,
+      subscribe: (listener) => {
+        listener(state);
+        return () => {};
+      },
+      focusWorkspace: (name) => calls.push(`workspace ${name}`),
+      focusWindow: (id) => calls.push(`window ${id}`),
+      setLayout: (layout) => calls.push(`layout ${layout}`),
+      toggleFullscreen: () => calls.push("fullscreen"),
+    });
+    setWindowManager("winter-wm");
+    try {
+      const messages: RuntimeMessage[] = [];
+      render(jsx(WinterBar, { colors: winter.colors }), (message) => messages.push(message));
+      await flush();
+      const bar = lastCommit(messages)!.surfaces[0]!;
+      const slidesWhenMoved = (node: UINode) => node.spring !== undefined;
+      expect(findNode(bar.root, slidesWhenMoved)).toBeUndefined();
+      const click = async (matches: (node: UINode) => boolean) => {
+        const button = findNode(bar.root, (node) => Boolean(node.onClick) && matches(node))!;
+        await handleMessage({ type: "event", surfaceId: bar.id, handlerId: button.onClick! });
+      };
+      await click((node) => hasText(node, "Mail"));
+      await click((node) => hasText(node, "Notes"));
+      const arrange = async (label: string) => {
+        await click((node) => node.children?.length === 1 && node.children[0]!.type === "icon");
+        await flush();
+        const menu = () => lastCommit(messages)!.surfaces.find(({ id }) => id === "winter-arrange");
+        const row = findNode(menu()!.root, (node) => Boolean(node.onClick) && hasText(node, label))!;
+        await handleMessage({ type: "event", surfaceId: "winter-arrange", handlerId: row.onClick! });
+        await flush();
+        expect(menu()).toBeUndefined();
+      };
+      await arrange("Top and bottom");
+      await arrange("Fill the screen");
+      expect(calls).toEqual(["workspace 2", "window 11", "layout rows", "fullscreen"]);
+    } finally {
+      unmount();
+      unregisterWindowManager("winter-wm");
+    }
+  });
+
+  test("Winter clock lists the week across a month and year change", () => {
+    expect(weekOf(new Date(2026, 11, 31)).map((day) => day.getDate())).toEqual([27, 28, 29, 30, 31, 1, 2]);
+    expect(weekOf(new Date(2027, 0, 3)).map((day) => day.getDate())).toEqual([3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  test("Winter 2017 and the workspace dock ship the same control center pages", () => {
+    const page = (theme: string, name: string) =>
+      readFileSync(join(import.meta.dir, "../examples/themes", theme, "components", `${name}.tsx`), "utf8");
+    for (const name of ["HomePage", "WifiPage", "SoundPage", "BatteryPage", "controls"]) {
+      expect(page("workspace-dock", name)).toBe(page("winter-2017", name).replaceAll("WinterColors", "DockColors"));
+    }
+  });
+
+  test("Home and Winter 2017 ship the same notch island", () => {
+    const notch = (theme: string) =>
+      readFileSync(join(import.meta.dir, "../examples/themes", theme, "components/NotchIsland.tsx"), "utf8");
+    expect(notch("winter-2017")).toBe(notch("home"));
+  });
+
   test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {
     setWindowManager("none");
     const homeMessages: RuntimeMessage[] = [];
-    render(jsx(HomeBar, {}), (message) => homeMessages.push(message));
+    render(jsx(HomeBar, { colors: home.colors }), (message) => homeMessages.push(message));
     await flush();
     const homeBar = lastCommit(homeMessages)?.surfaces[0];
     expect(homeBar?.id).toBe("home-bar");
@@ -365,7 +666,7 @@ describe("themes", () => {
     unmount();
 
     const floatMessages: RuntimeMessage[] = [];
-    render(jsx(FloatBar, {}), (message) => floatMessages.push(message));
+    render(jsx(FloatBar, { colors: float.colors }), (message) => floatMessages.push(message));
     await flush();
     const floatBar = lastCommit(floatMessages)?.surfaces[0];
     expect(floatBar?.id).toBe("float-bar");
@@ -409,7 +710,7 @@ describe("taskbar", () => {
   async function clickNotes(app: RunningAppSnapshot) {
     setWindowManager("none");
     const messages: RuntimeMessage[] = [];
-    render(jsx(Taskbar, {}), (message) => messages.push(message));
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
     await flush();
     await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps: [app] } } });
     await flush();
@@ -426,6 +727,127 @@ describe("taskbar", () => {
     expect(active.messages).toContainEqual({ type: "window", action: "minimize", windowId: 7 });
     const inactive = await clickNotes({ ...notes, active: false });
     expect(inactive.messages).toContainEqual({ type: "window", action: "focus", windowId: 7 });
+  });
+
+  async function mountTaskbar() {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
+    await flush();
+    const pushApps = async (apps: RunningAppSnapshot[]) => {
+      await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: true, apps } } });
+      await flush();
+    };
+    const click = async (path: string) => {
+      const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+      const button = findNode(bar.root, (node) => !!node.onRightClick && !!findNode(node, (child) => child.src === path))!;
+      await handleMessage({ type: "event", handlerId: button.onClick });
+      await flush();
+      return button;
+    };
+    return { messages, pushApps, click };
+  }
+
+  test("clicking toggles a single window between minimized and open, and focuses hidden apps", async () => {
+    const { messages, pushApps, click } = await mountTaskbar();
+    const windowActions = () =>
+      messages
+        .filter((m): m is Extract<RuntimeMessage, { type: "window" }> => m.type === "window")
+        .map(({ action, windowId }) => `${action}:${windowId}`);
+
+    await pushApps([{ ...notes, active: false, windows: [{ ...window, focused: false, minimized: true }] }]);
+    await click(notes.path);
+
+    await pushApps([{ ...notes, active: true, windows: [{ ...window, focused: true, minimized: false }] }]);
+    await click(notes.path);
+
+    await pushApps([{ ...notes, active: true, windows: [{ ...window, focused: false, minimized: true }] }]);
+    await click(notes.path);
+
+    await pushApps([{ ...notes, active: true, hidden: true, windows: [{ ...window, focused: true, minimized: false }] }]);
+    await click(notes.path);
+
+    expect(windowActions()).toEqual(["focus:7", "minimize:7", "focus:7", "focus:7"]);
+  });
+
+  test("clicking an active app opens the window list when multiple windows exist and minimizes once pruned to one", async () => {
+    const { messages, pushApps, click } = await mountTaskbar();
+    const secondWindow = { id: 8, title: "Scratch", focused: false, minimized: false, fullscreen: false };
+
+    await pushApps([{ ...notes, windows: [window, secondWindow] }]);
+    await click(notes.path);
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-windows")).toBe(true);
+    expect(messages.filter((m) => m.type === "window")).toEqual([]);
+
+    await pushApps([notes]);
+    await click(notes.path);
+    expect(messages).toContainEqual({ type: "window", action: "minimize", windowId: 7 });
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-windows")).toBe(false);
+  });
+
+  test("reserves room for the access button and tray so many apps do not overflow the bar", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
+    await flush();
+    await handleMessage({
+      type: "system",
+      topic: "screen",
+      data: {
+        screen: {
+          width: 1512,
+          height: 982,
+          visibleWidth: 1512,
+          visibleHeight: 950,
+          scale: 2,
+          hasNotch: true,
+          notchWidth: 180,
+          notchHeight: 32,
+          notchCenterX: 756,
+          menuBarHeight: 32,
+          displays: [{ id: 1, x: 0, y: 0, width: 1512, height: 982, visibleWidth: 1512, visibleHeight: 950, scale: 2, hasNotch: true, notchWidth: 180, notchHeight: 32, notchCenterX: 756, menuBarHeight: 32 }],
+        },
+      },
+    });
+    const manyApps: RunningAppSnapshot[] = Array.from({ length: 30 }, (_, index) => ({
+      pid: 100 + index,
+      name: `App ${index}`,
+      path: `/Apps/App${index}.app`,
+      active: index === 0,
+      hidden: false,
+      windows: [],
+    }));
+    await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: false, apps: manyApps } } });
+    await flush();
+    const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+    const row = bar.root!.children![1]!;
+    const appButtons = (row.children ?? []).filter((child) => Boolean(child.onRightClick));
+    const totalAppWidth = appButtons.reduce((sum, child) => sum + (child.width ?? 0), 0);
+    expect(appButtons.length).toBeGreaterThan(0);
+    expect(50 + totalAppWidth + 440).toBeLessThanOrEqual(1512);
+  });
+
+  test("clicking Allow window control explains Accessibility before requesting access", async () => {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Taskbar, { colors: taskbar.colors }), (message) => messages.push(message));
+    await flush();
+    await handleMessage({ type: "system", topic: "windows", data: { windows: { trusted: false, apps: [notes] } } });
+    await flush();
+
+    const bar = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar")!;
+    const accessBtn = findNode(bar.root, (node) => Boolean(node.onClick) && hasText(node, "Allow window control"))!;
+    await handleMessage({ type: "event", surfaceId: "taskbar", handlerId: accessBtn.onClick! });
+    await flush();
+    expect(messages.filter((m) => m.type === "window")).toEqual([]);
+
+    const prompt = lastCommit(messages)!.surfaces.find((surface) => surface.id === "taskbar-access")!;
+    expect(prompt).toBeDefined();
+    const openBtn = findNode(prompt.root, (node) => Boolean(node.onClick) && hasText(node, "Open Accessibility"))!;
+    await handleMessage({ type: "event", surfaceId: "taskbar-access", handlerId: openBtn.onClick! });
+    await flush();
+    expect(messages).toContainEqual({ type: "window", action: "request-access" });
+    expect(lastCommit(messages)!.surfaces.some((surface) => surface.id === "taskbar-access")).toBe(false);
   });
 
   test("right-clicking opens a menu that places the window", async () => {
@@ -474,7 +896,7 @@ describe("taskbar", () => {
     setWindowManager("test-wm");
     try {
       const messages: RuntimeMessage[] = [];
-      render(jsx(Taskbar, { hideDock: true }), (message) => messages.push(message));
+      render(jsx(Taskbar, { hideDock: true, colors: taskbar.colors }), (message) => messages.push(message));
       await flush();
       expect(lastCommit(messages)!.surfaces.map((surface) => surface.id)).toEqual(["taskbar"]);
 

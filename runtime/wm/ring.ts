@@ -213,6 +213,19 @@ function readFocusedWorkspace(root: TreeNode): Pick<WindowManagerState, "fullscr
   };
 }
 
+function readWorkspaceName(name: string, num?: number) {
+  const onLaterMonitor = name.match(/^(\d+):(\d+)/);
+  if (onLaterMonitor && Number(onLaterMonitor[1]) >= 2) {
+    return { monitor: Number(onLaterMonitor[1]), number: Number(onLaterMonitor[2]), label: onLaterMonitor[0] };
+  }
+  const number = num ?? Number.parseInt(name, 10);
+  return {
+    monitor: 1,
+    number: number >= 0 ? number : 999,
+    label: name === AGENT_WORKSPACE ? "A" : name.split(":")[0]!,
+  };
+}
+
 async function resolveRingSocketPath(binPath: string): Promise<string | null> {
   if (!existsSync(binPath)) return null;
   try {
@@ -374,13 +387,17 @@ class RingConnector implements WindowManagerConnector {
         this.sendSpace();
       }
     } else if (type === GET_WORKSPACES && Array.isArray(data)) {
-      const entries: { num: number; workspace: Workspace }[] = [];
+      const entries: { output: string; monitor: number; number: number; workspace: Workspace }[] = [];
+      const firstMonitors = new Map<string, number>();
       for (const item of data) {
         if (!item || typeof item !== "object" || typeof item.name !== "string") continue;
-        const parsedNum = typeof item.num === "number" ? item.num : Number.parseInt(item.name, 10);
-        const label = item.name === AGENT_WORKSPACE ? "A" : item.name.split(":")[0];
+        const { monitor, number, label } = readWorkspaceName(item.name, item.num);
+        const output = item.output ?? "";
+        firstMonitors.set(output, Math.min(monitor, firstMonitors.get(output) ?? monitor));
         entries.push({
-          num: parsedNum >= 0 ? parsedNum : 999,
+          output,
+          monitor,
+          number,
           workspace: {
             name: item.name,
             label,
@@ -391,7 +408,14 @@ class RingConnector implements WindowManagerConnector {
           },
         });
       }
-      entries.sort((a, b) => a.num - b.num || a.workspace.name.localeCompare(b.workspace.name));
+      const outputs = [...firstMonitors.keys()].sort((a, b) => firstMonitors.get(a)! - firstMonitors.get(b)!);
+      entries.sort(
+        (a, b) =>
+          outputs.indexOf(a.output) - outputs.indexOf(b.output) ||
+          a.monitor - b.monitor ||
+          a.number - b.number ||
+          a.workspace.name.localeCompare(b.workspace.name),
+      );
       this.emit({ workspaces: entries.map((entry) => entry.workspace) });
     } else if (type === GET_BINDING_STATE && data && typeof data === "object" && "name" in data && typeof data.name === "string") {
       this.emit({ mode: data.name === "default" ? null : data.name });

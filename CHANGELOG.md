@@ -6,6 +6,34 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+- Optional: the notch's music tab can show and control YouTube, Apple Music, podcasts and other apps. It is off until you choose **Set up**, then **Turn on**, and there is nothing to install. Change it later with `quickzsh ctl island media on` or `off`. See [Media from any app](docs/NOTCH_ISLAND.md#media-from-any-app-optional).
+- `useMedia()` gives your own widgets the same information and controls.
+- **Workspace dock** opens the same control center as Winter 2017 when you click the clock.
+- `useControls()`, `setSwitch()`, `setLevel()` and `setAudioOutput()` let your own widgets show and change those settings.
+- `quickzsh doctor` says whether media controls are on.
+- **Winter 2017** theme: a notch island, a misty pill bar with your workspaces and windows, and a frosted glass clock on the desktop with the date and this week's days. With a window manager, a menu in the bar arranges windows side by side, top and bottom, as tabs or filling the screen. Its control center has Wi-Fi, dark mode, Night Shift, True Tone, keep awake, screen and keyboard brightness, volume, microphone and speaker choice, and asks for no macOS permission. It works with or without a window manager. To add it to an existing setup, run `quickzsh update-themes`.
+- Automatic theme picker thumbnails captured directly from each theme's own windows (no Screen Recording permission needed, no hand-coded preview JSX required; exporting `preview` still overrides).
+- The welcome guide shows a short recording of every step, and has two new ones: **Or just ask your agent** and **Add a window manager**, which walks through installing [Ring](https://github.com/1knth/ring-wm).
+- An agent skill that teaches Claude Code, Codex and other agents to make themes and widgets. Add it from the welcome guide or with `quickzsh skill`. See [Ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
+- `quickzsh update-themes` brings an older setup up to date: it adds new shipped themes and replaces older single-file ones with their folders. Your own themes and any you edited stay as they are. See [Get new themes after updating](docs/GETTING_STARTED.md#get-new-themes-after-updating).
+- `Image` plays local `.gif` files.
+
+### Changed
+- **Workspace dock** dims the workspace number so the app name stands out.
+- **Edit Layout** darkens the screen slightly and brings everything you can move to the front, including widgets behind windows. Widgets glide into place, line up with each other and lock back onto their marked default spot. Hold Option (⌥) while dragging to turn off snapping, which a small label near the middle of the screen confirms. Click the darkened screen or press Esc to finish.
+- The welcome guide teaches with a small clock widget you create, change, move and delete, instead of editing the guide itself.
+- The theme picker wraps into rows when its themes don't fit the screen, and the up and down arrows move between them.
+- Each shipped theme (`home`, `float`, `taskbar`, `winter-2017`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.
+- **Workspace dock** is now available whenever `ring-wm` or any linked window manager connector is active, and adapts when a connector does not report per-workspace windows or layout commands.
+- A theme's `available` export can now be a function `() => boolean` that reacts to window manager registration changes.
+
+### Fixed
+- The pointer turns into a hand over buttons, and over widgets you can move in Edit Layout.
+- With Ring's per-monitor workspaces, bars list all of one monitor's workspaces before the next monitor's, and show `2:1` for workspace 1 on monitor 2 instead of `2`.
+- The theme picker and other windows open smoothly. Their opening animation no longer waits for thumbnails to load.
+- Clicking an open app icon in the Taskbar now reliably re-minimizes it, including after restoring from minimized or hidden state and on macOS 27.3+.
+
 ## 0.4.3 - 2026-12-24
 
 ### Fixed
@@ -25,7 +53,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## 0.4.0 - 2026-12-24
 
 ### Added
-- **Workspace dock** theme for people with ring-wm installed: a card for each workspace with its windows as clickable icons, and an Arrange menu for layouts. It is hidden from the theme picker when ring-wm is not installed. To add it to an existing setup, see [Add the Workspace dock theme](docs/GETTING_STARTED.md#add-the-workspace-dock-theme).
+- **Workspace dock** theme for people with ring-wm installed: a card for each workspace with its windows as clickable icons, and an Arrange menu for layouts. It is hidden from the theme picker when ring-wm is not installed. To add it to an existing setup, see [Get new themes after updating](docs/GETTING_STARTED.md#get-new-themes-after-updating).
 - A theme file can export `available`. When it is `false`, the theme is not loaded.
 - `useWindowManager()` reports each workspace's windows, the current layout and its shortcuts, and can focus a window, set the layout and toggle full screen.
 

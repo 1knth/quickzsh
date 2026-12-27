@@ -55,7 +55,7 @@ import {
 } from "./index";
 import * as coreRuntime from "./index";
 import * as coreComponents from "./components";
-import { NotchIsland, NotchTab, OffTab, TimerTab } from "./parts/NotchIsland";
+import { NotchIsland, NotchTab, OffTab, TimerTab } from "../examples/themes/home/components/NotchIsland";
 import { jsx, jsxs, type Child } from "./jsx-runtime";
 import { render } from "./reconciler";
 

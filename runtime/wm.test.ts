@@ -196,6 +196,36 @@ describe("window manager connectors", () => {
     ]);
   });
 
+  test("ring lists each monitor's workspaces together and labels them the way Ring does", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-test-"));
+    const binPath = join(dir, "ring");
+    const socketPath = join(dir, "ring.sock");
+    writeFileSync(binPath, "");
+    const on = (output: string, names: string[]) =>
+      names.map((name) => ({ name, num: Number.parseInt(name, 10), output, focused: false, visible: false, urgent: false }));
+    const server = Bun.listen({
+      unix: socketPath,
+      socket: {
+        open(socket) {
+          const workspaces = [...on("Dell", ["2:10", "2:2", "2:1:mail"]), ...on("Built-in", ["5", "1", "2", "3:4", "3:code"])];
+          socket.write(encodeFrame(GET_WORKSPACES, workspaces));
+        },
+        data() {},
+      },
+    });
+    const connector = createRingConnector({ binPath, resolveSocketPath: async () => socketPath });
+    const unsubscribe = connector.subscribe(() => {});
+    try {
+      const deadline = Date.now() + 1000;
+      while (Date.now() < deadline && connector.getState().workspaces.length === 0) await Bun.sleep(10);
+      expect(connector.getState().workspaces.map(({ label }) => label)).toEqual(["1", "2", "3", "5", "3:4", "2:1", "2:2", "2:10"]);
+    } finally {
+      unsubscribe();
+      server.stop(true);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("ring connector stays inert when binary is absent and speaks i3-ipc cleanly when available", async () => {
     const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-test-"));
     const missingBin = join(dir, "missing-ring");

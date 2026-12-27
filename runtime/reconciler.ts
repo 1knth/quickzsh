@@ -8,6 +8,7 @@ import type {
   AppearanceSnapshot,
   AudioSnapshot,
   BatterySnapshot,
+  ControlsSnapshot,
   DiskSnapshot,
   FrontAppSnapshot,
   HostMessage,
@@ -604,6 +605,10 @@ export function useAppearance(): AppearanceSnapshot {
 
 export function useWindows(): WindowsSnapshot {
   return useSystemTopic("windows", { trusted: true, apps: [] });
+}
+
+export function useControls(): ControlsSnapshot | null {
+  return useSystemTopic<ControlsSnapshot | null>("controls", null);
 }
 
 export function sendMessage(message: RuntimeMessage) {

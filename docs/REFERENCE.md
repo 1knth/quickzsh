@@ -8,7 +8,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 - [Style props](#style-props)
 - [Colors](#colors)
 - [Hooks](#hooks)
-- [Ready-made parts](#ready-made-parts)
+- [Shipped themes](#shipped-themes)
 - [CSS](#css)
 - [Chainable builder API](#chainable-builder-api)
 - [Environment variables](#environment-variables)
@@ -24,14 +24,16 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh run [shell.tsx]` | Run in the foreground until Control-C |
 | `quickzsh reload` | Restart the Bun TSX worker and reload config |
 | `quickzsh init [dir]` | Create a starter config without overwriting existing files |
+| `quickzsh update-themes` | Add shipped themes you don't have, and replace older single-file ones with their folders if you never edited them. Your own and edited themes stay as they are |
+| `quickzsh skill` | Add the QuickZsh skill to `~/.claude/skills` and `~/.agents/skills`, so Claude Code, Codex and other agents know how to make themes and widgets. It links to the copy in the app, so it updates with it |
 | `quickzsh config` | Print the resolved config directory |
 | `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (`.ts` with `--ts`, or a full-screen overlay with `--overlay`) |
 | `quickzsh widgets` | List widget files as `active`, `disabled` (leading `_`), or `empty` |
-| `quickzsh edit [on\|off]` | Toggle visual drag-to-place mode |
-| `quickzsh edit reset [id]` | Forget saved position for one window, or all windows |
+| `quickzsh edit [on\|off]` | Turn Edit Layout on or off |
+| `quickzsh edit reset [id]` | Put one moved window, or all of them, back on its default spot |
 | `quickzsh theme [id\|list\|toggle\|...]` | Open/close the theme picker (`toggle`, `open`, `close`, `previous`, `next`, `choose`), list themes, or switch directly by id. `quickzsh profile` still works |
 | `quickzsh status` | Print daemon PID, config path, edit state, and mounted windows |
-| `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, and Spotify `.env` |
+| `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, Spotify `.env`, and media controls |
 | `quickzsh list` | List mounted window ids |
 | `quickzsh ctl <id> <command...>` | Send arguments to a [`useControl`](#control) handler (or `<id> reset-position` for a surface) |
 | `quickzsh logs [-f\|--follow]` | Show the last 80 lines of `~/Library/Logs/quickzsh.log` (`-f` follows) |
@@ -57,11 +59,11 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible during native macOS full-screen Spaces and window-manager full screen. When hidden, clicks pass through to the app behind |
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
 | `onClickOutside` | | Called when the user clicks anywhere outside the window |
-| `draggable` | `false` | Allow dragging outside edit mode |
+| `draggable` | `false` | Allow dragging from empty areas outside Edit Layout |
 | `radius` | `12` | Corner radius. `Pill` and `Card` use `--radius` instead, and `Overlay` uses `0` |
 | `reserveSpace` | `false` | Shorten windows that would sit under this bottom bar (needs Accessibility) |
 | `replacesDock` | `false` | Hide the Dock while this window is on screen; restarts the Dock |
-| `rememberPosition` | `true` | `false` prevents dragging in edit mode and ignores saved positions |
+| `rememberPosition` | `true` | `false` prevents moving it in Edit Layout and ignores saved positions |
 | `glass` / `blur` | | `true` (`"hud"`), `false` (off), or a material: `"hud"`, `"popover"`, `"sidebar"`, `"menu"`, `"under-window"`, `"sheet"`, `"header"` |
 | `appearance` | `"dark"` | `"dark"` or `"light"` tint for the window's `glass` or `blur`. It doesn't follow the system setting |
 | `shadow` | `true` when glass is set | Window drop shadow |
@@ -90,7 +92,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | `Text` | `text` or children, `size`, `weight`, `color`, `font`, `letterSpacing`, `textAlign`, `maxLines`, `tabular`, `monospace` | `maxLines` defaults to `1`; overflowing single-line text truncates with `…` |
 | `Marquee` | Same as `Text` | Scrolls continuously when text exceeds its available width |
 | `Icon` | `name`, `size`, `weight`, `color` | Renders an [SF Symbols](https://developer.apple.com/sf-symbols/) glyph; an unknown name draws nothing |
-| `Image` | `src`, `width`, `height` | Loads a remote URL or a full local path (`~/` supported). For a file beside your code, use `import.meta.dir`. Default size 48 × 48 |
+| `Image` | `src`, `width`, `height` | Loads a remote URL or a full local path (`~/` supported). For a file beside your code, use `import.meta.dir`. Local `.gif` files play. Default size 48 × 48 |
 | `Button` | `label` or children, `icon`, `onClick`, `active`, `tint`, `size`, `diameter` | Pill button when labeled, circular icon button when icon-only |
 | `Slider` | `value` (`0..1`), `onChange`, `onCommit`, `fillColor`, `trackColor`, `baseHeight`, `hoverHeight`, `knobSize`, `showKnobOnHover` | Smooth interactive scrub bar |
 | `Segmented` | `icons`, `value` (index), `onChange(index)`, `fillColor`, `tint` | Sliding icon switcher |
@@ -147,17 +149,28 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | Hook | Update source | Returns |
 | --- | --- | --- |
 | `useClock(intervalMs = 1000)` | Timer in Bun | `time`, `timeWithSeconds`, `weekday`, `date`, `now` (`Date`) |
-| `useBattery()` | IOKit power source & Low Power notifications | `percent`, `charging`, `pluggedIn`, `lowPowerMode`, `hasBattery` |
+| `useBattery()` | IOKit power source & Low Power notifications | `percent`, `charging`, `pluggedIn`, `lowPowerMode`, `hasBattery`, `minutesLeft` (until empty, or until full while charging) |
 | `useSystemStats()` | 2 s timer | `cpu` (`0..100`), `memoryPercent` (`0..100`), `memoryUsedGB`, `memoryTotalGB` |
 | `useDisk()` | 15 s timer | `freeGB`, `usedGB`, `totalGB`, `usedPercent`, `path` |
 | `useNetwork()` | `NWPathMonitor` events | `connected`, `interfaceType`, `interfaceName`, `ip`, `isExpensive`, `isConstrained` |
 | `useAudio()` | Core Audio property listeners | `volume` (`0..100`), `muted`, `deviceName` |
+| `useControls()` | 2 s timer, and right after a change | `null` until the first reading, then `wifiOn`, `wifiSignal`, `brightness`, `keyboardBrightness`, `nightShift`, `trueTone`, `keepAwake`, `inputVolume`, `outputs` (each with `id`, `name`), `outputId` |
 | `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
 | `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
 | `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
 | `useWindows()` | Accessibility and `NSWorkspace` notifications | `trusted`, `apps` (each with `pid`, `name`, `path`, `active`, `hidden`, `windows`) |
 
 `Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
+
+These functions change system settings without asking for a macOS permission:
+
+| Function | Settings |
+| --- | --- |
+| `setSwitch(name, on)` | `wifi`, `darkMode`, `nightShift`, `trueTone`, `keepAwake`, `muted` |
+| `setLevel(name, percent)` | `brightness`, `keyboardBrightness`, `volume`, `inputVolume` (`0..100`) |
+| `setAudioOutput(id)` | The speaker, by its `id` in `useControls().outputs` |
+
+A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off or QuickZsh quits.
 
 `useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you give QuickZsh the Accessibility permission, `trusted` is `false` and every `windows` list is empty.
 
@@ -174,6 +187,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 | Hook | Returns |
 | --- | --- |
+| `useMedia()` | `{ status, track, turnOn, turnOff, playPause, next, previous, seek }` for whatever app is playing. `status` is `"ask"`, `"on"`, `"off"`, `"failed"` or `"unavailable"`; nothing runs until the user turns it on. Each mounted use runs its own helper process. |
 | `useFile(path)` | `{ content, exists, error }` — watches the file and re-renders on edits (`~/` supported) |
 | `useCommand(command, intervalMs?)` | `{ stdout, stderr, exitCode, loading, refresh }` — runs once if `intervalMs` is omitted |
 
@@ -204,17 +218,17 @@ When a window manager reports full screen, QuickZsh hides surfaces with `showInF
 
 To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
-## Ready-made parts
+## Shipped themes
 
-Import these from `"quickzsh/parts"`. For the names you can use in `colors`, see the starter theme with the same bar, such as `themes/taskbar.tsx`.
+Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` with `index.tsx` and its UI files in `components/`:
 
-| Part | Props |
-| --- | --- |
-| `Taskbar` | `height` (`44`), `hideDock` (`false`), `colors` |
-| `HomeBar` | `height` (`30`), `colors` |
-| `FloatBar` | `colors` |
-| `WorkspaceDock` | `hideDock` (`false`), `colors`. Needs a window manager |
-| `NotchIsland` | See [Notch island](NOTCH_ISLAND.md#configuration) |
+| Theme | Folder | Components |
+| --- | --- | --- |
+| Home | `themes/home/` | `HomeBar`, `ControlCenter`, `NotchIsland` |
+| Float | `themes/float/` | `FloatBar`, `ControlCenter` |
+| Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter` |
+| Winter 2017 | `themes/winter-2017/` | `WinterBar`, `ArrangeMenu`, `ControlCenter`, `LakeClock`, `NotchIsland` |
+| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter` (shown when a window manager is available) |
 
 ## CSS
 

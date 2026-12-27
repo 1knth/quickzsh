@@ -18,6 +18,7 @@ export {
   useClock,
   useCommand,
   useContext,
+  useControls,
   useControl,
   useDisk,
   useEffect,
@@ -37,8 +38,10 @@ export {
   type FileSnapshot,
   type Send,
 } from "./reconciler";
+export { useMedia, type MediaPaths, type MediaStatus, type MediaTrack } from "./media";
 export { setWidgets, Widgets, type LoadedWidget } from "./widgets";
 export * from "./windows";
+export * from "./controls";
 export * from "./wm";
 
 declare global {

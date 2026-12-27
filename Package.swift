@@ -18,11 +18,17 @@ let package = Package(
                 .linkedFramework("CoreText"),
                 .linkedFramework("CoreVideo"),
                 .linkedFramework("CoreAudio"),
+                .linkedFramework("CoreWLAN"),
                 .linkedFramework("AudioToolbox"),
                 .linkedFramework("AVFoundation"),
                 .linkedFramework("IOKit"),
                 .linkedFramework("Network")
             ]
+        ),
+        .testTarget(
+            name: "QuickZshTests",
+            dependencies: ["QuickZsh"],
+            path: "Tests/QuickZshTests"
         )
     ]
 )

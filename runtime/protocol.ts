@@ -271,6 +271,7 @@ export interface BatterySnapshot {
   pluggedIn: boolean;
   lowPowerMode: boolean;
   hasBattery: boolean;
+  minutesLeft?: number;
 }
 
 export interface SystemStatsSnapshot {
@@ -360,6 +361,24 @@ export interface WindowsSnapshot {
   apps: RunningAppSnapshot[];
 }
 
+export interface AudioOutput {
+  id: number;
+  name: string;
+}
+
+export interface ControlsSnapshot {
+  wifiOn?: boolean;
+  wifiSignal?: number;
+  brightness?: number;
+  keyboardBrightness?: number;
+  nightShift?: boolean;
+  trueTone?: boolean;
+  keepAwake: boolean;
+  inputVolume?: number;
+  outputs: AudioOutput[];
+  outputId: number;
+}
+
 export type SystemTopic =
   | "frontApp"
   | "battery"
@@ -369,7 +388,8 @@ export type SystemTopic =
   | "network"
   | "audio"
   | "appearance"
-  | "windows";
+  | "windows"
+  | "controls";
 
 export interface SystemDataPayload {
   frontApp?: FrontAppSnapshot;
@@ -381,6 +401,7 @@ export interface SystemDataPayload {
   audio?: AudioSnapshot;
   appearance?: AppearanceSnapshot;
   windows?: WindowsSnapshot;
+  controls?: ControlsSnapshot;
 }
 
 export interface NodePatch {
@@ -416,6 +437,7 @@ export type RuntimeMessage =
   | { type: "log"; level: string; message: string }
   | { type: "reloadRequest" }
   | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame }
+  | { type: "control"; control: string; value: number }
   | { type: "hotkeys"; hotkeys: string[] }
   | { type: "menuBar"; menuBarIcon: boolean; themes: MenuBarTheme[] }
   | { type: "fullscreen"; fullscreen: boolean }

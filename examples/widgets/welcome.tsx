@@ -1,4 +1,4 @@
-import { Welcome } from "quickzsh/parts";
+import { Welcome } from "quickzsh";
 
 const color = "#34d399";
 
