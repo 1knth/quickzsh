@@ -182,15 +182,15 @@ Widgets and bars run all day in the background. A few small habits keep idle CPU
 
 ### Mount heavy hooks only while visible, and isolate fast updates
 
-- **Keep polling hooks inside the popover that uses them.** Native monitors (`useControls`, `useSystemStats`, `useDisk`, `useWindows`, `useMedia`) start lazily when a component mounts and stop as soon as it unmounts. Render popovers conditionally (`{open && <ControlCenter ... />}`) and call `useControls()` inside `<ControlCenter>`—not in the always-visible bar—so macOS settings polling only runs while the menu is open.
+- **Keep polling and helper hooks inside the popover that uses them.** Polling monitors (`useControls`, `useSystemStats`, `useDisk`) and the `useWindows` Accessibility observer start lazily on mount and stop publishing once no mounted component uses them, while opt-in `useMedia()` spawns a streaming helper process per mounted call and stops it on unmount. Render popovers conditionally (`{open && <ControlCenter ... />}`) and call `useControls()` inside `<ControlCenter>`—not in the always-visible bar—so macOS settings polling only runs while the menu is open.
 - **Split out fast-updating pieces.** The reconciler skips re-rendering any child component whose props, inherited text, and CSS ancestors haven't changed (shallow equality). Put a 1-second timer, live CPU ring, or ticking clock in its own small component so its updates don't rebuild the rest of the bar.
 - **Give mapped items stable `key`s.** Use `key={workspace.name}` or `key={app.pid}` rather than array indexes so the reconciler preserves hook state and cached subtrees when items reorder.
-- **Use `hover` and `press` props instead of `useState` for hover styles.** Props like `hover={{ background: colors.hover }}` (and CSS `:hover` / `:active`) animate natively in WindowServer without round-tripping through Bun or re-rendering your component.
+- **Use `hover` and `press` props instead of `useState` for hover styles.** Props like `hover={{ background: colors.hover }}` (and CSS `:hover` / `:active`) animate natively in the host without round-tripping through Bun or re-rendering your component.
 
 ### Keep files easy to read
 
-- **Follow the shipped theme layout.** Put the color palette (`colors`), optional `summary`, and top-level surfaces in `themes/<name>/index.tsx`, and split each surface or popover into its own file under `components/`. Skip writing a custom `preview` unless you want to override the auto-captured thumbnail.
-- **Name shared dimensions once.** Pull `HEIGHT`, `GAP`, and `PADDING` to the top of the file so the `Surface` height, inner `Row` height, and `useReservedBottom(HEIGHT + GAP)` stay in sync.
+- **Follow the shipped theme layout.** Put the color palette (`colors`), optional `summary`, and top-level component in `themes/<name>/index.tsx`, and split each surface or popover into its own file under `components/`. Skip writing a custom `preview` unless you want to override the auto-captured thumbnail.
+- **Name shared dimensions once.** Pull `HEIGHT`, `GAP`, and `PADDING` to the top of the file so the `Surface` height, inner `Row` height, `useReservedBottom(...)` (`HEIGHT` for flush bars, `HEIGHT + MARGIN` for floating bars), and popover offsets like `marginY={HEIGHT + GAP}` stay in sync.
 - **Keep JSX flat and numbers steady.** Extract repeated pieces (status items, dividers, pills) into small local components, use short derived booleans (`const lowBattery = ...`) and early returns (`if (!open) return null;`) over nested ternaries, and set `tabular` on `Text` that shows changing numbers so digits don't jitter horizontally.
 
 ```tsx
@@ -199,6 +199,7 @@ import { Row, Spacer, Surface, Text, useBattery, useClock, useControls, useReser
 
 const HEIGHT = 30;
 const GAP = 8;
+const PADDING = 12;
 
 const colors = {
   bar: "#17181cf2",
@@ -221,7 +222,7 @@ function QuickMenu({ onClose }: { onClose: () => void }) {
   const controls = useControls();
   if (!controls) return null;
   return (
-    <Surface id="minimal-menu" anchor="bottom-right" marginY={HEIGHT + GAP} padding={12} background={colors.menu} onClickOutside={onClose}>
+    <Surface id="minimal-menu" anchor="bottom-right" marginY={HEIGHT + GAP} padding={PADDING} background={colors.menu} rememberPosition={false} onClickOutside={onClose}>
       <Text size={12} color={colors.text} tabular>
         Brightness {controls.brightness ?? 0}%
       </Text>
@@ -240,7 +241,7 @@ export default function MinimalTheme() {
   return (
     <>
       <Surface id="minimal-bar" anchor="bottom-left" marginX={0} marginY={0} width="100%" height={HEIGHT} radius={0} background={colors.bar} reserveSpace={reserveSpace}>
-        <Row height={HEIGHT} align="center" paddingX={12} gap={GAP}>
+        <Row height={HEIGHT} align="center" paddingX={PADDING} gap={GAP}>
           <Spacer />
           <Text size={12} color={lowBattery ? colors.warning : colors.text} tabular>
             {percent}%
@@ -321,7 +322,7 @@ When a widget has an error, quickzsh shows a card in the bottom-right corner wit
 
 | Symptom | Cause & fix |
 | --- | --- |
-| `"Hooks can only be called while a component renders"` | A hook (e.g. `useClock()`) ran at module top level. Wrap it in a function: `export default () => pill(useClock().time)`. |
+| `"Hooks can only be called while a component renders"` | A hook (e.g. `useClock(60_000)`) ran at module top level. Wrap it in a function: `export default () => pill(useClock(60_000).time)`. |
 | `"needs an 'export default'"` | Add `export default` before the component function. |
 | Widget doesn't appear | Check `quickzsh widgets`. Files starting with `_` or `.`, `.test.ts(x)`, and files inside subfolders are ignored. |
 | Window won't move in Edit Layout | It has `rememberPosition={false}`, as the built-in bars do, is full width, uses `anchor="notch"`, or is an `<Overlay>`. |
