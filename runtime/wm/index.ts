@@ -1,4 +1,11 @@
-import { setWindowManagerFullscreen, useEffect, useState } from "../reconciler";
+import { setWindowManagerFullscreen, useControl, useEffect, useState } from "../reconciler";
+import { aerospaceConnector } from "./aerospace";
+import {
+  createWindowManager,
+  type WindowManagerActionHandlers,
+  type WindowManagerInfo,
+  type WindowManagerReader,
+} from "./connect";
 import { ringConnector } from "./ring";
 import {
   EMPTY_WINDOW_MANAGER_STATE,
@@ -6,8 +13,9 @@ import {
   type WindowManagerSnapshot,
   type WindowManagerState,
 } from "./types";
+import { yabaiConnector } from "./yabai";
 
-const connectors: WindowManagerConnector[] = [ringConnector];
+const connectors: WindowManagerConnector[] = [ringConnector, aerospaceConnector, yabaiConnector];
 const registryListeners = new Set<() => void>();
 const connectorSubs = new Map<
   WindowManagerConnector,
@@ -101,7 +109,36 @@ export function getWindowManager(id?: string): WindowManagerConnector | null {
   return connectors.find((connector) => connector.isAvailable()) ?? null;
 }
 
+export function connectWindowManager(
+  wm: WindowManagerInfo,
+  read: WindowManagerReader,
+  actions: WindowManagerActionHandlers,
+): WindowManagerConnector {
+  const connector = createWindowManager(wm, read, actions);
+  registerWindowManager(connector);
+  return connector;
+}
+
+export function refreshWindowManager(id?: string): boolean {
+  const connector = getWindowManager(id);
+  if (!connector) return false;
+  connector.refresh?.();
+  return true;
+}
+
 export function useFullscreenSync() {
+  useControl("wm", ([command = "status"]) => {
+    const connector = getWindowManager();
+    if (command === "refresh") {
+      connector?.refresh?.();
+      return connector ? connector.id : "none";
+    }
+    if (command === "status") {
+      return connector ? `${connector.id} (${connector.getState().connected ? "connected" : "disconnected"})` : "none";
+    }
+    return "usage: quickzsh ctl wm [status|refresh]";
+  });
+
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
     const sync = () => {
@@ -166,7 +203,20 @@ export function useReservedBottom(height: number): boolean {
   return !wm.connected;
 }
 
+export { aerospaceConnector, createAeroSpaceConnector, type AeroSpaceConnectorOptions } from "./aerospace";
+export {
+  createWindowManager,
+  json,
+  run,
+  type CycleDirection,
+  type WindowManagerActionHandlers,
+  type WindowManagerInfo,
+  type WindowManagerReader,
+  type WindowManagerStateInput,
+  type WorkspaceInput,
+} from "./connect";
 export { createRingConnector, ringConnector, type RingConnectorOptions } from "./ring";
+export { createYabaiConnector, yabaiConnector, type YabaiConnectorOptions } from "./yabai";
 export {
   EMPTY_WINDOW_MANAGER_STATE,
   type WindowLayout,

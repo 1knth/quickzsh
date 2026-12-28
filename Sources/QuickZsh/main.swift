@@ -487,10 +487,25 @@ func runDoctor() -> Int32 {
         print("[info] app: running from source (\(appPath) not installed)")
     }
 
-    if fm.fileExists(atPath: "/Applications/ring.app/Contents/MacOS/ring") {
-        print("[ok]   window manager: ring-wm detected")
+    let wmCandidates: [(name: String, paths: [String])] = [
+        ("ring-wm", ["/Applications/ring.app/Contents/MacOS/ring"]),
+        ("AeroSpace", pathEntries.map { "\($0)/aerospace" } + [
+            "/opt/homebrew/bin/aerospace",
+            "/usr/local/bin/aerospace",
+            "/Applications/AeroSpace.app/Contents/Resources/aerospace",
+        ]),
+        ("yabai", pathEntries.map { "\($0)/yabai" } + [
+            "/opt/homebrew/bin/yabai",
+            "/usr/local/bin/yabai",
+        ]),
+    ]
+    let detectedWMs = wmCandidates
+        .filter { candidate in candidate.paths.contains { fm.fileExists(atPath: $0) } }
+        .map(\.name)
+    if !detectedWMs.isEmpty {
+        print("[ok]   window manager: \(detectedWMs.joined(separator: ", ")) detected")
     } else {
-        print("[info] window manager: standalone mode (ring-wm not installed)")
+        print("[info] window manager: standalone mode (no supported WM installed)")
     }
 
     let spotifyEnvCandidates = ["\(configDir)/.env", "\(home)/.config/.env"]

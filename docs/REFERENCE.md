@@ -203,18 +203,53 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 ### Window manager connectors
 
-`useWindowManager(id?)` connects bars and widgets to the active window manager without hardcoding one. By default it auto-detects the first available built-in connector (currently [ring-wm](https://github.com/1knth/ring-wm)) and stays completely inert with zero background polling when none is installed.
+`useWindowManager(id?)` connects bars and widgets to the active window manager without hardcoding one. By default it auto-detects the first available built-in connector—[ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)—and stays completely inert with zero background polling when none is installed.
 
 | Export | Purpose |
 | --- | --- |
 | `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, tabs, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode, focusTab, cycleTab, focusWindow, setLayout, toggleFullscreen }`, plus `layout`, `shortcuts` and each workspace's `windows` when the window manager reports them. Optional actions safely no-op if unsupported. |
 | `useReservedBottom(height)` | Keeps windows clear of a bottom bar. Asks the connected window manager for a gap; with none connected returns `true`, to pass as the window's `reserveSpace` |
-| `setWindowManager(id \| null)` | Pin a specific connector id (e.g. `"ring"`), `"none"` to disable WM integration, or `null` to auto-detect. |
+| `connectWindowManager(wm, read, actions)` | Build and register a connector from three separate pieces: `wm` (`{ name, id?, binary?, pollMs?, watch? }`), `read()` returning workspaces/state, and `actions`. `id` defaults from `name` and `binary` defaults from `id`. |
+| `createWindowManager(wm, read, actions)` | Same as `connectWindowManager`, without registering it immediately. |
+| `run(binary, ...args)` / `json(binary, ...args)` | Run a WM CLI command (resolving across `PATH`, `/opt/homebrew/bin`, and `/usr/local/bin`) and return trimmed stdout or parsed JSON. |
+| `setWindowManager(id \| null)` | Pin a specific connector id (e.g. `"ring"`, `"aerospace"`, `"yabai"`), `"none"` to disable WM integration, or `null` to auto-detect. |
 | `registerWindowManager(connector)` | Register a custom `WindowManagerConnector` at runtime (or replace one by `id`). |
 | `unregisterWindowManager(id)` | Remove a registered connector by `id`. |
+| `refreshWindowManager(id?)` | Trigger an immediate state read on the active (or specified) connector. Also exposed as `quickzsh ctl wm refresh`. |
 | `getWindowManager(id?)` / `listWindowManagers()` | Inspect the active or registered connectors. |
 
 When a window manager reports full screen, QuickZsh hides surfaces with `showInFullscreen` off automatically—no manual `wm.fullscreen` check is needed in custom bars or widgets.
+
+AeroSpace and yabai work out of the box with 1-second polling while a bar is mounted. For instant updates on workspace or window changes, trigger `quickzsh ctl wm refresh` from your WM config:
+
+- **AeroSpace** (`aerospace.toml`): `exec-on-workspace-change = ["/bin/sh", "-c", "quickzsh ctl wm refresh"]`
+- **yabai** (`.yabairc`): `yabai -m signal --add event=space_changed action="quickzsh ctl wm refresh"`
+
+To connect another window manager in `shell.tsx`:
+
+```ts
+import { connectWindowManager, json, run } from "quickzsh";
+
+const wm = {
+  name: "My WM",
+  binary: "my-wm",
+};
+
+async function read() {
+  const spaces = await json("my-wm", "list-workspaces");
+  return {
+    workspaces: spaces.map((s) => ({ name: s.name, focused: s.focused })),
+  };
+}
+
+const actions = {
+  focusWorkspace: (name: string) => run("my-wm", "workspace", name),
+  cycleWorkspace: (dir: "prev" | "next") => run("my-wm", "workspace", dir),
+  toggleFullscreen: () => run("my-wm", "fullscreen"),
+};
+
+connectWindowManager(wm, read, actions);
+```
 
 To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
 

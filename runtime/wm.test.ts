@@ -1,15 +1,24 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  aerospaceConnector,
+  connectWindowManager,
+  createAeroSpaceConnector,
   createRingConnector,
+  createWindowManager,
+  createYabaiConnector,
   EMPTY_WINDOW_MANAGER_STATE,
   getWindowManager,
+  handleMessage,
+  json,
   listWindowManagers,
+  refreshWindowManager,
   registerWindowManager,
   render,
   ringConnector,
+  run,
   setWindowManager,
   Shell,
   Surface,
@@ -17,6 +26,7 @@ import {
   unmount,
   unregisterWindowManager,
   useWindowManager,
+  yabaiConnector,
   type RuntimeMessage,
   type WindowManagerConnector,
   type WindowManagerState,
@@ -87,20 +97,28 @@ function makeMockConnector(
   };
 }
 
+const BUILTIN_CONNECTORS = [ringConnector, aerospaceConnector, yabaiConnector];
+const BUILTIN_IDS = new Set(BUILTIN_CONNECTORS.map((connector) => connector.id));
+
 afterEach(() => {
   unmount();
   setWindowManager(null);
   for (const connector of [...listWindowManagers()]) {
-    if (connector.id !== ringConnector.id) {
+    if (!BUILTIN_IDS.has(connector.id)) {
       unregisterWindowManager(connector.id);
     }
+  }
+  for (const connector of BUILTIN_CONNECTORS) {
+    registerWindowManager(connector);
   }
 });
 
 describe("window manager connectors", () => {
-  test("ships ring as a built-in connector and supports disabling via setWindowManager('none')", () => {
-    expect(listWindowManagers().map((connector) => connector.id)).toContain("ring");
+  test("ships ring, aerospace, and yabai as built-in connectors and supports disabling via setWindowManager('none')", () => {
+    expect(listWindowManagers().map((connector) => connector.id)).toEqual(["ring", "aerospace", "yabai"]);
     expect(getWindowManager("ring")).toBe(ringConnector);
+    expect(getWindowManager("aerospace")).toBe(aerospaceConnector);
+    expect(getWindowManager("yabai")).toBe(yabaiConnector);
 
     setWindowManager("none");
     expect(getWindowManager()).toBeNull();
@@ -377,6 +395,345 @@ describe("window manager connectors", () => {
       expect(connector.getState()).toEqual(EMPTY_WINDOW_MANAGER_STATE);
     } finally {
       server.stop(true);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("connectWindowManager and createWindowManager derive id, normalize state, dedupe updates, throttle scroll, and clean up", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-connect-"));
+    try {
+      const missing = createWindowManager(
+        { name: "Missing WM", binary: join(dir, "nope") },
+        async () => {
+          throw new Error("should not run");
+        },
+        { focusWorkspace: () => {} },
+      );
+      expect(missing.id).toBe("missing-wm");
+      expect(missing.isAvailable()).toBe(false);
+      const inertStates: WindowManagerState[] = [];
+      missing.subscribe((state) => inertStates.push(state))();
+      expect(inertStates).toEqual([EMPTY_WINDOW_MANAGER_STATE]);
+
+      const logFile = join(dir, "log.txt");
+      const fakeBin = join(dir, "fake-wm");
+      writeFileSync(
+        fakeBin,
+        `#!/bin/sh
+if [ "$1" = "list" ]; then
+  echo '[{"name":"1","focused":true},{"name":"2","focused":false}]'
+  exit 0
+fi
+echo "$*" >> "${logFile}"
+`,
+      );
+      chmodSync(fakeBin, 0o755);
+
+      let focused = "1";
+      let failRead = false;
+      let reads = 0;
+      let watchStopped = false;
+      let triggerWatch: (() => void) | undefined;
+
+      const wm = {
+        name: "My WM",
+        binary: fakeBin,
+        pollMs: 0,
+        watch: (refresh: () => void) => {
+          triggerWatch = refresh;
+          return () => {
+            watchStopped = true;
+          };
+        },
+      };
+
+      async function read() {
+        reads += 1;
+        if (failRead) return null;
+        const rows = await json<{ name: string; focused: boolean }[]>(fakeBin, "list");
+        return {
+          workspaces: rows.map((row) => ({ name: row.name, focused: row.name === focused })),
+        };
+      }
+
+      const actions = {
+        focusWorkspace: async (name: string) => {
+          focused = name;
+          await run(fakeBin, "workspace", name);
+        },
+        cycleWorkspace: (direction: "prev" | "next") => run(fakeBin, "step", direction),
+      };
+
+      const connector = connectWindowManager(wm, read, actions);
+      expect(connector.id).toBe("my-wm");
+      expect(getWindowManager("my-wm")).toBe(connector);
+      expect(connector.isAvailable()).toBe(true);
+      expect(connector.leaveMode).toBeUndefined();
+
+      const emissions: WindowManagerState[] = [];
+      const unsub = connector.subscribe((state) => emissions.push(state));
+      await Bun.sleep(40);
+
+      expect(emissions).toHaveLength(2);
+      expect(emissions[1]).toEqual({
+        connected: true,
+        workspaces: [
+          { name: "1", label: "1", focused: true, visible: true, urgent: false },
+          { name: "2", label: "2", focused: false, visible: false, urgent: false },
+        ],
+        tabs: [],
+        mode: null,
+        fullscreen: false,
+      });
+
+      triggerWatch?.();
+      await Bun.sleep(30);
+      expect(reads).toBe(2);
+      expect(emissions).toHaveLength(2);
+
+      connector.focusWorkspace("2");
+      connector.cycleWorkspace?.(-1);
+      connector.cycleWorkspace?.(-1);
+      await Bun.sleep(60);
+
+      expect(connector.getState().workspaces.find((w) => w.name === "2")?.focused).toBe(true);
+      expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual(["workspace 2", "step next"]);
+
+      failRead = true;
+      connector.refresh?.();
+      await Bun.sleep(30);
+      expect(connector.getState()).toEqual(EMPTY_WINDOW_MANAGER_STATE);
+
+      unsub();
+      expect(watchStopped).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("Shell exposes quickzsh ctl wm status and refresh", async () => {
+    let refreshes = 0;
+    const custom: WindowManagerConnector = {
+      id: "ctl-wm",
+      name: "CtlWM",
+      isAvailable: () => true,
+      getState: () => ({ ...EMPTY_WINDOW_MANAGER_STATE, connected: true }),
+      subscribe: (listener) => {
+        listener({ ...EMPTY_WINDOW_MANAGER_STATE, connected: true });
+        return () => {};
+      },
+      focusWorkspace: () => {},
+      refresh: () => {
+        refreshes += 1;
+      },
+    };
+    registerWindowManager(custom);
+    setWindowManager("ctl-wm");
+
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Shell, {}), (message) => messages.push(message));
+    await flush();
+
+    await handleMessage({ type: "ctl", surfaceId: "wm", args: ["status"], requestId: "status-1" });
+    await handleMessage({ type: "ctl", surfaceId: "wm", args: ["refresh"], requestId: "refresh-1" });
+    await flush();
+
+    expect(messages).toContainEqual({ type: "ctlReply", requestId: "status-1", output: "ctl-wm (connected)" });
+    expect(messages).toContainEqual({ type: "ctlReply", requestId: "refresh-1", output: "ctl-wm" });
+    expect(refreshes).toBe(1);
+
+    expect(refreshWindowManager()).toBe(true);
+    expect(refreshes).toBe(2);
+  });
+
+  test("aerospace connector stays inert when absent and parses state and commands when available", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-aerospace-"));
+    try {
+      const inert = createAeroSpaceConnector({ binPath: join(dir, "missing-aerospace"), pollMs: 0 });
+      expect(inert.isAvailable()).toBe(false);
+
+      const logFile = join(dir, "commands.log");
+      const modeFile = join(dir, "mode.txt");
+      const failFile = join(dir, "fail");
+      writeFileSync(modeFile, "service");
+
+      const fakeBin = join(dir, "aerospace");
+      writeFileSync(
+        fakeBin,
+        `#!/bin/sh
+if [ -f "${failFile}" ]; then exit 1; fi
+case "$1" in
+  list-workspaces)
+    echo '[{"workspace":"1","workspace-is-focused":true,"workspace-is-visible":true},{"workspace":"2","workspace-is-focused":false,"workspace-is-visible":false}]'
+    ;;
+  list-windows)
+    if [ "$2" = "--all" ]; then
+      echo '[{"window-id":101,"app-name":"Terminal","app-pid":410,"workspace":"1"},{"window-id":102,"app-name":"Browser","app-pid":420,"workspace":"2"}]'
+    else
+      echo '[{"window-id":101,"window-parent-container-layout":"v_tiles"}]'
+    fi
+    ;;
+  list-modes)
+    cat "${modeFile}"
+    ;;
+  *)
+    echo "$*" >> "${logFile}"
+    ;;
+esac
+`,
+      );
+      chmodSync(fakeBin, 0o755);
+
+      const connector = createAeroSpaceConnector({ binPath: fakeBin, pollMs: 0 });
+      expect(connector.isAvailable()).toBe(true);
+
+      let latest = connector.getState();
+      const unsub = connector.subscribe((state) => {
+        latest = state;
+      });
+      const deadline = Date.now() + 1000;
+      while (Date.now() < deadline && !latest.connected) {
+        await Bun.sleep(10);
+      }
+
+      expect(latest.connected).toBe(true);
+      expect(latest.mode).toBe("service");
+      expect(latest.layout).toBe("rows");
+      expect(latest.workspaces).toEqual([
+        {
+          name: "1",
+          label: "1",
+          focused: true,
+          visible: true,
+          urgent: false,
+          windows: [{ id: 101, app: "Terminal", pid: 410, focused: true }],
+        },
+        {
+          name: "2",
+          label: "2",
+          focused: false,
+          visible: false,
+          urgent: false,
+          windows: [{ id: 102, app: "Browser", pid: 420, focused: false }],
+        },
+      ]);
+
+      writeFileSync(modeFile, "main");
+      connector.focusWorkspace("2");
+      connector.cycleWorkspace?.(-1);
+      connector.focusWindow?.(102);
+      connector.setLayout?.("tabbed");
+      connector.toggleFullscreen?.();
+      connector.leaveMode?.();
+      await Bun.sleep(120);
+
+      expect(latest.mode).toBeNull();
+      const commands = readFileSync(logFile, "utf8").trim().split("\n");
+      expect(commands).toContain("workspace 2");
+      expect(commands).toContain("workspace --wrap-around next");
+      expect(commands).toContain("focus --window-id 102");
+      expect(commands).toContain("layout h_accordion");
+      expect(commands).toContain("fullscreen");
+      expect(commands).toContain("mode main");
+
+      writeFileSync(failFile, "1");
+      connector.refresh?.();
+      await Bun.sleep(80);
+      expect(latest.connected).toBe(false);
+
+      unsub();
+      expect(connector.getState()).toEqual(EMPTY_WINDOW_MANAGER_STATE);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("yabai connector stays inert when absent and parses spaces, stacks, fullscreen, and external_bar", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-yabai-"));
+    try {
+      const inert = createYabaiConnector({ binPath: join(dir, "missing-yabai"), pollMs: 0 });
+      expect(inert.isAvailable()).toBe(false);
+
+      const logFile = join(dir, "commands.log");
+      const fakeBin = join(dir, "yabai");
+      writeFileSync(
+        fakeBin,
+        `#!/bin/sh
+if [ "$1" = "-m" ] && [ "$2" = "query" ] && [ "$3" = "--spaces" ]; then
+  echo '[{"index":1,"label":"code","type":"stack","has-focus":true,"is-visible":true,"is-native-fullscreen":false},{"index":2,"label":"","type":"bsp","has-focus":false,"is-visible":false,"is-native-fullscreen":false}]'
+  exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "query" ] && [ "$3" = "--windows" ]; then
+  echo '[{"id":11,"pid":501,"app":"Editor","title":"main.ts","space":1,"has-focus":false,"has-fullscreen-zoom":false,"is-minimized":false,"is-hidden":false,"stack-index":1},{"id":12,"pid":502,"app":"Terminal","title":"zsh","space":1,"has-focus":true,"has-fullscreen-zoom":true,"is-minimized":false,"is-hidden":false,"stack-index":2},{"id":13,"pid":503,"app":"Hidden","title":"x","space":2,"has-focus":false,"has-fullscreen-zoom":false,"is-minimized":true,"is-hidden":false,"stack-index":0}]'
+  exit 0
+fi
+echo "$*" >> "${logFile}"
+`,
+      );
+      chmodSync(fakeBin, 0o755);
+
+      const connector = createYabaiConnector({ binPath: fakeBin, pollMs: 0 });
+      expect(connector.isAvailable()).toBe(true);
+      connector.setSpace?.(0, 30);
+
+      let latest = connector.getState();
+      const unsub = connector.subscribe((state) => {
+        latest = state;
+      });
+      const deadline = Date.now() + 1000;
+      while (Date.now() < deadline && !latest.connected) {
+        await Bun.sleep(10);
+      }
+
+      expect(latest.connected).toBe(true);
+      expect(latest.layout).toBe("tabbed");
+      expect(latest.fullscreen).toBe(true);
+      expect(latest.tabs).toEqual([
+        { id: 11, title: "main.ts", app: "Editor", active: false, urgent: false },
+        { id: 12, title: "zsh", app: "Terminal", active: true, urgent: false },
+      ]);
+      expect(latest.workspaces).toEqual([
+        {
+          name: "1:code",
+          label: "1",
+          focused: true,
+          visible: true,
+          urgent: false,
+          windows: [
+            { id: 11, app: "Editor", pid: 501, focused: false },
+            { id: 12, app: "Terminal", pid: 502, focused: true },
+          ],
+        },
+        {
+          name: "2",
+          label: "2",
+          focused: false,
+          visible: false,
+          urgent: false,
+          windows: [],
+        },
+      ]);
+
+      connector.focusWorkspace("1:code");
+      connector.cycleWorkspace?.(1);
+      connector.focusWindow?.(11);
+      connector.setLayout?.("columns");
+      connector.toggleFullscreen?.();
+      await Bun.sleep(100);
+
+      unsub();
+      connector.setSpace?.(0, 0);
+      await Bun.sleep(80);
+
+      const commands = readFileSync(logFile, "utf8").trim().split("\n");
+      expect(commands).toContain("-m config external_bar all:0:30");
+      expect(commands).toContain("-m config external_bar off:0:0");
+      expect(commands).toContain("-m space --focus 1");
+      expect(commands).toContain("-m space --focus prev");
+      expect(commands).toContain("-m window --focus 11");
+      expect(commands).toContain("-m space --layout bsp");
+      expect(commands).toContain("-m window --toggle zoom-fullscreen");
+    } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   });

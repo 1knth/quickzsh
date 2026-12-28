@@ -48,7 +48,7 @@ QuickZsh starts with four themes:
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
 - **Winter 2017**: notch island, a misty pill bar and a clock on the desktop. The bar lists your workspaces and windows when a window manager is linked.
 
-With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
+With a supported window manager ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) installed—or any window manager connected with `connectWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
 
 The first install also puts a **Welcome** card at the right of the screen. The card is itself a widget, drawn by `widgets/welcome.tsx`. It teaches the basics by having you do them, with a short recording of each step: switch themes, make a small clock widget, make a theme, ask your agent for one, move the clock, add a window manager, then delete the clock. **Skip** shows the essentials on one page, and **Close** puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
@@ -108,7 +108,7 @@ Everything you edit lives in one folder:
 │   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
 │   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
 │   ├── winter-2017/          # index.tsx + components/ (WinterBar, ArrangeMenu, ControlCenter, LakeClock, NotchIsland)
-│   └── workspace-dock/       # Only listed when ring-wm or a linked window manager is available
+│   └── workspace-dock/       # Only listed when a supported or linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
 └── .env                      # Optional Spotify credentials (never committed)
@@ -303,7 +303,9 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 `quickzsh doctor` shows whether Ring was found. Ring's own [first keys](https://github.com/1knth/ring-wm#first-keys) cover moving between windows and workspaces.
 
-**Using AeroSpace, yabai or another one?** QuickZsh has no built-in connector for it yet. Write a small one and pass it to `registerWindowManager()` in `shell.tsx`, or [open a PR to add it](../CONTRIBUTING.md#adding-a-window-manager-connector). The methods are listed in [Window manager connectors](REFERENCE.md#window-manager-connectors), and your agent can write it from there.
+**Using AeroSpace or yabai?** Both are built in and detected automatically when installed. For instant updates on workspace changes instead of 1-second polling, add `quickzsh ctl wm refresh` to your WM config (see [Window manager connectors](REFERENCE.md#window-manager-connectors)). If more than one window manager is installed, call `setWindowManager("aerospace")` or `setWindowManager("yabai")` in `shell.tsx`.
+
+**Using another window manager?** Connect it in `shell.tsx` with `connectWindowManager(wm, read, actions)` (see [Window manager connectors](REFERENCE.md#window-manager-connectors)), or [open a PR to add a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## 8. Good to know
 

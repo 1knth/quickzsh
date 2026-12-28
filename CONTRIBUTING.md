@@ -21,16 +21,12 @@ If you changed Swift host code or files under `runtime/`, rebuild and install lo
 
 ## Adding a window manager connector
 
-`quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) through `runtime/wm/` and exposes a window-manager-agnostic `useWindowManager()` hook to themes and widgets. Adding support for another macOS window manager (such as AeroSpace or yabai) is a small, self-contained PR:
+`quickzsh` ships built-in connectors for [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), and [yabai](https://github.com/koekeishiya/yabai) under `runtime/wm/` and exposes a window-manager-agnostic `useWindowManager()` hook to themes and widgets. Adding support for another macOS window manager is a small, self-contained PR:
 
-1. **Create `runtime/wm/<name>.ts`** implementing `WindowManagerConnector` from `runtime/wm/types.ts`:
-   - `id`: lowercase identifier (e.g. `"aerospace"`, `"yabai"`).
-   - `name`: display name (e.g. `"AeroSpace"`, `"yabai"`).
-   - `isAvailable()`: fast synchronous check (such as checking for the WM binary). Must never spawn processes or start timers.
-   - `getState()` / `subscribe(listener)`: return `{ connected, workspaces, tabs, mode, fullscreen }` and push updates while subscribed.
-   - `focusWorkspace(name)`: switch to the given workspace.
-   - Optional methods (omit if the WM doesn't support them): `cycleWorkspace(deltaY)`, `setSpace(top, bottom)`, `leaveMode()`, `focusTab(id)`, `cycleTab(deltaY)`, `focusWindow(id)`, `setLayout(layout)`, `toggleFullscreen()`.
-   - Optional state (leave out what the WM doesn't report): `layout`, `shortcuts`, and `windows` on each workspace.
+1. **Create `runtime/wm/<name>.ts`** using `createWindowManager(wm, read, actions)` with `run()` / `json()` from `runtime/wm/connect.ts` (see `runtime/wm/aerospace.ts` and `runtime/wm/yabai.ts`), or implement `WindowManagerConnector` directly from `runtime/wm/types.ts` for custom socket protocols:
+   - `wm`: `{ name, id?, binary?, pollMs?, watch? }` (`id` defaults from `name`, `binary` defaults from `id`, and availability checks never spawn processes or start timers).
+   - `read()`: returns `{ workspaces, tabs, mode, fullscreen, layout, shortcuts }` (fields default sensibly; returning `null` or throwing marks the WM disconnected).
+   - `actions`: `focusWorkspace(name)` plus optional `cycleWorkspace(direction)`, `setSpace(top, bottom)`, `leaveMode()`, `focusTab(id)`, `cycleTab(direction)`, `focusWindow(id)`, `setLayout(layout)`, `toggleFullscreen()`.
 2. **Register it in `runtime/wm/index.ts`** in the `connectors` array and re-export the connector.
 3. **Add tests in `runtime/wm.test.ts`** covering:
    - Staying completely inert when `isAvailable()` is `false` (no sockets, timers, or spawned processes).
