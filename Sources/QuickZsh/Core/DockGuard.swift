@@ -24,7 +24,7 @@ enum DockGuard {
                 try FileManager.default.removeItem(at: savedSettingsURL)
             }
         } catch {
-            FileHandle.standardError.write(Data("[quickzsh:error] Dock settings: \(error)\n".utf8))
+            Log.write("error", "Dock settings: \(error)")
         }
     }
 

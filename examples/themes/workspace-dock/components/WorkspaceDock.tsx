@@ -1,4 +1,5 @@
 import {
+  Box,
   Column,
   getWindowManager,
   Icon,
@@ -13,6 +14,7 @@ import {
   useState,
   useWindowManager,
   useWindows,
+  type Workspace,
 } from "quickzsh";
 import type { DockColors } from "..";
 import { ArrangeMenu } from "./ArrangeMenu";
@@ -25,6 +27,17 @@ const PADDING = 7;
 const MARGIN = 8;
 const DOCK_HEIGHT = CARD_HEIGHT + PADDING * 2;
 const CONNECT_MS = 1500;
+const MONITOR_DIVIDER_WIDTH = 1;
+const AGENT_DIVIDER_WIDTH = 5;
+
+function dividerKind(previous: Workspace | undefined, current: Workspace): "agent" | "monitor" | null {
+  if (!previous) return null;
+  if (!previous.agent && current.agent) return "agent";
+  if (!previous.agent && !current.agent && previous.output && current.output && previous.output !== current.output) {
+    return "monitor";
+  }
+  return null;
+}
 
 function shortTime(date: Date): string {
   return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -95,8 +108,18 @@ export function WorkspaceDock({
   if (!name || (!wm.connected && !gaveUp)) return null;
 
   const appPaths = new Map(apps.map(({ pid, path }) => [pid, path]));
+  const workspaces = [
+    ...wm.workspaces.filter((workspace) => !workspace.agent),
+    ...wm.workspaces.filter((workspace) => workspace.agent),
+  ];
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
-  const cardsWidth = wm.workspaces.length * (CARD_WIDTH + GAP);
+  const dividers = workspaces.map((workspace, index) => dividerKind(workspaces[index - 1], workspace));
+  const dividersWidth = dividers.reduce(
+    (sum, kind) =>
+      sum + (kind === "agent" ? AGENT_DIVIDER_WIDTH + GAP : kind === "monitor" ? MONITOR_DIVIDER_WIDTH + GAP : 0),
+    0,
+  );
+  const cardsWidth = workspaces.length * (CARD_WIDTH + GAP) + dividersWidth;
   const arrangeWidth = canArrange ? BUTTON_WIDTH + GAP : 0;
   const dockWidth = PADDING * 2 + cardsWidth + arrangeWidth + BUTTON_WIDTH;
   const arrangeCenter = (screenWidth - dockWidth) / 2 + PADDING + cardsWidth + BUTTON_WIDTH / 2;
@@ -143,16 +166,35 @@ export function WorkspaceDock({
           />
         ) : (
           <Row height={DOCK_HEIGHT} align="center" gap={GAP} paddingX={PADDING} onScroll={wm.cycleWorkspace}>
-            {wm.workspaces.map((workspace) => (
-              <WorkspaceCard
-                key={workspace.name}
-                workspace={workspace}
-                appPaths={appPaths}
-                colors={colors}
-                onFocus={() => wm.focusWorkspace(workspace.name)}
-                onFocusWindow={wm.focusWindow}
-              />
-            ))}
+            {workspaces.flatMap((workspace, index) => {
+              const kind = dividers[index];
+              const card = (
+                <WorkspaceCard
+                  key={workspace.name}
+                  workspace={workspace}
+                  appPaths={appPaths}
+                  colors={colors}
+                  onFocus={() => wm.focusWorkspace(workspace.name)}
+                  onFocusWindow={wm.focusWindow}
+                />
+              );
+              if (!kind) return [card];
+              const divider =
+                kind === "agent" ? (
+                  <Stack key={`agent-divider-${workspace.name}`} width={AGENT_DIVIDER_WIDTH} height={CARD_HEIGHT}>
+                    <Box width={1} height={CARD_HEIGHT - 16} radius={0.5} background={colors.text} opacity={0.28} />
+                  </Stack>
+                ) : (
+                  <Box
+                    key={`monitor-divider-${workspace.name}`}
+                    width={MONITOR_DIVIDER_WIDTH}
+                    height={24}
+                    radius={0.5}
+                    background={colors.lines}
+                  />
+                );
+              return [divider, card];
+            })}
             {canArrange && (
               <Column
                 width={BUTTON_WIDTH}

@@ -450,8 +450,7 @@ final class WindowMonitor {
     }
 
     private static func logAXError(_ action: String, pid: pid_t, windowId: Int, error: AXError) {
-        let line = "[quickzsh:warn] window \(action) failed (pid=\(pid) window=\(windowId) axError=\(error.rawValue))\n"
-        FileHandle.standardError.write(Data(line.utf8))
+        Log.write("warn", "window \(action) failed (pid=\(pid) window=\(windowId) axError=\(error.rawValue))")
     }
 
     private func refreshAll() {

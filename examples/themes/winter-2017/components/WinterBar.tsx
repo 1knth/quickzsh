@@ -13,6 +13,7 @@ import {
   useReservedBottom,
   useState,
   useWindowManager,
+  type Workspace,
 } from "quickzsh";
 import type { WinterColors } from "..";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
@@ -64,6 +65,15 @@ function Divider({ colors }: { colors: WinterColors }) {
   return <Box width={1} height={14} background={colors.lines} />;
 }
 
+function dividerKind(previous: Workspace | undefined, current: Workspace): "agent" | "monitor" | null {
+  if (!previous) return null;
+  if (!previous.agent && current.agent) return "agent";
+  if (!previous.agent && !current.agent && previous.output && current.output && previous.output !== current.output) {
+    return "monitor";
+  }
+  return null;
+}
+
 export function WinterBar({ colors }: { colors: WinterColors }) {
   const keepWindowsClear = useReservedBottom(HEIGHT + GAP * 2);
   const wm = useWindowManager();
@@ -78,6 +88,10 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
 
   const connector = wm.id ? getWindowManager(wm.id) : null;
   const canSetLayout = Boolean(connector?.setLayout);
+  const workspaces = [
+    ...wm.workspaces.filter((workspace) => !workspace.agent),
+    ...wm.workspaces.filter((workspace) => workspace.agent),
+  ];
   const windows = wm.workspaces.find((workspace) => workspace.focused)?.windows ?? [];
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
@@ -97,18 +111,33 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
         reserveSpace={keepWindowsClear}
       >
         <Row height={HEIGHT} align="center" gap={GAP} paddingX={6}>
-          {wm.workspaces.length > 0 && (
+          {workspaces.length > 0 && (
             <Row align="center" gap={2} onScroll={wm.cycleWorkspace}>
-              {wm.workspaces.map((workspace) => (
-                <Pill
-                  key={workspace.name}
-                  label={workspace.label}
-                  active={workspace.focused}
-                  urgent={workspace.urgent}
-                  colors={colors}
-                  onClick={() => wm.focusWorkspace(workspace.name)}
-                />
-              ))}
+              {workspaces.flatMap((workspace, index) => {
+                const kind = dividerKind(workspaces[index - 1], workspace);
+                const pill = (
+                  <Pill
+                    key={workspace.name}
+                    label={workspace.label}
+                    active={workspace.focused}
+                    urgent={workspace.urgent}
+                    colors={colors}
+                    onClick={() => wm.focusWorkspace(workspace.name)}
+                  />
+                );
+                if (!kind) return [pill];
+                const divider =
+                  kind === "agent" ? (
+                    <Row key={`agent-divider-${workspace.name}`} width={9} height={26} align="center" justify="center">
+                      <Box width={1} height={16} background={colors.text} opacity={0.28} />
+                    </Row>
+                  ) : (
+                    <Row key={`monitor-divider-${workspace.name}`} width={7} height={26} align="center" justify="center">
+                      <Box width={1} height={10} background={colors.lines} />
+                    </Row>
+                  );
+                return [divider, pill];
+              })}
             </Row>
           )}
           {wm.workspaces.length > 0 && <Divider colors={colors} />}

@@ -178,6 +178,12 @@ func runInit(_ dirArg: String?) -> Int32 {
                 print("Kept existing \(themesPath)")
             } else {
                 try fm.copyItem(atPath: themesTemplate, toPath: themesPath)
+                if let manifestURL = ThemeUpdate.manifestURL(for: URL(fileURLWithPath: dir)) {
+                    try? ThemeUpdate.recordInstalled(
+                        shippedThemes: URL(fileURLWithPath: themesTemplate),
+                        manifestURL: manifestURL
+                    )
+                }
                 print("Created \(themesPath)")
             }
         }
@@ -217,11 +223,13 @@ func isEmptyFile(_ path: String) -> Bool {
 }
 
 func runUpdateThemes() -> Int32 {
-    let shippedThemes = URL(fileURLWithPath: RuntimeBridge.resolveRuntimeDir())
-        .deletingLastPathComponent()
-        .appendingPathComponent("examples/themes")
+    let configDir = URL(fileURLWithPath: resolveConfigDir())
     do {
-        let report = try ThemeUpdate.run(shippedThemes: shippedThemes, configDir: URL(fileURLWithPath: resolveConfigDir()))
+        let report = try ThemeUpdate.run(
+            shippedThemes: ThemeUpdate.shippedThemesURL,
+            configDir: configDir,
+            manifestURL: ThemeUpdate.manifestURL(for: configDir)
+        )
         print(report.joined(separator: "\n"))
         return 0
     } catch {

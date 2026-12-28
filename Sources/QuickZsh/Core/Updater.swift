@@ -260,7 +260,7 @@ final class Updater {
                     }
                 case .failure(let error):
                     let message = error.localizedDescription
-                    Self.log("warn", "update check failed: \(message)")
+                    Log.write("warn", "update check failed: \(message)")
                     self.state = manual ? .failed : previous
                     if manual {
                         self.presentErrorAlert(title: "Could not check for updates", message: message, releaseURL: nil)
@@ -315,7 +315,7 @@ final class Updater {
                 }
             } catch {
                 let message = error.localizedDescription
-                Self.log("error", "update to \(release.tagName) failed: \(message)")
+                Log.write("error", "update to \(release.tagName) failed: \(message)")
                 DispatchQueue.main.async {
                     self.state = .available(release)
                     self.presentErrorAlert(title: "Update failed", message: message, releaseURL: release.releaseURL)
@@ -714,7 +714,7 @@ final class Updater {
         guard let expected else { return }
         let actual = try sha256Hex(ofFile: url)
         guard actual == expected else {
-            log("error", "update SHA-256 mismatch: expected \(expected), got \(actual)")
+            Log.write("error", "update SHA-256 mismatch: expected \(expected), got \(actual)")
             throw UpdateError.checksumMismatch
         }
     }
@@ -986,18 +986,18 @@ final class Updater {
         try FileManager.default.createDirectory(at: mountDir, withIntermediateDirectories: true)
         let attach = runProcess("/usr/bin/hdiutil", ["attach", dmgURL.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountDir.path])
         guard attach.status == 0 else {
-            log("error", "hdiutil attach failed: \(attach.output)")
+            Log.write("error", "hdiutil attach failed: \(attach.output)")
             throw UpdateError.extractionFailed("The update could not be unpacked. Your current version is unchanged.")
         }
         defer { _ = runProcess("/usr/bin/hdiutil", ["detach", mountDir.path, "-force"]) }
         let sourceApp = mountDir.appendingPathComponent("QuickZsh.app")
         guard FileManager.default.fileExists(atPath: sourceApp.path) else {
-            log("error", "DMG does not contain QuickZsh.app")
+            Log.write("error", "DMG does not contain QuickZsh.app")
             throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
         }
         let copy = runProcess("/usr/bin/ditto", [sourceApp.path, stagedApp.path])
         guard copy.status == 0 else {
-            log("error", "ditto copy failed: \(copy.output)")
+            Log.write("error", "ditto copy failed: \(copy.output)")
             throw UpdateError.extractionFailed("The update could not be unpacked. Your current version is unchanged.")
         }
     }
@@ -1006,25 +1006,25 @@ final class Updater {
         let infoURL = appURL.appendingPathComponent("Contents/Info.plist")
         guard let info = NSDictionary(contentsOf: infoURL),
               info["CFBundleIdentifier"] as? String == bundleIdentifier else {
-            log("error", "update bundle identifier mismatch at \(appURL.path)")
+            Log.write("error", "update bundle identifier mismatch at \(appURL.path)")
             throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
         }
         if let expectedVersion {
             guard let stagedVersionString = bundleVersion(at: appURL),
                   let stagedVersion = ReleaseVersion(stagedVersionString),
                   stagedVersion == expectedVersion else {
-                log("error", "update bundle version mismatch at \(appURL.path): expected \(expectedVersion)")
+                Log.write("error", "update bundle version mismatch at \(appURL.path): expected \(expectedVersion)")
                 throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
             }
         }
         let executable = appURL.appendingPathComponent("Contents/MacOS/quickzsh")
         guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-            log("error", "update missing quickzsh executable at \(appURL.path)")
+            Log.write("error", "update missing quickzsh executable at \(appURL.path)")
             throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
         }
         let verify = runProcess("/usr/bin/codesign", ["--verify", "--strict", "--deep", appURL.path])
         guard verify.status == 0 else {
-            log("error", "update codesign verification failed: \(verify.output)")
+            Log.write("error", "update codesign verification failed: \(verify.output)")
             throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
         }
     }
@@ -1101,9 +1101,5 @@ final class Updater {
         } catch {
             return (1, error.localizedDescription)
         }
-    }
-
-    private static func log(_ level: String, _ message: String) {
-        FileHandle.standardError.write(Data("[quickzsh:\(level)] \(message)\n".utf8))
     }
 }

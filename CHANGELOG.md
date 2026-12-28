@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An agent skill that teaches Claude Code, Codex and other agents to make themes and widgets. Add it from the welcome guide or with `quickzsh skill`. See [Ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
 - `quickzsh update-themes` brings an older setup up to date: it adds new shipped themes and replaces older single-file ones with their folders. Your own themes and any you edited stay as they are. See [Get new themes after updating](docs/GETTING_STARTED.md#get-new-themes-after-updating).
 - `Image` plays local `.gif` files.
+- Every entry in `quickzsh logs` starts with the local date and time, including widget `console.log` output.
 
 ### Changed
 - Shipped themes use about a third of the background CPU they did while nothing is happening. Clocks in shipped themes and starter widgets created by `quickzsh new` redraw when the minute changes, and the notch's timer and music progress only tick while in use. `docs/WIDGETS.md` and the agent skill now cover building fast, readable components.
@@ -32,9 +33,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The theme picker wraps into rows when its themes don't fit the screen, and the up and down arrows move between them.
 - Each shipped theme (`home`, `float`, `taskbar`, `winter-2017`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.
 - **Workspace dock** is now available whenever `ring-wm` or any linked window manager connector is active, and adapts when a connector does not report per-workspace windows or layout commands.
+- App updates now automatically refresh unedited shipped themes in `~/.config/quickzsh/themes/` (and add newly shipped themes) while leaving edited, disabled, custom, and deleted themes alone. Running `quickzsh update-themes` manually still restores deleted shipped themes.
 - A theme's `available` export can now be a function `() => boolean` that reacts to window manager registration changes.
 
 ### Fixed
+- Clicking a workspace on another monitor in Ring (such as clicking display 1's `1` while display 2 is focused) now focuses that workspace's monitor first instead of switching workspaces on the currently focused monitor.
+- Group Ring's agent workspaces (`agent` and `agent-<slot>`) after all monitor workspaces as `@agent` / `@<slot>` behind a divider (with a subtle divider between monitors, a card background on agent dock cards, and clipped captions so long names never overlap adjacent cards).
 - The pointer turns into a hand over buttons, and over widgets you can move in Edit Layout.
 - With Ring's per-monitor workspaces, bars list all of one monitor's workspaces before the next monitor's, and show `2:1` for workspace 1 on monitor 2 instead of `2`.
 - The theme picker and other windows open smoothly. Their opening animation no longer waits for thumbnails to load.

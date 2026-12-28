@@ -22,6 +22,8 @@ export interface WorkspaceInput {
   focused?: boolean;
   visible?: boolean;
   urgent?: boolean;
+  output?: string;
+  agent?: boolean;
   windows?: WorkspaceWindow[];
 }
 
@@ -112,6 +114,8 @@ function normalizeState(input: WindowManagerStateInput): WindowManagerState {
       focused: Boolean(workspace.focused),
       visible: workspace.visible ?? Boolean(workspace.focused),
       urgent: Boolean(workspace.urgent),
+      ...(workspace.output ? { output: workspace.output } : {}),
+      ...(workspace.agent ? { agent: true } : {}),
       ...(workspace.windows ? { windows: workspace.windows } : {}),
     })),
     tabs: input.tabs ?? [],

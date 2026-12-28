@@ -47,8 +47,7 @@ final class ShellHost {
             cb(output)
         }
         bridge.onLog = { [weak self] level, message in
-            let line = "[quickzsh:\(level)] \(message)\n"
-            FileHandle.standardError.write(Data(line.utf8))
+            Log.write(level, message)
             if level == "error" {
                 self?.showErrorToast(message)
             }
@@ -121,7 +120,23 @@ final class ShellHost {
         )
         updater.checkInBackgroundIfDue()
         scheduleUpdateCheck()
+        syncShippedThemes()
         bridge.start()
+    }
+
+    private func syncShippedThemes() {
+        guard (ProcessInfo.processInfo.environment["QUICKZSH_CONFIG"] ?? "").isEmpty else { return }
+        let configDir = URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+        guard let manifestURL = ThemeUpdate.manifestURL(for: configDir) else { return }
+        do {
+            _ = try ThemeUpdate.syncOnAppStart(
+                shippedThemes: ThemeUpdate.shippedThemesURL,
+                configDir: configDir,
+                manifestURL: manifestURL
+            )
+        } catch {
+            Log.write("warn", "theme sync failed: \(error.localizedDescription)")
+        }
     }
 
     private func scheduleUpdateCheck() {

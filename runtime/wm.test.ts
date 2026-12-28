@@ -220,21 +220,35 @@ describe("window manager connectors", () => {
     ]);
   });
 
-  test("ring lists each monitor's workspaces together and labels them the way Ring does", async () => {
+  test("ring lists each monitor's workspaces together, keeps agent spaces at the end, and labels them the way Ring does", async () => {
     const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-test-"));
     const binPath = join(dir, "ring");
     const socketPath = join(dir, "ring.sock");
     writeFileSync(binPath, "");
     const on = (output: string, names: string[]) =>
       names.map((name) => ({ name, num: Number.parseInt(name, 10), output, focused: false, visible: false, urgent: false }));
+    const commands: string[] = [];
     const server = Bun.listen({
       unix: socketPath,
       socket: {
         open(socket) {
-          const workspaces = [...on("Dell", ["2:10", "2:2", "2:1:mail"]), ...on("Built-in", ["5", "1", "2", "3:4", "3:code"])];
+          const workspaces = [
+            ...on("Dell", ["2:10", "2:2", "2:1:mail", "agent-docs"]),
+            ...on("Built-in", ["5", "agent-ringtest", "1", "2", "3:4", "3:code", "agent"]),
+          ];
           socket.write(encodeFrame(GET_WORKSPACES, workspaces));
         },
-        data() {},
+        data(_socket, chunk) {
+          let buf = Buffer.from(chunk);
+          while (buf.length >= 14) {
+            const len = buf.readUInt32LE(6);
+            const type = buf.readUInt32LE(10);
+            if (buf.length < 14 + len) break;
+            const payload = buf.subarray(14, 14 + len).toString("utf8");
+            buf = buf.subarray(14 + len);
+            if (type === RUN_COMMAND) commands.push(payload);
+          }
+        },
       },
     });
     const connector = createRingConnector({ binPath, resolveSocketPath: async () => socketPath });
@@ -242,7 +256,27 @@ describe("window manager connectors", () => {
     try {
       const deadline = Date.now() + 1000;
       while (Date.now() < deadline && connector.getState().workspaces.length === 0) await Bun.sleep(10);
-      expect(connector.getState().workspaces.map(({ label }) => label)).toEqual(["1", "2", "3", "5", "3:4", "2:1", "2:2", "2:10"]);
+      expect(connector.getState().workspaces.map(({ name, label, output, agent }) => [name, label, output, Boolean(agent)])).toEqual([
+        ["1", "1", "Built-in", false],
+        ["2", "2", "Built-in", false],
+        ["3:code", "3", "Built-in", false],
+        ["5", "5", "Built-in", false],
+        ["3:4", "3:4", "Built-in", false],
+        ["2:1:mail", "2:1", "Dell", false],
+        ["2:2", "2:2", "Dell", false],
+        ["2:10", "2:10", "Dell", false],
+        ["agent", "@agent", "Built-in", true],
+        ["agent-docs", "@docs", "Dell", true],
+        ["agent-ringtest", "@ringtest", "Built-in", true],
+      ]);
+
+      connector.focusWorkspace("1");
+      connector.focusWorkspace("2:1:mail");
+      connector.focusWorkspace("agent-ringtest");
+      await Bun.sleep(20);
+      expect(commands).toContain('focus output "Built-in", workspace --no-auto-back-and-forth "1"');
+      expect(commands).toContain('focus output "Dell", workspace --no-auto-back-and-forth "2:1:mail"');
+      expect(commands).toContain('workspace --no-auto-back-and-forth "agent-ringtest"');
     } finally {
       unsubscribe();
       server.stop(true);
@@ -351,10 +385,10 @@ describe("window manager connectors", () => {
       }
 
       expect(latest.connected).toBe(true);
-      expect(latest.workspaces.map((w) => [w.name, w.label, w.focused, w.urgent])).toEqual([
-        ["1:code", "1", false, true],
-        ["2:web", "2", true, false],
-        ["agent", "A", false, false],
+      expect(latest.workspaces.map((w) => [w.name, w.label, w.focused, w.urgent, Boolean(w.agent)])).toEqual([
+        ["1:code", "1", false, true, false],
+        ["2:web", "2", true, false, false],
+        ["agent", "@agent", false, false, true],
       ]);
       expect(latest.mode).toBe("resize");
       expect(latest.fullscreen).toBe(true);
@@ -384,7 +418,7 @@ describe("window manager connectors", () => {
 
       const spaceCommands = commands.filter((command) => /^(reserve|gaps)/.test(command));
       expect(spaceCommands).toEqual(["reserve top 0 bottom 30", "gaps top all set 0; gaps bottom all set 30"]);
-      expect(commands).toContain('workspace "dev \\"1\\""');
+      expect(commands).toContain('workspace --no-auto-back-and-forth "dev \\"1\\""');
       expect(commands).toContain("workspace next_on_output");
       expect(commands).toContain('mode "default"');
       expect(commands).toContain("[con_id=11] focus");
@@ -462,7 +496,12 @@ echo "$*" >> "${logFile}"
         if (failRead) return null;
         const rows = await json<{ name: string; focused: boolean }[]>(fakeBin, "list");
         return {
-          workspaces: rows.map((row) => ({ name: row.name, focused: row.name === focused })),
+          workspaces: rows.map((row) => ({
+            name: row.name,
+            focused: row.name === focused,
+            output: row.name === "1" ? "Built-in" : undefined,
+            agent: row.name === "2" ? true : undefined,
+          })),
         };
       }
 
@@ -488,8 +527,8 @@ echo "$*" >> "${logFile}"
       expect(emissions[1]).toEqual({
         connected: true,
         workspaces: [
-          { name: "1", label: "1", focused: true, visible: true, urgent: false },
-          { name: "2", label: "2", focused: false, visible: false, urgent: false },
+          { name: "1", label: "1", focused: true, visible: true, urgent: false, output: "Built-in" },
+          { name: "2", label: "2", focused: false, visible: false, urgent: false, agent: true },
         ],
         tabs: [],
         mode: null,

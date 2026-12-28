@@ -25,7 +25,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh reload` | Restart the Bun TSX worker and reload config |
 | `quickzsh init [dir]` | Create a starter config without overwriting existing files |
 | `quickzsh update [--check]` | Check for (`--check`) or download and install the latest GitHub release for `/Applications/QuickZsh.app` |
-| `quickzsh update-themes` | Add shipped themes you don't have, and replace older single-file ones with their folders if you never edited them. Your own and edited themes stay as they are |
+| `quickzsh update-themes` | Restore missing shipped themes and update unedited shipped themes (app updates also refresh unedited shipped themes automatically without re-adding deleted ones) |
 | `quickzsh skill` | Add the QuickZsh skill to `~/.claude/skills` and `~/.agents/skills`, so Claude Code, Codex and other agents know how to make themes and widgets. It links to the copy in the app, so it updates with it |
 | `quickzsh config` | Print the resolved config directory |
 | `quickzsh new <name> [--ts\|--overlay]` | Create `widgets/<name>.tsx` (`.ts` with `--ts`, or a full-screen overlay with `--overlay`) |
@@ -37,7 +37,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, Spotify `.env`, and media controls |
 | `quickzsh list` | List mounted window ids |
 | `quickzsh ctl <id> <command...>` | Send arguments to a [`useControl`](#control) handler (or `<id> reset-position` for a surface) |
-| `quickzsh logs [-f\|--follow]` | Show the last 80 lines of `~/Library/Logs/quickzsh.log` (`-f` follows) |
+| `quickzsh logs [-f\|--follow]` | Show the last 80 lines of `~/Library/Logs/quickzsh.log` (`-f` follows). Each entry starts with the date and time |
 | `quickzsh service install [shell.tsx]` | Install and start `~/Library/LaunchAgents/com.quickzsh.agent.plist` |
 | `quickzsh service uninstall` | Stop and remove the LaunchAgent |
 | `quickzsh service status` | Report whether the LaunchAgent is installed and running |
@@ -219,6 +219,8 @@ These functions control other apps and their windows. `windowId` is a window's `
 | `unregisterWindowManager(id)` | Remove a registered connector by `id`. |
 | `refreshWindowManager(id?)` | Trigger an immediate state read on the active (or specified) connector. Also exposed as `quickzsh ctl wm refresh`. |
 | `getWindowManager(id?)` / `listWindowManagers()` | Inspect the active or registered connectors. |
+
+With Ring, agent workspaces (`agent` or `agent-<slot>`) have `agent: true` and a label like `@agent` or `@<slot>`, sorted after user workspaces, and user workspaces include `output` so bars can divide monitors.
 
 When a window manager reports full screen, QuickZsh hides surfaces with `showInFullscreen` off automatically—no manual `wm.fullscreen` check is needed in custom bars or widgets.
 

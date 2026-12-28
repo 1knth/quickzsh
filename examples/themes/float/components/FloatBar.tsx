@@ -1,4 +1,5 @@
 import {
+  Box,
   Icon,
   Path,
   Row,
@@ -17,6 +18,7 @@ import {
   useSystemStats,
   useWindowManager,
   type Child,
+  type Workspace,
 } from "quickzsh";
 import type { FloatColors } from "..";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
@@ -25,6 +27,15 @@ import { ControlCenter } from "./ControlCenter";
 const SAMPLES = 24;
 const GRAPH_WIDTH = 44;
 const GRAPH_HEIGHT = 13;
+
+function dividerKind(previous: Workspace | undefined, current: Workspace): "agent" | "monitor" | null {
+  if (!previous) return null;
+  if (!previous.agent && current.agent) return "agent";
+  if (!previous.agent && !current.agent && previous.output && current.output && previous.output !== current.output) {
+    return "monitor";
+  }
+  return null;
+}
 
 function Module({
   colors,
@@ -107,6 +118,10 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
     });
   }, [stats]);
 
+  const workspaces = [
+    ...wm.workspaces.filter((workspace) => !workspace.agent),
+    ...wm.workspaces.filter((workspace) => workspace.agent),
+  ];
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
   return (
@@ -133,7 +148,7 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                 {app || "Desktop"}
               </Text>
             </Module>
-            {wm.workspaces.length > 0 && (
+            {workspaces.length > 0 && (
               <Row
                 height={24}
                 align="center"
@@ -145,27 +160,46 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                 borderWidth={1}
                 onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}
               >
-                {wm.workspaces.map(({ name, label, focused, urgent }) => (
-                  <Stack
-                    key={name}
-                    width={focused ? 28 : 22}
-                    height={18}
-                    radius={5}
-                    background={focused ? colors.accent : "clear"}
-                    hover={{ background: focused ? colors.accent : colors.hover }}
-                    spring="snappy"
-                    onClick={() => wm.focusWorkspace(name)}
-                  >
-                    <Text
-                      size={11.5}
-                      weight="semibold"
-                      color={focused ? colors.badgeText : urgent ? colors.warning : colors.text}
-                      tabular
+                {workspaces.flatMap((workspace, index) => {
+                  const { name, label, focused, urgent } = workspace;
+                  const kind = dividerKind(workspaces[index - 1], workspace);
+                  const single = label.length === 1;
+                  const pill = (
+                    <Stack
+                      key={name}
+                      width={single ? (focused ? 28 : 22) : undefined}
+                      paddingX={single ? 0 : 6}
+                      height={18}
+                      radius={5}
+                      background={focused ? colors.accent : "clear"}
+                      hover={{ background: focused ? colors.accent : colors.hover }}
+                      spring="snappy"
+                      onClick={() => wm.focusWorkspace(name)}
                     >
-                      {label}
-                    </Text>
-                  </Stack>
-                ))}
+                      <Text
+                        size={11.5}
+                        weight="semibold"
+                        color={focused ? colors.badgeText : urgent ? colors.warning : colors.text}
+                        maxWidth={96}
+                        tabular
+                      >
+                        {label}
+                      </Text>
+                    </Stack>
+                  );
+                  if (!kind) return [pill];
+                  const divider =
+                    kind === "agent" ? (
+                      <Stack key={`agent-divider-${name}`} width={7} height={18}>
+                        <Box width={1} height={14} background={colors.text} opacity={0.28} />
+                      </Stack>
+                    ) : (
+                      <Stack key={`monitor-divider-${name}`} width={5} height={18}>
+                        <Box width={1} height={10} background={colors.lines} />
+                      </Stack>
+                    );
+                  return [divider, pill];
+                })}
               </Row>
             )}
             <Spacer />

@@ -361,15 +361,17 @@ cp /Applications/QuickZsh.app/Contents/Resources/examples/widgets/welcome.tsx ~/
 
 ### Get new themes after updating
 
-Updating the app never changes your `themes/` folder, and older single-file themes keep working. To bring your setup up to date, run:
+When you update QuickZsh, it automatically updates any shipped themes you have not edited and adds newly shipped themes. Themes you edited, themes turned off with a leading `_`, your own themes, and shipped themes you deleted are left alone.
+
+If you deleted a shipped theme and want it back, run:
 
 ```bash
 quickzsh update-themes
 ```
 
-- Adds shipped themes you don't have, such as Winter 2017 and Workspace dock.
-- Replaces an older single-file theme, such as `taskbar.tsx`, with its folder only if you never edited it. The old file moves to `old-themes/`.
-- Leaves everything else alone: your own themes, shipped themes you edited and themes you turned off with a leading `_`.
+- Restores shipped themes you don't have, such as Winter 2017 and Workspace dock.
+- Updates unedited shipped theme folders and replaces older single-file themes (moving the old file to `old-themes/`).
+- Leaves everything else alone: your own themes, shipped themes you edited, and themes you turned off with a leading `_`.
 
 To go back to an old file, delete the theme's folder and move the file from `old-themes/` into `themes/`.
 
