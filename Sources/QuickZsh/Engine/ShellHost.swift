@@ -121,7 +121,14 @@ final class ShellHost {
         )
         updater.checkInBackgroundIfDue()
         scheduleUpdateCheck()
+        syncShippedThemes()
         bridge.start()
+    }
+
+    private func syncShippedThemes() {
+        let configDir = URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent().standardizedFileURL
+        guard configDir == URL(fileURLWithPath: resolveConfigDir()).standardizedFileURL else { return }
+        _ = try? ThemeUpdate.syncOnAppStart(shippedThemes: ThemeUpdate.shippedThemesURL, configDir: configDir)
     }
 
     private func scheduleUpdateCheck() {

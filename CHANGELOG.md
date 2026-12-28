@@ -32,6 +32,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - The theme picker wraps into rows when its themes don't fit the screen, and the up and down arrows move between them.
 - Each shipped theme (`home`, `float`, `taskbar`, `winter-2017`, `workspace-dock`) now lives in its own self-contained folder under `themes/<name>/` with `index.tsx` and a `components/` directory instead of wrapping hidden `quickzsh/parts` modules. Existing configs importing `quickzsh/parts` continue to work.
 - **Workspace dock** is now available whenever `ring-wm` or any linked window manager connector is active, and adapts when a connector does not report per-workspace windows or layout commands.
+- App updates now automatically refresh unedited shipped themes in `~/.config/quickzsh/themes/` (and add newly shipped themes) while leaving edited, disabled, custom, and deleted themes alone. Running `quickzsh update-themes` manually still restores deleted shipped themes.
 - A theme's `available` export can now be a function `() => boolean` that reacts to window manager registration changes.
 
 ### Fixed
