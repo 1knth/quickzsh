@@ -24,7 +24,16 @@ These are real quickzsh bars, drawn by the app from the TSX shown beside them. T
 
 ## Install
 
-Requires **macOS 14+**. The [DMG](https://github.com/1knth/quickzsh/releases/latest) includes everything else. Building from source also needs **Xcode Command Line Tools** (`xcode-select --install`) and **[Bun](https://bun.sh)**.
+Requires **macOS 14+**. Install with [Homebrew](https://brew.sh):
+
+```bash
+brew tap 1knth/quickzsh https://github.com/1knth/quickzsh
+brew install --cask 1knth/quickzsh/quickzsh
+```
+
+Then open QuickZsh from Applications. macOS blocks the first open, so [allow it in System Settings](docs/GETTING_STARTED.md#install-from-a-dmg).
+
+You can also download the [DMG](https://github.com/1knth/quickzsh/releases/latest) or build from source. Building also needs **Xcode Command Line Tools** (`xcode-select --install`) and **[Bun](https://bun.sh)**.
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git
