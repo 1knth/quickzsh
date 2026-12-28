@@ -317,7 +317,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
         import { pill, icon, useClock } from "quickzsh";
 
         export default () =>
-          pill(icon("sparkles").color("#34d399"), useClock().time).at("top-right");
+          pill(icon("sparkles").color("#34d399"), useClock(60_000).time).at("top-right");
         """
     } else {
         source = """
@@ -327,7 +327,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
           return (
             <Pill at="top-right">
               <Icon name="sparkles" size={12} color="#34d399" />
-              {useClock().time}
+              {useClock(60_000).time}
             </Pill>
           );
         }

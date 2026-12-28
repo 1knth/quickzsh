@@ -23,6 +23,7 @@ To undo a new theme or widget, delete its file or folder.
 
 ## Rules
 
+### Platform and layout
 - Import from `quickzsh`, never `react`. Hooks such as `useState` and `useEffect` also come from `quickzsh`.
 - This is not a web page. Use `Surface` for a window and `Row`, `Column`, `Stack`, `Box`, `Text`, `Icon`, `Button` and `Image` inside it. There is no `<div>`.
 - A `Row` puts items at the top. Give it the bar's `height` and `align="center"`.
@@ -31,10 +32,22 @@ To undo a new theme or widget, delete its file or folder.
 - Each theme stands on its own. Copy what you need from another theme into the new one instead of importing it.
 - Do not install packages.
 
+### Performance
+- Use `useClock(60_000)` when a clock only shows hours and minutes; use `useClock(1000)` only when showing seconds (or `useClock(showSeconds ? 1000 : 60_000)`).
+- Pause inactive timers with `useInterval(fn, active ? ms : null)` instead of returning early inside a running interval.
+- Keep polling or helper hooks (`useControls`, `useSystemStats`, `useDisk`, `useMedia`) inside the popover or small child component that displays them, so native monitors and helper processes only run while mounted and fast updates don't re-render the whole bar.
+- Prefer built-in hooks (`useControls`, `useAudio`, `useBattery`, `useNetwork`, `useFrontApp`, `useWindows`, `useMedia`) over shelling out with `useCommand`. When using `useCommand`, omit `intervalMs` for one-shot commands or pick a slow cadence.
+- Use `hover` and `press` props (or CSS `:hover` / `:active`) for visual hover styles instead of `useState`, so transitions animate natively with no JS re-render.
+
+### Structure and readability
+- For multi-part themes, put the palette (`colors`), optional `summary`, and root component in `themes/<name>/index.tsx`, and split each surface or popover into its own small file under `components/`. Do not add a hand-coded `preview` export unless asked; picker thumbnails are captured automatically.
+- Name shared layout constants (`HEIGHT`, `GAP`, `PADDING`) at the top of a file so bar height, inner `Row` height, and `useReservedBottom(...)` stay in sync.
+- Keep JSX flat with small local helper components and early returns, give mapped items stable `key`s (name, id, or pid rather than index), and add `tabular` to `Text` showing changing numbers.
+
 ## Reference
 
 Read these before guessing a prop or hook. They are in `/Applications/QuickZsh.app/Contents/Resources/docs/`, or at https://github.com/1knth/quickzsh/tree/main/docs if the app is somewhere else.
 
 - `REFERENCE.md`: every component, prop, hook and command
-- `WIDGETS.md`: layout, styling and animation
+- `WIDGETS.md`: layout, writing fast readable components, styling and animation
 - `GETTING_STARTED.md`: how the folder works, and connecting a window manager
