@@ -196,7 +196,7 @@ enum ThemeUpdate {
                 manifest[name] = manifest[name] ?? shippedDigest
                 return "Kept your \(name)"
             } catch {
-                fputs("[quickzsh:warn] theme sync skipped \(name): \(error.localizedDescription)\n", stderr)
+                Log.write("warn", "theme sync skipped \(name): \(error.localizedDescription)")
                 return "Skipped \(name): \(error.localizedDescription)"
             }
         }

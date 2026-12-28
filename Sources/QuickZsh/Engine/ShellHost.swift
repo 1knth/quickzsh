@@ -47,8 +47,7 @@ final class ShellHost {
             cb(output)
         }
         bridge.onLog = { [weak self] level, message in
-            let line = "[quickzsh:\(level)] \(message)\n"
-            FileHandle.standardError.write(Data(line.utf8))
+            Log.write(level, message)
             if level == "error" {
                 self?.showErrorToast(message)
             }
@@ -136,7 +135,7 @@ final class ShellHost {
                 manifestURL: manifestURL
             )
         } catch {
-            fputs("[quickzsh:warn] theme sync failed: \(error.localizedDescription)\n", stderr)
+            Log.write("warn", "theme sync failed: \(error.localizedDescription)")
         }
     }
 

@@ -22,6 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - An agent skill that teaches Claude Code, Codex and other agents to make themes and widgets. Add it from the welcome guide or with `quickzsh skill`. See [Ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
 - `quickzsh update-themes` brings an older setup up to date: it adds new shipped themes and replaces older single-file ones with their folders. Your own themes and any you edited stay as they are. See [Get new themes after updating](docs/GETTING_STARTED.md#get-new-themes-after-updating).
 - `Image` plays local `.gif` files.
+- Every entry in `quickzsh logs` starts with the local date and time, including widget `console.log` output.
 
 ### Changed
 - Shipped themes use about a third of the background CPU they did while nothing is happening. Clocks in shipped themes and starter widgets created by `quickzsh new` redraw when the minute changes, and the notch's timer and music progress only tick while in use. `docs/WIDGETS.md` and the agent skill now cover building fast, readable components.

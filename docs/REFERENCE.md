@@ -37,7 +37,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh doctor` | Check macOS version, Bun, runtime, PATH, config, daemon, signing, WM detection, Spotify `.env`, and media controls |
 | `quickzsh list` | List mounted window ids |
 | `quickzsh ctl <id> <command...>` | Send arguments to a [`useControl`](#control) handler (or `<id> reset-position` for a surface) |
-| `quickzsh logs [-f\|--follow]` | Show the last 80 lines of `~/Library/Logs/quickzsh.log` (`-f` follows) |
+| `quickzsh logs [-f\|--follow]` | Show the last 80 lines of `~/Library/Logs/quickzsh.log` (`-f` follows). Each entry starts with the date and time |
 | `quickzsh service install [shell.tsx]` | Install and start `~/Library/LaunchAgents/com.quickzsh.agent.plist` |
 | `quickzsh service uninstall` | Stop and remove the LaunchAgent |
 | `quickzsh service status` | Report whether the LaunchAgent is installed and running |
