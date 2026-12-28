@@ -1,6 +1,18 @@
-import { useControl, useState } from "quickzsh";
-import { Bar } from "./components/Bar";
+import {
+  AppMenu,
+  AppsMenu,
+  BatteryMenu,
+  PowerMenu,
+  SoundMenu,
+  useControl,
+  usePopup,
+  useWindows,
+  WifiMenu,
+  type MenuStyle,
+} from "quickzsh";
+import { Bar, useBarPosition, type PanelName } from "./components/Bar";
 import { Dashboard } from "./components/Dashboard";
+import { CONTENT_WIDTH, Panel } from "./components/Panel";
 
 export const colors = {
   glass: "#191724a0",
@@ -19,17 +31,65 @@ export const colors = {
   iris: "#c4a7e7",
 };
 
+export const menuStyle: MenuStyle = {
+  text: colors.text,
+  mutedText: colors.mutedText,
+  accent: colors.rose,
+  onAccent: colors.base,
+  warning: colors.love,
+  card: colors.card,
+  hover: colors.hover,
+  track: colors.track,
+  radius: 16,
+};
+
 export const summary = "Glass pills and dashboard";
 
 export default function RosePineTheme() {
-  const [open, setOpen] = useState(false);
-  const toggle = () => setOpen((wasOpen) => !wasOpen);
-  useControl("rose-pine", toggle);
+  const { open, toggle, close } = usePopup<PanelName>();
+  const { apps } = useWindows();
+  const position = useBarPosition();
+  useControl("rose-pine", () => toggle("dashboard"));
+  if (!position) return null;
+
+  const frontApp = apps.find((app) => app.active);
+  const panel = (name: PanelName) => ({ name, y: position.panelY, onClose: () => close(name) });
+  const menu = (name: PanelName, accent: string) => ({
+    style: { ...menuStyle, accent },
+    width: CONTENT_WIDTH,
+    onClose: () => close(name),
+  });
 
   return (
     <>
-      <Bar onClock={toggle} />
-      {open && <Dashboard onClose={() => setOpen(false)} />}
+      <Bar position={position} onOpen={toggle} />
+      {open === "apps" && (
+        <Panel {...panel("apps")} side="left">
+          <AppsMenu {...menu("apps", colors.rose)} />
+          <PowerMenu {...menu("apps", colors.rose)} />
+        </Panel>
+      )}
+      {open === "app" && frontApp && (
+        <Panel {...panel("app")} side="left">
+          <AppMenu {...menu("app", colors.rose)} path={frontApp.path} name={frontApp.name} />
+        </Panel>
+      )}
+      {open === "wifi" && (
+        <Panel {...panel("wifi")}>
+          <WifiMenu {...menu("wifi", colors.foam)} />
+        </Panel>
+      )}
+      {open === "sound" && (
+        <Panel {...panel("sound")}>
+          <SoundMenu {...menu("sound", colors.iris)} />
+        </Panel>
+      )}
+      {open === "battery" && (
+        <Panel {...panel("battery")}>
+          <BatteryMenu {...menu("battery", colors.gold)} />
+        </Panel>
+      )}
+      {open === "dashboard" && <Dashboard {...panel("dashboard")} />}
     </>
   );
 }

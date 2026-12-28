@@ -6,7 +6,6 @@ import {
   Row,
   Spacer,
   Stack,
-  Surface,
   Text,
   useInterval,
   useMedia,
@@ -14,11 +13,8 @@ import {
   type MediaTrack,
 } from "quickzsh";
 import { colors } from "..";
-import { BAR_WIDTH, MARGIN } from "./Bar";
+import { Card, CONTENT_WIDTH } from "./Card";
 
-const WIDTH = 330;
-const PADDING = 14;
-const CONTENT_WIDTH = WIDTH - PADDING * 2;
 const WAVE_HEIGHT = 30;
 const WAVE = Array.from({ length: 52 }, (_, index) =>
   Math.round(7 + Math.abs(Math.sin(index * 1.7) + Math.sin(index * 0.6)) * 11),
@@ -80,55 +76,40 @@ function SkipButton({ icon, onClick }: { icon: string; onClick: () => void }) {
 export function MusicCard({ onClose }: { onClose: () => void }) {
   const { status, track, turnOn, playPause, next, previous, seek } = useMedia();
   return (
-    <Surface
-      id="gruvbox-music"
-      anchor="bottom-left"
-      marginX={MARGIN + BAR_WIDTH + 14}
-      marginY={MARGIN}
-      width={WIDTH}
-      radius={22}
-      background={colors.background}
-      shadow
-      rememberPosition={false}
-      enter="slide-right"
-      exit="fade"
-      onClickOutside={onClose}
-    >
-      <Column width={WIDTH} padding={PADDING} gap={PADDING}>
-        {track ? (
-          <>
-            {track.artUrl && <Image src={track.artUrl} width={CONTENT_WIDTH} height={190} radius={12} />}
-            <Row width={CONTENT_WIDTH} height={44} align="center">
-              <Column gap={2}>
-                <Text size={18} weight="bold" color={colors.bright} maxWidth={176}>
-                  {track.title}
-                </Text>
-                <Text size={14} weight="medium" color={colors.mutedText} maxWidth={176}>
-                  {track.artist}
-                </Text>
-              </Column>
-              <Spacer />
-              <Row gap={6}>
-                <SkipButton icon="backward.fill" onClick={previous} />
-                <Stack
-                  width={44}
-                  height={44}
-                  radius={14}
-                  background={colors.yellow}
-                  press={{ scale: 0.94 }}
-                  onClick={playPause}
-                >
-                  <Icon name={track.isPlaying ? "pause.fill" : "play.fill"} size={18} color={colors.background} />
-                </Stack>
-                <SkipButton icon="forward.fill" onClick={next} />
-              </Row>
+    <Card name="music" onClose={onClose}>
+      {track ? (
+        <>
+          {track.artUrl && <Image src={track.artUrl} width={CONTENT_WIDTH} height={190} radius={12} />}
+          <Row width={CONTENT_WIDTH} height={44} align="center">
+            <Column gap={2}>
+              <Text size={18} weight="bold" color={colors.bright} maxWidth={176}>
+                {track.title}
+              </Text>
+              <Text size={14} weight="medium" color={colors.mutedText} maxWidth={176}>
+                {track.artist}
+              </Text>
+            </Column>
+            <Spacer />
+            <Row gap={6}>
+              <SkipButton icon="backward.fill" onClick={previous} />
+              <Stack
+                width={44}
+                height={44}
+                radius={14}
+                background={colors.yellow}
+                press={{ scale: 0.94 }}
+                onClick={playPause}
+              >
+                <Icon name={track.isPlaying ? "pause.fill" : "play.fill"} size={18} color={colors.background} />
+              </Stack>
+              <SkipButton icon="forward.fill" onClick={next} />
             </Row>
-            <Progress track={track} onSeek={seek} />
-          </>
-        ) : (
-          <Prompt canTurnOn={status === "ask" || status === "off"} onTurnOn={turnOn} />
-        )}
-      </Column>
-    </Surface>
+          </Row>
+          <Progress track={track} onSeek={seek} />
+        </>
+      ) : (
+        <Prompt canTurnOn={status === "ask" || status === "off"} onTurnOn={turnOn} />
+      )}
+    </Card>
   );
 }

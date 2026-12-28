@@ -8,6 +8,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 - [Style props](#style-props)
 - [Colors](#colors)
 - [Hooks](#hooks)
+- [Ready-made menus](#ready-made-menus)
 - [Shipped themes](#shipped-themes)
 - [CSS](#css)
 - [Chainable builder API](#chainable-builder-api)
@@ -198,7 +199,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 ### Control
 
-`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space` or `tab`. No macOS permission is needed.
+`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space`, `tab` or `delete`. No macOS permission is needed.
 
 `useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
 
@@ -210,6 +211,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 | --- | --- |
 | `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, tabs, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode, focusTab, cycleTab, focusWindow, setLayout, toggleFullscreen }`, plus `layout`, `shortcuts` and each workspace's `windows` when the window manager reports them. Optional actions safely no-op if unsupported. |
 | `useReservedBottom(height)` | Keeps windows clear of a bottom bar. Asks the connected window manager for a gap; with none connected returns `true`, to pass as the window's `reserveSpace` |
+| `useReservedSpace({ top, bottom, left })` | The same for bars on other edges. Ring makes room on all three, yabai at the top and bottom. With none connected, only a bottom bar can keep windows clear |
 | `connectWindowManager(wm, read, actions)` | Build and register a connector from three separate pieces: `wm` (`{ name, id?, binary?, pollMs?, watch? }`), `read()` returning workspaces/state, and `actions`. `id` defaults from `name` and `binary` defaults from `id`. |
 | `createWindowManager(wm, read, actions)` | Same as `connectWindowManager`, without registering it immediately. |
 | `run(binary, ...args)` / `json(binary, ...args)` | Run a WM CLI command (resolving across `PATH`, `/opt/homebrew/bin`, and `/usr/local/bin`) and return trimmed stdout or parsed JSON. |
@@ -257,6 +259,24 @@ connectWindowManager(wm, read, actions);
 
 To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
+## Ready-made menus
+
+The shipped themes share these menus. Import them from `"quickzsh"` and put one inside a `Surface` of your own. Each takes `width`, `onClose` and a `style` with your theme's colors: `text`, `mutedText`, `accent`, `onAccent`, `warning`, `card`, `hover`, `track` and an optional `radius`. All but `AppsMenu`, `AppMenu` and `PowerMenu` also take `onBack`, which adds a back arrow.
+
+| Menu | What it does |
+| --- | --- |
+| `WifiMenu` | Wi-Fi switch, signal, and IP, router and DNS addresses you click to copy |
+| `SoundMenu` | Volume, speaker choice and microphone level |
+| `BatteryMenu` | Charge, time left, health, cycles and keep awake |
+| `SystemMenu` | Processor, memory, storage and the busiest apps |
+| `CalendarMenu` | A month you can page through |
+| `BluetoothMenu` | Your devices, which are connected and their battery level |
+| `AppsMenu` | Every app, with search as you type. `rows` sets how many show |
+| `AppMenu` | One app's windows, hide and quit. Takes the app's `path` and `name` |
+| `PowerMenu` | Screen off, sleep, log out, restart and shut down. The last three ask first |
+
+`usePopup()` keeps track of which menu is open: `const { open, toggle, close } = usePopup<"wifi" | "sound">()`. Give each popup `onClickOutside={() => close("wifi")}` with its own name, so clicking another button switches menus in one click.
+
 ## Shipped themes
 
 Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` with `index.tsx` and its UI files in `components/`:
@@ -265,10 +285,10 @@ Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` wi
 | --- | --- | --- |
 | Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter`, `NotchIsland` |
 | Winter 2017 | `themes/winter-2017/` | `WinterBar`, `ArrangeMenu`, `ControlCenter`, `LakeClock`, `NotchIsland` |
-| Windows 10 | `themes/windows-10/` | `Taskbar`, `StartMenu`, `Tiles` |
-| Windows 11 | `themes/windows-11/` | `Taskbar`, `QuickSettings`, `NowPlaying` |
-| Gruvbox | `themes/gruvbox/` | `Bar`, `MusicCard` |
-| Rosé Pine | `themes/rose-pine/` | `Bar`, `Dashboard`, `Calendar` |
+| Windows 10 | `themes/windows-10/` | `Taskbar`, `StartMenu`, `Tiles`, `WeatherPage`, `ActionCenter`, `Flyout` |
+| Windows 11 | `themes/windows-11/` | `Taskbar`, `QuickSettings`, `NowPlaying`, `Flyout` |
+| Gruvbox | `themes/gruvbox/` | `Bar`, `MusicCard`, `Card` |
+| Rosé Pine | `themes/rose-pine/` | `Bar`, `Dashboard`, `Panel` |
 | Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter`, `NotchIsland` (shown when a window manager is available) |
 
 ## CSS

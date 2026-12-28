@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -801,7 +801,7 @@ describe("themes", () => {
   test("Winter 2017 and the workspace dock ship the same control center pages", () => {
     const page = (theme: string, name: string) =>
       readFileSync(join(import.meta.dir, "../examples/themes", theme, "components", `${name}.tsx`), "utf8");
-    for (const name of ["HomePage", "WifiPage", "SoundPage", "BatteryPage", "controls"]) {
+    for (const name of ["HomePage", "controls"]) {
       expect(page("workspace-dock", name)).toBe(page("winter-2017", name).replaceAll("WinterColors", "DockColors"));
     }
   });
@@ -892,6 +892,7 @@ describe("Windows 10, Windows 11, Gruvbox and Rosé Pine", () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
     const { surface, toggle } = await mountTheme(Component);
+    await Bun.sleep(100);
     expect(surface(id)).toBeDefined();
     expect(surface(panel)).toBeUndefined();
     await toggle(id);
@@ -904,13 +905,25 @@ describe("Windows 10, Windows 11, Gruvbox and Rosé Pine", () => {
   test("the Windows 10 weather tile shows the forecast", async () => {
     const realFetch = globalThis.fetch;
     globalThis.fetch = (async () =>
-      Response.json({ current: { temperature_2m: -3.6, weather_code: 73, is_day: 1 } })) as unknown as typeof fetch;
+      Response.json({
+        current: { temperature_2m: -3.6, weather_code: 73, is_day: 1 },
+        daily: {
+          time: ["2026-12-28", "2026-12-29"],
+          weather_code: [73, 0],
+          temperature_2m_max: [-1.2, 4.4],
+          temperature_2m_min: [-8, -2],
+        },
+      })) as unknown as typeof fetch;
     const { surface, toggle } = await mountTheme(windows10.default);
     await toggle("windows-10");
     await Bun.sleep(10);
     const menu = surface("windows-10-start")!.root!;
     expect(hasText(menu, "-4°")).toBe(true);
     expect(findNode(menu, (node) => node.name === "cloud.snow.fill")).toBeDefined();
+    const tile = findNode(menu, (node) => Boolean(node.onClick) && hasText(node, "San Francisco"))!;
+    await handleMessage({ type: "event", surfaceId: "windows-10-start", handlerId: tile.onClick! });
+    await flush();
+    expect(hasText(surface("windows-10-start")!.root!, "Tuesday")).toBe(true);
     globalThis.fetch = realFetch;
   });
 
@@ -919,11 +932,99 @@ describe("Windows 10, Windows 11, Gruvbox and Rosé Pine", () => {
     await systemUpdate("controls", { wifiOn: true, brightness: 40, keepAwake: false, outputs: [], outputId: 0 });
     await toggle("windows-11");
     const wifi = findNode(
-      surface("windows-11-quick-settings")!.root,
+      surface("windows-11-settings")!.root,
       (node) => node.children?.[1]?.text === "Wi-Fi",
     )!.children![0]!;
-    await handleMessage({ type: "event", surfaceId: "windows-11-quick-settings", handlerId: wifi.onClick! });
+    await handleMessage({ type: "event", surfaceId: "windows-11-settings", handlerId: wifi.onClick! });
     expect(messages).toContainEqual({ type: "control", control: "wifi", value: 0 });
+  });
+
+  test.each([
+    ["windows-10", windows10.default, 6],
+    ["windows-11", windows11.default, 3],
+    ["gruvbox", gruvbox.default, 7],
+    ["rose-pine", rosePine.default, 6],
+  ])("every %s bar button opens its own menu, not System Settings", async (id, Component, menus) => {
+    const spawn = spyOn(Bun, "spawn");
+    const { messages, surface } = await mountTheme(Component);
+    await systemUpdate("battery", { percent: 80, charging: false, pluggedIn: false, lowPowerMode: false, hasBattery: true });
+    await systemUpdate("controls", { wifiOn: true, keepAwake: false, outputs: [], outputId: 0 });
+    const finder = { pid: 1, name: "Finder", path: "/System/Library/CoreServices/Finder.app", active: true, hidden: false, windows: [] };
+    await systemUpdate("windows", { trusted: true, apps: [finder] });
+    await Bun.sleep(100);
+    const bars = lastCommit(messages)!.surfaces.map((bar) => bar.id);
+    const opened = new Set<string>();
+    for (const bar of bars) {
+      const handlers: string[] = [];
+      findNode(surface(bar)!.root, (node) => {
+        if (node.onClick && !node.children?.some((child) => child.type === "image")) handlers.push(node.onClick);
+        return false;
+      });
+      for (const handlerId of handlers) {
+        await handleMessage({ type: "event", surfaceId: bar, handlerId });
+        await flush();
+        const popup = lastCommit(messages)!.surfaces.find((item) => !bars.includes(item.id))!;
+        opened.add(popup.id);
+        await handleMessage({ type: "event", surfaceId: popup.id, handlerId: popup.surface!.onClickOutside! });
+        await flush();
+      }
+    }
+    expect(opened.size).toBe(menus);
+    expect(spawn.mock.calls.filter(([command]) => (command as string[])[0] === "open")).toEqual([]);
+    spawn.mockRestore();
+  });
+
+  test("clicking another bar button switches menus, even though the open menu sees a click outside", async () => {
+    const { messages, surface, toggle } = await mountTheme(gruvbox.default);
+    await toggle("gruvbox");
+    const music = surface("gruvbox-music")!;
+    const clock = findNode(surface("gruvbox")!.root, (node) => Boolean(node.onClick) && node.background === gruvbox.colors.yellow)!;
+    await handleMessage({ type: "event", surfaceId: "gruvbox", handlerId: clock.onClick! });
+    await handleMessage({ type: "event", surfaceId: "gruvbox-music", handlerId: music.surface!.onClickOutside! });
+    await flush();
+    expect(lastCommit(messages)!.surfaces.map(({ id }) => id)).toEqual(["gruvbox", "gruvbox-calendar"]);
+  });
+
+  test("Gruvbox keeps windows clear of its left bar", async () => {
+    const spaces: number[][] = [];
+    registerWindowManager({
+      id: "test-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => EMPTY_WINDOW_MANAGER_STATE,
+      subscribe: () => () => {},
+      focusWorkspace: () => {},
+      setSpace: (top, bottom, left = 0) => spaces.push([top, bottom, left]),
+    });
+    setWindowManager("test-wm");
+    render(jsx(gruvbox.default, {}), () => {});
+    await flush();
+    unmount();
+    unregisterWindowManager("test-wm");
+    expect(spaces).toEqual([[0, 0, 84], [0, 0, 0]]);
+  });
+
+  test("Rosé Pine sits beside the notch when the menu bar hides, and below a visible menu bar", async () => {
+    const spawn = spyOn(Bun, "spawn");
+    const screen = { width: 1470, height: 956, visibleWidth: 1470, visibleHeight: 924, scale: 2, notchWidth: 180, notchHeight: 32, notchCenterX: 735, menuBarHeight: 32, displays: [] };
+    const barTop = async (hidesMenuBar: string, hasNotch: boolean) => {
+      spawn.mockImplementation((() => ({
+        stdout: new Blob([hidesMenuBar]).stream(),
+        stderr: new Blob([]).stream(),
+        exited: Promise.resolve(0),
+        kill: () => {},
+      })) as unknown as typeof Bun.spawn);
+      const { surface } = await mountTheme(rosePine.default);
+      await handleMessage({ type: "system", topic: "screen", data: { screen: { ...screen, hasNotch } } });
+      await Bun.sleep(20);
+      const top = surface("rose-pine")!.surface!.y;
+      unmount();
+      return top;
+    };
+    expect(await barTop("1", true)).toBe(2);
+    expect(await barTop("0", true)).toBe(38);
+    expect(await barTop("1", false)).toBe(38);
+    spawn.mockRestore();
   });
 
   test("the Windows 10 and Windows 11 taskbars mark the active app", async () => {

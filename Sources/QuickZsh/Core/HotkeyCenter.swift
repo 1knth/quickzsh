@@ -8,6 +8,7 @@ final class HotkeyCenter {
     private static let namedKeys = [
         "left": kVK_LeftArrow, "right": kVK_RightArrow, "up": kVK_UpArrow, "down": kVK_DownArrow,
         "return": kVK_Return, "escape": kVK_Escape, "space": kVK_Space, "tab": kVK_Tab,
+        "delete": kVK_Delete,
     ]
 
     private struct Registration {

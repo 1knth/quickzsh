@@ -1,12 +1,27 @@
-import { Column, Icon, Image, Row, Spacer, Stack, Surface, Text } from "quickzsh";
-import { colors } from "..";
+import {
+  AppsMenu,
+  BatteryMenu,
+  CalendarMenu,
+  Column,
+  Icon,
+  PowerMenu,
+  Row,
+  Spacer,
+  Stack,
+  Surface,
+  SystemMenu,
+  Text,
+  useState,
+} from "quickzsh";
+import { colors, menuStyle } from "..";
 import { openPath, type App } from "../apps";
-import { openApp, openHomeFolder, openSettings, turnDisplayOff } from "../system";
+import { openApp, openHomeFolder } from "../system";
 import { TASKBAR_HEIGHT } from "./Taskbar";
-import { Tiles } from "./Tiles";
+import { Tiles, TILES_WIDTH, type Page } from "./Tiles";
+import { WeatherPage } from "./WeatherPage";
 
-const HEIGHT = 524;
-const LISTED_APPS = 8;
+const HEIGHT = 584;
+const PAGES = { calendar: CalendarMenu, weather: WeatherPage, battery: BatteryMenu, system: SystemMenu };
 
 function RailButton({ icon, onClick }: { icon: string; onClick: () => void }) {
   return (
@@ -16,39 +31,10 @@ function RailButton({ icon, onClick }: { icon: string; onClick: () => void }) {
   );
 }
 
-function AppList({ apps, onOpen }: { apps: App[]; onOpen: (app: App) => void }) {
-  const sorted = apps.slice(0, LISTED_APPS).sort((a, b) => a.name.localeCompare(b.name));
-  return (
-    <Column width={196} paddingTop={10} align="stretch">
-      {sorted.map((app, index) => (
-        <Column key={app.path} align="stretch">
-          {app.name[0] !== sorted[index - 1]?.name[0] && (
-            <Row height={21} align="center" paddingX={10}>
-              <Text size={12} color={colors.mutedText}>
-                {app.name[0]}
-              </Text>
-            </Row>
-          )}
-          <Row
-            height={36}
-            align="center"
-            gap={11}
-            paddingX={7}
-            hover={{ background: colors.hover }}
-            onClick={() => onOpen(app)}
-          >
-            <Image src={app.path} width={30} height={30} />
-            <Text flex={1} size={13.5} weight="medium" color={colors.text}>
-              {app.name}
-            </Text>
-          </Row>
-        </Column>
-      ))}
-    </Column>
-  );
-}
-
 export function StartMenu({ apps, onClose }: { apps: App[]; onClose: () => void }) {
+  const [page, setPage] = useState<Page | null>(null);
+  const PageMenu = page && PAGES[page];
+  const menu = { style: menuStyle, onClose };
   const closeAfter = (action: () => void) => () => {
     action();
     onClose();
@@ -76,21 +62,26 @@ export function StartMenu({ apps, onClose }: { apps: App[]; onClose: () => void 
       <Row height={HEIGHT} paddingRight={18}>
         <Column width={48} height={HEIGHT} paddingBottom={6}>
           <Spacer />
-          <RailButton
-            icon="person.crop.circle"
-            onClick={closeAfter(() => openSettings("com.apple.Users-Groups-Settings.extension"))}
-          />
           <RailButton icon="doc" onClick={closeAfter(openHomeFolder)} />
           <RailButton icon="photo" onClick={closeAfter(() => openApp("Photos"))} />
           <RailButton icon="gearshape.fill" onClick={closeAfter(() => openApp("System Settings"))} />
-          <RailButton icon="power" onClick={closeAfter(turnDisplayOff)} />
         </Column>
-        <AppList apps={apps} onOpen={launch} />
-        <Column paddingLeft={10} paddingTop={16} gap={9}>
-          <Text size={13} weight="semibold" color={colors.text}>
-            Right now
-          </Text>
-          <Tiles apps={apps} onOpen={launch} />
+        <Column paddingTop={16}>
+          <AppsMenu {...menu} width={232} rows={14} />
+        </Column>
+        <Column width={TILES_WIDTH + 16} height={HEIGHT} paddingLeft={16} paddingTop={16} paddingBottom={10} gap={9}>
+          {PageMenu ? (
+            <PageMenu {...menu} width={TILES_WIDTH} onBack={() => setPage(null)} />
+          ) : (
+            <>
+              <Text size={13} weight="semibold" color={colors.text}>
+                Right now
+              </Text>
+              <Tiles apps={apps} onOpen={launch} onPage={setPage} />
+              <Spacer />
+              <PowerMenu {...menu} width={TILES_WIDTH} />
+            </>
+          )}
         </Column>
       </Row>
     </Surface>

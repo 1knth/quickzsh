@@ -9,9 +9,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - Four themes: **Windows 10** (Start menu with live tiles), **Windows 11** (frosted taskbar with quick settings), **Gruvbox** (vertical bar with gauges and a music card) and **Rosé Pine** (glass pills and a dashboard). Open or close each one's panel with `quickzsh ctl windows-10`, `windows-11`, `gruvbox` or `rose-pine`. The weather tile shows San Francisco until you change `weather` in `themes/windows-10/index.tsx`.
 - The notch island now comes with **Taskbar** and **Workspace dock** too.
+- Buttons in the shipped themes open their own menus instead of System Settings: apps with search, Wi-Fi, sound, battery, system, calendar, Bluetooth and power. Right-click an app in the Windows themes for its windows, hide and quit.
+- Those menus are ready to use in your own widgets. See [Ready-made menus](docs/REFERENCE.md#ready-made-menus).
+- `useReservedSpace({ top, bottom, left })` keeps windows clear of bars on other edges. With Ring, windows now leave room for the Gruvbox bar.
+- `useHotkeys` accepts `delete`.
 
 ### Changed
 - New installs start on **Taskbar** instead of Home.
+- With one menu open, clicking another button switches to it in one click.
 
 ### Removed
 - **Home** and **Float** no longer come with quickzsh. If you already have them, they stay in your `themes/` folder and keep working. Delete `themes/home` and `themes/float` to remove them from the picker.

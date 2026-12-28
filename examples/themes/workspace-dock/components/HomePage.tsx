@@ -9,19 +9,19 @@ import {
   useAppearance,
   useAudio,
   useBattery,
+  useBluetooth,
   type ControlsSnapshot,
 } from "quickzsh";
 import type { DockColors } from "..";
-import { batteryIcon, duration, openApp, outputIcon, speakerIcon, turnDisplayOff, useBluetooth } from "../system";
+import { batteryIcon, duration, openApp, outputIcon, speakerIcon, turnDisplayOff } from "../system";
 import { Card, CardTitle, IconBadge, LevelSlider, Line, ListRow, TILE_WIDTH, Toggle } from "./controls";
 
-export type PageName = "home" | "wifi" | "sound" | "battery";
+export type PageName = "wifi" | "bluetooth" | "sound" | "battery" | "calendar";
 
-export interface PageProps {
+export interface HomePageProps {
   controls: ControlsSnapshot;
   colors: DockColors;
   onOpen: (page: PageName) => void;
-  onSettings: (pane: string) => void;
   onClose: () => void;
 }
 
@@ -94,15 +94,20 @@ function FooterButton({ icon, label, colors, onClick }: { icon: string; label: s
   );
 }
 
-export function HomePage({ controls, colors, onOpen, onSettings, onClose }: PageProps) {
+export function HomePage({ controls, colors, onOpen, onClose }: HomePageProps) {
   const audio = useAudio();
   const bluetooth = useBluetooth();
   const { dark } = useAppearance();
+  const connected = bluetooth?.devices.filter((device) => device.connected) ?? [];
+  let bluetoothStatus = bluetooth ? "Off" : "Checking…";
+  if (bluetooth?.on) {
+    bluetoothStatus = connected.length > 1 ? `${connected.length} devices` : (connected[0]?.name ?? "On");
+  }
   const wifiOn = controls.wifiOn ?? false;
   const wifiStatus = controls.wifiSignal ? `${controls.wifiSignal}% signal` : "Not connected";
 
-  const openAndClose = (app: string) => {
-    openApp(app);
+  const takeScreenshot = () => {
+    openApp("Screenshot");
     onClose();
   };
 
@@ -122,11 +127,11 @@ export function HomePage({ controls, colors, onOpen, onSettings, onClose }: Page
           <Connection
             icon="bluetooth"
             name="Bluetooth"
-            detail={bluetooth.status}
-            on={bluetooth.on}
+            detail={bluetoothStatus}
+            on={bluetooth?.on ?? false}
             colors={colors}
-            onToggle={() => onSettings("com.apple.BluetoothSettings")}
-            onOpen={() => onSettings("com.apple.BluetoothSettings")}
+            onToggle={() => onOpen("bluetooth")}
+            onOpen={() => onOpen("bluetooth")}
           />
         </Card>
         <Card width={TILE_WIDTH} colors={colors}>
@@ -195,13 +200,6 @@ export function HomePage({ controls, colors, onOpen, onSettings, onClose }: Page
             />
           )}
         </Column>
-        <Line colors={colors} />
-        <ListRow
-          icon="display"
-          label="Display Settings"
-          colors={colors}
-          onClick={() => onSettings("com.apple.Displays-Settings.extension")}
-        />
       </Card>
 
       <Card colors={colors}>
@@ -226,9 +224,9 @@ export function HomePage({ controls, colors, onOpen, onSettings, onClose }: Page
       </Card>
 
       <Row justify="between">
-        <FooterButton icon="camera.viewfinder" label="Screenshot" colors={colors} onClick={() => openAndClose("Screenshot")} />
+        <FooterButton icon="camera.viewfinder" label="Screenshot" colors={colors} onClick={takeScreenshot} />
         <FooterButton icon="moon.fill" label="Display off" colors={colors} onClick={turnDisplayOff} />
-        <FooterButton icon="gearshape.fill" label="Settings" colors={colors} onClick={() => openAndClose("System Settings")} />
+        <FooterButton icon="calendar" label="Calendar" colors={colors} onClick={() => onOpen("calendar")} />
       </Row>
     </Column>
   );

@@ -1,12 +1,14 @@
-import { existsSync } from "node:fs";
 import {
+  AppsMenu,
   Box,
+  CalendarMenu,
   Column,
   controlApp,
   controlWindow,
   Icon,
   Image,
   placeWindow,
+  PowerMenu,
   requestWindowAccess,
   Row,
   Spacer,
@@ -17,7 +19,7 @@ import {
   type WindowFrame,
   type WindowSnapshot,
 } from "quickzsh";
-import type { TaskbarColors } from "..";
+import { menuStyle, type TaskbarColors } from "..";
 import { openPath, type TaskbarApp } from "../apps";
 import { openSettings } from "../system";
 
@@ -389,33 +391,27 @@ export function AppMenu({
   );
 }
 
-function sendLoginWindowEvent(code: string) {
-  Bun.spawn(["osascript", "-e", `tell application "loginwindow" to «event ${code}»`]);
-}
-
 export function StartMenu({
   marginY,
+  accent,
   colors,
   onClose,
 }: {
   marginY: number;
+  accent: string;
   colors: TaskbarColors;
   onClose: () => void;
 }) {
-  const launcher = ["/System/Applications/Apps.app", "/System/Applications/Launchpad.app"].find(existsSync)!;
+  const menu = { style: menuStyle(colors, accent), width: LIST_WIDTH - 20, onClose };
   const choose = (action: () => void) => () => {
     action();
     onClose();
   };
   return (
-    <Panel id="taskbar-start" x={6} marginY={marginY} width={MENU_WIDTH} colors={colors} onClose={onClose}>
-      <Column padding={6} gap={3} align="stretch">
-        <MenuRow
-          icon="square.grid.3x3.fill"
-          label="All apps"
-          colors={colors}
-          onClick={choose(() => openPath(launcher))}
-        />
+    <Panel id="taskbar-start" x={6} marginY={marginY} width={LIST_WIDTH} colors={colors} onClose={onClose}>
+      <Column padding={10} gap={6} align="stretch">
+        <AppsMenu {...menu} rows={8} />
+        <Divider colors={colors} />
         <MenuRow
           icon="rectangle.3.group"
           label="Mission Control"
@@ -440,46 +436,53 @@ export function StartMenu({
           colors={colors}
           onClick={choose(() => openPath(`${process.env.HOME}/.Trash`))}
         />
-        <Divider colors={colors} />
         <MenuRow
           icon="gearshape"
           label="System Settings"
           colors={colors}
           onClick={choose(() => openSettings())}
         />
-        <MenuRow
-          icon="waveform.path.ecg"
-          label="Activity Monitor"
-          colors={colors}
-          onClick={choose(() => openPath("-a", "Activity Monitor"))}
-        />
         <Divider colors={colors} />
-        <MenuRow
-          icon="moon"
-          label="Sleep"
-          colors={colors}
-          onClick={choose(() => Bun.spawn(["pmset", "sleepnow"]))}
-        />
-        <MenuRow
-          icon="rectangle.portrait.and.arrow.right"
-          label="Log out…"
-          colors={colors}
-          onClick={choose(() => sendLoginWindowEvent("aevtlogo"))}
-        />
-        <MenuRow
-          icon="arrow.clockwise"
-          label="Restart…"
-          colors={colors}
-          onClick={choose(() => sendLoginWindowEvent("aevtrrst"))}
-        />
-        <MenuRow
-          icon="power"
-          label="Shut down…"
-          colors={colors}
-          onClick={choose(() => sendLoginWindowEvent("aevtrsdn"))}
-        />
+        <PowerMenu {...menu} />
       </Column>
     </Panel>
+  );
+}
+
+export function CalendarPopup({
+  marginY,
+  accent,
+  colors,
+  onClose,
+}: {
+  marginY: number;
+  accent: string;
+  colors: TaskbarColors;
+  onClose: () => void;
+}) {
+  return (
+    <Surface
+      id="taskbar-calendar"
+      anchor="bottom-right"
+      screen="primary"
+      marginX={10}
+      marginY={marginY}
+      width={LIST_WIDTH}
+      level="status"
+      radius={12}
+      background={colors.menus}
+      borderColor={colors.lines}
+      borderWidth={1}
+      shadow
+      rememberPosition={false}
+      enter="slide-up"
+      exit="fade"
+      onClickOutside={onClose}
+    >
+      <Column padding={10}>
+        <CalendarMenu style={menuStyle(colors, accent)} width={LIST_WIDTH - 20} onClose={onClose} />
+      </Column>
+    </Surface>
   );
 }
 

@@ -267,7 +267,7 @@ class RingConnector implements WindowManagerConnector {
   private started = false;
   private connectGen = 0;
   private lastScrollMs = 0;
-  private space: { top: number; bottom: number } | null = null;
+  private space: { top: number; bottom: number; left: number } | null = null;
   private canReserve = true;
   private sentSpaceCommand = "";
   private updateScheduled = false;
@@ -312,9 +312,9 @@ class RingConnector implements WindowManagerConnector {
 
   private sendSpace() {
     if (!this.socket || !this.space) return;
-    const { top, bottom } = this.space;
+    const { top, bottom, left } = this.space;
     const command = this.canReserve
-      ? `reserve top ${top} bottom ${bottom}`
+      ? `reserve top ${top} bottom ${bottom} left ${left}`
       : `gaps top all set ${top}; gaps bottom all set ${bottom}`;
     if (command === this.sentSpaceCommand) return;
     this.sentSpaceCommand = command;
@@ -532,8 +532,8 @@ class RingConnector implements WindowManagerConnector {
     }
   }
 
-  setSpace(top: number, bottom: number) {
-    this.space = { top, bottom };
+  setSpace(top: number, bottom: number, left = 0) {
+    this.space = { top, bottom, left };
     this.scheduleUpdate();
   }
 

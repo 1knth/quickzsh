@@ -1,4 +1,12 @@
-import { useControl, useState } from "quickzsh";
+import {
+  AppsMenu,
+  CalendarMenu,
+  PowerMenu,
+  useControl,
+  usePopup,
+  type MenuStyle,
+} from "quickzsh";
+import { CONTENT_WIDTH, Flyout } from "./components/Flyout";
 import { QuickSettings } from "./components/QuickSettings";
 import { Taskbar } from "./components/Taskbar";
 
@@ -15,17 +23,41 @@ export const colors = {
   onAccent: "#ffffff",
 };
 
+export const menuStyle: MenuStyle = {
+  text: colors.text,
+  mutedText: colors.mutedText,
+  accent: colors.accent,
+  onAccent: colors.onAccent,
+  warning: "#b3261e",
+  card: colors.hover,
+  hover: colors.button,
+  track: colors.track,
+  radius: 10,
+};
+
 export const summary = "Frosted taskbar with quick settings";
 
 export default function Windows11Theme() {
-  const [open, setOpen] = useState(false);
-  const toggle = () => setOpen((wasOpen) => !wasOpen);
-  useControl("windows-11", toggle);
+  const popup = usePopup<string>();
+  const { open, toggle, close } = popup;
+  useControl("windows-11", () => toggle("settings"));
+  const menu = (name: string) => ({ style: menuStyle, width: CONTENT_WIDTH, onClose: () => close(name) });
 
   return (
     <>
-      <Taskbar settingsOpen={open} onSettings={toggle} />
-      {open && <QuickSettings onClose={() => setOpen(false)} />}
+      <Taskbar popup={popup} />
+      {open === "start" && (
+        <Flyout name="start" anchor="bottom" onClose={() => close("start")}>
+          <AppsMenu {...menu("start")} />
+          <PowerMenu {...menu("start")} />
+        </Flyout>
+      )}
+      {open === "calendar" && (
+        <Flyout name="calendar" onClose={() => close("calendar")}>
+          <CalendarMenu {...menu("calendar")} />
+        </Flyout>
+      )}
+      {open === "settings" && <QuickSettings onClose={() => close("settings")} />}
     </>
   );
 }

@@ -24,7 +24,7 @@ import type { TaskbarColors } from "..";
 import { openPath, useTaskbarApps, type TaskbarApp } from "../apps";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
 import { ControlCenter } from "./ControlCenter";
-import { AccessPrompt, AppMenu, StartMenu, WindowList } from "./Popups";
+import { AccessPrompt, AppMenu, CalendarPopup, StartMenu, WindowList } from "./Popups";
 
 const EDGE = 6;
 const START_WIDTH = 44;
@@ -39,6 +39,7 @@ const HOVER_CLOSE_MS = 250;
 type Popup =
   | { kind: "start" }
   | { kind: "tray" }
+  | { kind: "calendar" }
   | { kind: "access" }
   | { kind: "windows"; path: string }
   | { kind: "menu"; path: string; windowId?: number };
@@ -117,13 +118,17 @@ function Tray({
   accent,
   colors,
   open,
+  calendarOpen,
   onClick,
+  onCalendar,
 }: {
   height: number;
   accent: string;
   colors: TaskbarColors;
   open: boolean;
+  calendarOpen: boolean;
   onClick: () => void;
+  onCalendar: () => void;
 }) {
   const audio = useAudio();
   const battery = useBattery();
@@ -131,36 +136,48 @@ function Tray({
   const { now } = useClock(60_000);
   const lowBattery = battery.percent <= 15 && !battery.charging;
   return (
-    <Row
-      height={height - 8}
-      align="center"
-      gap={11}
-      paddingX={10}
-      radius={8}
-      background={open ? colors.selected : "clear"}
-      hover={{ background: open ? colors.selected : colors.hover }}
-      onClick={onClick}
-    >
-      <Icon
-        name={network.connected ? "wifi" : "wifi.slash"}
-        size={13}
-        color={network.connected ? colors.text : colors.warning}
-      />
-      <Icon name={speakerIcon(audio.volume, audio.muted)} size={13} color={colors.text} />
-      {battery.hasBattery && (
-        <Row align="center" gap={5}>
-          <Icon
-            name={batteryIcon(battery.percent, battery.charging)}
-            width={22}
-            size={13}
-            color={lowBattery ? colors.warning : battery.charging ? accent : colors.text}
-          />
-          <Text size={12} color={lowBattery ? colors.warning : colors.text} tabular>
-            {`${battery.percent}%`}
-          </Text>
-        </Row>
-      )}
-      <Column align="end" gap={1}>
+    <Row align="center">
+      <Row
+        height={height - 8}
+        align="center"
+        gap={11}
+        paddingX={10}
+        radius={8}
+        background={open ? colors.selected : "clear"}
+        hover={{ background: open ? colors.selected : colors.hover }}
+        onClick={onClick}
+      >
+        <Icon
+          name={network.connected ? "wifi" : "wifi.slash"}
+          size={13}
+          color={network.connected ? colors.text : colors.warning}
+        />
+        <Icon name={speakerIcon(audio.volume, audio.muted)} size={13} color={colors.text} />
+        {battery.hasBattery && (
+          <Row align="center" gap={5}>
+            <Icon
+              name={batteryIcon(battery.percent, battery.charging)}
+              width={22}
+              size={13}
+              color={lowBattery ? colors.warning : battery.charging ? accent : colors.text}
+            />
+            <Text size={12} color={lowBattery ? colors.warning : colors.text} tabular>
+              {`${battery.percent}%`}
+            </Text>
+          </Row>
+        )}
+      </Row>
+      <Column
+        height={height - 8}
+        align="end"
+        justify="center"
+        gap={1}
+        paddingX={8}
+        radius={8}
+        background={calendarOpen ? colors.selected : "clear"}
+        hover={{ background: calendarOpen ? colors.selected : colors.hover }}
+        onClick={onCalendar}
+      >
         <Text size={12} weight="semibold" color={colors.text} tabular>
           {shortTime(now)}
         </Text>
@@ -206,6 +223,10 @@ export function Taskbar({
   const show = (next: Popup | null) => {
     clearTimeout(hoverTimer.current);
     setPopup(next);
+  };
+  const closeOwn = (kind: Popup["kind"]) => () => {
+    clearTimeout(hoverTimer.current);
+    setPopup((current) => (current?.kind === kind ? null : current));
   };
   const closeSoon = () => {
     clearTimeout(hoverTimer.current);
@@ -309,7 +330,9 @@ export function Taskbar({
               accent={accentColor}
               colors={colors}
               open={popup?.kind === "tray"}
+              calendarOpen={popup?.kind === "calendar"}
               onClick={() => show(popup?.kind === "tray" ? null : { kind: "tray" })}
+              onCalendar={() => show(popup?.kind === "calendar" ? null : { kind: "calendar" })}
             />
             <Stack
               width={14}
@@ -333,7 +356,7 @@ export function Taskbar({
           onHoverStart={() => clearTimeout(hoverTimer.current)}
           onHoverEnd={closeSoon}
           onMenu={(windowId) => show({ kind: "menu", path: popupApp.path, windowId })}
-          onClose={() => show(null)}
+          onClose={closeOwn("windows")}
         />
       )}
       {popup?.kind === "menu" && popupApp && (
@@ -349,12 +372,17 @@ export function Taskbar({
           hasSecondDisplay={displays.length > 1}
           colors={colors}
           onTogglePin={() => togglePin(popupApp)}
-          onClose={() => show(null)}
+          onClose={closeOwn("menu")}
         />
       )}
-      {popup?.kind === "start" && <StartMenu marginY={height + 6} colors={colors} onClose={() => show(null)} />}
+      {popup?.kind === "start" && (
+        <StartMenu marginY={height + 6} accent={accentColor} colors={colors} onClose={closeOwn("start")} />
+      )}
+      {popup?.kind === "calendar" && (
+        <CalendarPopup marginY={height + 6} accent={accentColor} colors={colors} onClose={closeOwn("calendar")} />
+      )}
       {popup?.kind === "access" && !trusted && (
-        <AccessPrompt marginY={height + 6} accent={accentColor} colors={colors} onClose={() => show(null)} />
+        <AccessPrompt marginY={height + 6} accent={accentColor} colors={colors} onClose={closeOwn("access")} />
       )}
       {popup?.kind === "tray" && (
         <ControlCenter
@@ -362,7 +390,7 @@ export function Taskbar({
           screen="primary"
           marginY={height + 6}
           colors={{ ...colors, accent: accentColor, badge: accentColor, badgeText: "#ffffff" }}
-          onClose={() => show(null)}
+          onClose={closeOwn("tray")}
         />
       )}
     </>

@@ -3,7 +3,6 @@ import {
   Column,
   Icon,
   setLevel,
-  setSwitch,
   Spacer,
   Stack,
   Surface,
@@ -13,21 +12,48 @@ import {
   useClock,
   useDisk,
   useNetwork,
+  useReservedSpace,
   useScreen,
   useSystemStats,
   useWindowManager,
 } from "quickzsh";
 import { colors } from "..";
-import { openApp, openAppLauncher, openSettings } from "../system";
 
 export const MARGIN = 16;
 export const BAR_WIDTH = 68;
 const ITEM_WIDTH = 46;
 const ITEM_RADIUS = 14;
 
-function Gauge({ icon, percent, color }: { icon: string; percent: number; color: string }) {
+export type CardName = "apps" | "system" | "battery" | "music" | "wifi" | "sound" | "calendar";
+
+interface BarProps {
+  open: CardName | null;
+  onOpen: (card: CardName) => void;
+}
+
+function Gauge({
+  icon,
+  percent,
+  color,
+  open,
+  onClick,
+}: {
+  icon: string;
+  percent: number;
+  color: string;
+  open: boolean;
+  onClick: () => void;
+}) {
   return (
-    <Stack width={ITEM_WIDTH} height={ITEM_WIDTH} press={{ scale: 0.94 }} onClick={() => openApp("Activity Monitor")}>
+    <Stack
+      width={ITEM_WIDTH}
+      height={ITEM_WIDTH}
+      radius={ITEM_WIDTH / 2}
+      background={open ? colors.raised : "clear"}
+      hover={{ background: colors.raised }}
+      press={{ scale: 0.94 }}
+      onClick={onClick}
+    >
       <Circle
         size={44}
         progress={percent / 100}
@@ -41,16 +67,25 @@ function Gauge({ icon, percent, color }: { icon: string; percent: number; color:
   );
 }
 
-function Gauges() {
+function Gauges({ open, onOpen }: BarProps) {
   const { cpu, memoryPercent } = useSystemStats();
   const { usedPercent } = useDisk();
   const battery = useBattery();
+  const system = { open: open === "system", onClick: () => onOpen("system") };
   return (
     <Column gap={12}>
-      <Gauge icon="cpu" percent={cpu} color={colors.red} />
-      <Gauge icon="memorychip" percent={memoryPercent} color={colors.green} />
-      <Gauge icon="internaldrive" percent={usedPercent} color={colors.blue} />
-      {battery.hasBattery && <Gauge icon="bolt.fill" percent={battery.percent} color={colors.aqua} />}
+      <Gauge icon="cpu" percent={cpu} color={colors.red} {...system} />
+      <Gauge icon="memorychip" percent={memoryPercent} color={colors.green} {...system} />
+      <Gauge icon="internaldrive" percent={usedPercent} color={colors.blue} {...system} />
+      {battery.hasBattery && (
+        <Gauge
+          icon="bolt.fill"
+          percent={battery.percent}
+          color={colors.aqua}
+          open={open === "battery"}
+          onClick={() => onOpen("battery")}
+        />
+      )}
     </Column>
   );
 }
@@ -83,30 +118,59 @@ function Workspaces() {
   );
 }
 
-function Controls({ musicOpen, onMusic }: { musicOpen: boolean; onMusic: () => void }) {
+function ControlButton({
+  icon,
+  color,
+  open,
+  onClick,
+  onScroll,
+}: {
+  icon: string;
+  color: string;
+  open: boolean;
+  onClick: () => void;
+  onScroll?: (deltaY: number) => void;
+}) {
+  return (
+    <Stack
+      width={ITEM_WIDTH - 8}
+      height={32}
+      radius={10}
+      background={open ? colors.track : "clear"}
+      hover={{ background: colors.track }}
+      press={{ scale: 0.92 }}
+      onClick={onClick}
+      onScroll={onScroll}
+    >
+      <Icon name={icon} size={15} weight="semibold" color={color} />
+    </Stack>
+  );
+}
+
+function Controls({ open, onOpen }: BarProps) {
   const { connected } = useNetwork();
   const { volume, muted } = useAudio();
   return (
     <Column width={ITEM_WIDTH} align="center" paddingY={6} radius={ITEM_RADIUS} background={colors.raised}>
-      <Stack width={ITEM_WIDTH} height={32} onClick={onMusic}>
-        <Icon name="music.note" size={16} weight="semibold" color={musicOpen ? colors.yellow : colors.text} />
-      </Stack>
-      <Stack width={ITEM_WIDTH} height={32} onClick={() => openSettings("com.apple.wifi-settings-extension")}>
-        <Icon name={connected ? "wifi" : "wifi.slash"} size={15} weight="semibold" color={colors.blue} />
-      </Stack>
-      <Stack
-        width={ITEM_WIDTH}
-        height={32}
-        onClick={() => setSwitch("muted", !muted)}
+      <ControlButton icon="music.note" color={colors.text} open={open === "music"} onClick={() => onOpen("music")} />
+      <ControlButton
+        icon={connected ? "wifi" : "wifi.slash"}
+        color={colors.blue}
+        open={open === "wifi"}
+        onClick={() => onOpen("wifi")}
+      />
+      <ControlButton
+        icon={muted ? "speaker.slash.fill" : "speaker.wave.2.fill"}
+        color={colors.orange}
+        open={open === "sound"}
+        onClick={() => onOpen("sound")}
         onScroll={(delta) => setLevel("volume", Math.max(0, Math.min(100, volume + Math.sign(delta) * 5)))}
-      >
-        <Icon name={muted ? "speaker.slash.fill" : "speaker.wave.2.fill"} size={14} color={colors.orange} />
-      </Stack>
+      />
     </Column>
   );
 }
 
-function Clock() {
+function Clock({ onClick }: { onClick: () => void }) {
   const { now } = useClock(60_000);
   const [hours, minutes] = now.toLocaleTimeString("en-GB").split(":");
   return (
@@ -116,7 +180,8 @@ function Clock() {
       paddingY={8}
       radius={ITEM_RADIUS}
       background={colors.yellow}
-      onClick={() => openApp("Calendar")}
+      press={{ scale: 0.94 }}
+      onClick={onClick}
     >
       <Text size={22} weight="bold" color={colors.background} tabular>
         {hours}
@@ -128,9 +193,10 @@ function Clock() {
   );
 }
 
-export function Bar({ musicOpen, onMusic }: { musicOpen: boolean; onMusic: () => void }) {
+export function Bar({ open, onOpen }: BarProps) {
   const { visibleHeight } = useScreen();
   const height = visibleHeight - MARGIN * 2;
+  useReservedSpace({ left: MARGIN + BAR_WIDTH });
   return (
     <Surface
       id="gruvbox"
@@ -151,16 +217,16 @@ export function Bar({ musicOpen, onMusic }: { musicOpen: boolean; onMusic: () =>
           radius={ITEM_RADIUS}
           background={colors.orange}
           press={{ scale: 0.94 }}
-          onClick={openAppLauncher}
+          onClick={() => onOpen("apps")}
         >
           <Icon name="apple.logo" size={21} color={colors.background} />
         </Stack>
         <Workspaces />
         <Spacer />
-        <Gauges />
+        <Gauges open={open} onOpen={onOpen} />
         <Spacer />
-        <Controls musicOpen={musicOpen} onMusic={onMusic} />
-        <Clock />
+        <Controls open={open} onOpen={onOpen} />
+        <Clock onClick={() => onOpen("calendar")} />
       </Column>
     </Surface>
   );

@@ -276,7 +276,7 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
     name: connector?.name ?? null,
     focusWorkspace: (name) => connector?.focusWorkspace(name),
     cycleWorkspace: (deltaY) => connector?.cycleWorkspace?.(deltaY),
-    setSpace: (top, bottom) => connector?.setSpace?.(top, bottom),
+    setSpace: (top, bottom, left) => connector?.setSpace?.(top, bottom, left),
     leaveMode: () => connector?.leaveMode?.(),
     focusTab: (tabId) => connector?.focusTab?.(tabId),
     cycleTab: (deltaY) => connector?.cycleTab?.(deltaY),
@@ -287,12 +287,16 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
 }
 
 export function useReservedBottom(height: number): boolean {
+  return useReservedSpace({ bottom: height });
+}
+
+export function useReservedSpace({ top = 0, bottom = 0, left = 0 }: { top?: number; bottom?: number; left?: number }) {
   const wm = useWindowManager();
   const connector = getWindowManager();
   useEffect(() => {
-    wm.setSpace(0, height);
+    wm.setSpace(top, bottom, left);
     return () => wm.setSpace(0, 0);
-  }, [height, wm.id]);
+  }, [top, bottom, left, wm.id]);
   return !(wm.connected && Boolean(connector?.setSpace));
 }
 

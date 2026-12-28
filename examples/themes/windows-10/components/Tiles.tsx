@@ -17,14 +17,17 @@ import {
 } from "quickzsh";
 import { colors, weather } from "..";
 import type { App } from "../apps";
-import { openApp, openSettings } from "../system";
+import { openApp } from "../system";
 import { useWeather } from "../weather";
 
 const UNIT = 92;
 const GAP = 4;
 const WIDE = UNIT * 2 + GAP;
+export const TILES_WIDTH = WIDE * 2 + GAP;
 const GRAPH_POINTS = 24;
 const GRAPH_HEIGHT = 26;
+
+export type Page = "calendar" | "weather" | "battery" | "system";
 
 function Tile({
   label,
@@ -53,7 +56,7 @@ function Tile({
   );
 }
 
-function Reading({ size = 30, color = colors.text, children }: { size?: number; color?: string; children: string }) {
+function Reading({ size = 28, color = colors.text, children }: { size?: number; color?: string; children: string }) {
   return (
     <Text position="absolute" x={10} y={7} size={size} weight="bold" color={color} tabular>
       {children}
@@ -61,7 +64,7 @@ function Reading({ size = 30, color = colors.text, children }: { size?: number; 
   );
 }
 
-function DateTile() {
+function DateTile({ onClick }: { onClick: () => void }) {
   const { now } = useClock(60_000);
   return (
     <Tile
@@ -69,7 +72,7 @@ function DateTile() {
       width={WIDE}
       height={WIDE}
       background={colors.accent}
-      onClick={() => openApp("Calendar")}
+      onClick={onClick}
     >
       <Text position="absolute" x={8} y={-10} size={132} weight="bold" letterSpacing={-6} color={colors.text}>
         {now.getDate()}
@@ -123,40 +126,35 @@ function MusicTile() {
   );
 }
 
-function WeatherTile() {
+function WeatherTile({ onClick }: { onClick: () => void }) {
   const { temperature, symbol } = useWeather(weather);
   return (
-    <Tile label={weather.location} width={WIDE} background={colors.weather} onClick={() => openApp("Weather")}>
+    <Tile label={weather.location} width={WIDE} background={colors.weather} onClick={onClick}>
       <Reading size={38}>{temperature}</Reading>
       <Icon name={symbol} position="absolute" right={18} top={14} size={34} color={colors.text} />
     </Tile>
   );
 }
 
-function BatteryTile() {
+function BatteryTile({ onClick }: { onClick: () => void }) {
   const { percent } = useBattery();
   return (
-    <Tile
-      label="Battery"
-      background={colors.text}
-      color={colors.accent}
-      onClick={() => openSettings("com.apple.Battery-Settings.extension")}
-    >
+    <Tile label="Battery" background={colors.text} color={colors.accent} onClick={onClick}>
       <Reading color={colors.accent}>{`${percent}%`}</Reading>
     </Tile>
   );
 }
 
-function MemoryTile() {
+function MemoryTile({ onClick }: { onClick: () => void }) {
   const { memoryPercent } = useSystemStats();
   return (
-    <Tile label="Memory" background={colors.memory} onClick={() => openApp("Activity Monitor")}>
+    <Tile label="Memory" background={colors.memory} onClick={onClick}>
       <Reading>{`${Math.round(memoryPercent)}%`}</Reading>
     </Tile>
   );
 }
 
-function ProcessorTile() {
+function ProcessorTile({ onClick }: { onClick: () => void }) {
   const stats = useSystemStats();
   const [history, setHistory] = useState<number[]>([]);
   useEffect(() => {
@@ -169,7 +167,7 @@ function ProcessorTile() {
     return `${x.toFixed(1)} ${y.toFixed(1)}`;
   });
   return (
-    <Tile label="Processor" width={WIDE} background={colors.tile} onClick={() => openApp("Activity Monitor")}>
+    <Tile label="Processor" width={WIDE} background={colors.tile} onClick={onClick}>
       <Reading>{`${Math.round(stats.cpu)}%`}</Reading>
       {points.length > 1 && (
         <Path
@@ -197,21 +195,29 @@ function AppTile({ app, onOpen }: { app: App; onOpen: (app: App) => void }) {
   );
 }
 
-export function Tiles({ apps, onOpen }: { apps: App[]; onOpen: (app: App) => void }) {
+export function Tiles({
+  apps,
+  onOpen,
+  onPage,
+}: {
+  apps: App[];
+  onOpen: (app: App) => void;
+  onPage: (page: Page) => void;
+}) {
   const [first, second, ...rest] = apps.slice(1, 7).map((app) => <AppTile key={app.path} app={app} onOpen={onOpen} />);
   return (
     <Column gap={GAP}>
       <Row gap={GAP}>
-        <DateTile />
+        <DateTile onClick={() => onPage("calendar")} />
         <MusicTile />
       </Row>
       <Row gap={GAP}>
-        <WeatherTile />
-        <BatteryTile />
-        <MemoryTile />
+        <WeatherTile onClick={() => onPage("weather")} />
+        <BatteryTile onClick={() => onPage("battery")} />
+        <MemoryTile onClick={() => onPage("system")} />
       </Row>
       <Row gap={GAP}>
-        <ProcessorTile />
+        <ProcessorTile onClick={() => onPage("system")} />
         {first}
         {second}
       </Row>

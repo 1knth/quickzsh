@@ -1,4 +1,5 @@
 import {
+  CalendarMenu,
   Circle,
   Column,
   Icon,
@@ -8,7 +9,6 @@ import {
   Slider,
   Spacer,
   Stack,
-  Surface,
   Text,
   useAudio,
   useBattery,
@@ -17,19 +17,15 @@ import {
   useSystemStats,
   type Child,
 } from "quickzsh";
-import { colors } from "..";
+import { colors, menuStyle } from "..";
 import { shortTime } from "../system";
-import { BAR_HEIGHT, MARGIN_X, MARGIN_Y } from "./Bar";
-import { Calendar } from "./Calendar";
+import { CONTENT_WIDTH, Panel, type PanelProps } from "./Panel";
 
-const WIDTH = 348;
-const PADDING = 14;
-const CARD_WIDTH = WIDTH - PADDING * 2;
 const VOLUME_HEIGHT = 42;
 
 function Card({ padding, children }: { padding: number; children: Child }) {
   return (
-    <Column width={CARD_WIDTH} padding={padding} radius={16} align="stretch" background={colors.card}>
+    <Column width={CONTENT_WIDTH} padding={padding} radius={16} align="stretch" background={colors.card}>
       {children}
     </Column>
   );
@@ -37,7 +33,7 @@ function Card({ padding, children }: { padding: number; children: Child }) {
 
 function Header({ now }: { now: Date }) {
   return (
-    <Row width={CARD_WIDTH} height={78} align="end" paddingX={6} paddingBottom={4}>
+    <Row width={CONTENT_WIDTH} height={78} align="end" paddingX={6} paddingBottom={4}>
       <Text size={76} weight="light" letterSpacing={-3} color={colors.rose} tabular>
         {shortTime(now)}
       </Text>
@@ -154,9 +150,9 @@ function NowPlaying() {
 function Volume() {
   const { volume, muted } = useAudio();
   return (
-    <Stack width={CARD_WIDTH} height={VOLUME_HEIGHT} radius={14} clip>
+    <Stack width={CONTENT_WIDTH} height={VOLUME_HEIGHT} radius={14} clip>
       <Slider
-        width={CARD_WIDTH}
+        width={CONTENT_WIDTH}
         height={VOLUME_HEIGHT}
         baseHeight={VOLUME_HEIGHT}
         hoverHeight={VOLUME_HEIGHT}
@@ -191,33 +187,15 @@ function Volume() {
   );
 }
 
-export function Dashboard({ onClose }: { onClose: () => void }) {
+export function Dashboard(props: PanelProps) {
   const { now } = useClock(60_000);
   return (
-    <Surface
-      id="rose-pine-dashboard"
-      anchor="top-right"
-      marginX={MARGIN_X}
-      marginY={MARGIN_Y + BAR_HEIGHT + 12}
-      width={WIDTH}
-      radius={26}
-      glass="hud"
-      borderColor={colors.edge}
-      borderWidth={1}
-      rememberPosition={false}
-      enter="slide-left"
-      exit="slide-right"
-      onClickOutside={onClose}
-    >
-      <Column width={WIDTH} padding={PADDING} gap={10} background={colors.glass}>
-        <Header now={now} />
-        <Stats />
-        <Card padding={10}>
-          <Calendar now={now} />
-        </Card>
-        <NowPlaying />
-        <Volume />
-      </Column>
-    </Surface>
+    <Panel {...props}>
+      <Header now={now} />
+      <Stats />
+      <CalendarMenu style={menuStyle} width={CONTENT_WIDTH} onClose={props.onClose} />
+      <NowPlaying />
+      <Volume />
+    </Panel>
   );
 }

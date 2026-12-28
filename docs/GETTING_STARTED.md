@@ -111,10 +111,10 @@ Everything you edit lives in one folder:
 ├── themes/                   # One folder (or file) per theme
 │   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter, NotchIsland)
 │   ├── winter-2017/          # index.tsx + components/ (WinterBar, ArrangeMenu, ControlCenter, LakeClock, NotchIsland)
-│   ├── windows-10/           # index.tsx + components/ (Taskbar, StartMenu, Tiles)
-│   ├── windows-11/           # index.tsx + components/ (Taskbar, QuickSettings, NowPlaying)
-│   ├── gruvbox/              # index.tsx + components/ (Bar, MusicCard)
-│   ├── rose-pine/            # index.tsx + components/ (Bar, Dashboard, Calendar)
+│   ├── windows-10/           # index.tsx + components/ (Taskbar, StartMenu, Tiles, WeatherPage, ActionCenter, Flyout)
+│   ├── windows-11/           # index.tsx + components/ (Taskbar, QuickSettings, NowPlaying, Flyout)
+│   ├── gruvbox/              # index.tsx + components/ (Bar, MusicCard, Card)
+│   ├── rose-pine/            # index.tsx + components/ (Bar, Dashboard, Panel)
 │   └── workspace-dock/       # Only listed when a supported or linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
@@ -339,7 +339,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
-- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager that reserves bar space (such as Ring or yabai) is connected.
+- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height. For a bar at the top or left, use `useReservedSpace`, which needs a window manager. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager that reserves bar space (such as Ring or yabai) is connected.
 - With Ring 0.1, a bottom bar replaces the top and bottom gaps from your Ring config. [Update to Ring 0.2 or later](https://github.com/1knth/ring-wm/releases/latest) to keep your gaps.
 - Windows hide and pass clicks through during both native macOS full-screen Spaces and window-manager full screen (such as Ring's). Add `showInFullscreen` to keep a window visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the display that has the menu bar in System Settings, or `screen="all"` to show it on every display.

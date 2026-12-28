@@ -1,4 +1,4 @@
-import { useScreen } from "quickzsh";
+import { useScreen, type MenuStyle } from "quickzsh";
 import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "./components/NotchIsland";
 import { Taskbar } from "./components/Taskbar";
 
@@ -23,6 +23,10 @@ export const colors: TaskbarColors = {
   lines: "#ffffff1f",
   warning: "#ff8f7d",
 };
+
+export function menuStyle({ text, mutedText, warning, hover, lines }: TaskbarColors, accent: string): MenuStyle {
+  return { text, mutedText, accent, onAccent: "#ffffff", warning, card: hover, hover, track: lines, radius: 10 };
+}
 
 export const summary = "App buttons with window control";
 

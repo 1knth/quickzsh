@@ -50,7 +50,7 @@ export type WindowManagerReader = () => Promise<WindowManagerStateInput | null |
 export interface WindowManagerActionHandlers {
   focusWorkspace: (name: string) => unknown;
   cycleWorkspace?: (direction: CycleDirection) => unknown;
-  setSpace?: (top: number, bottom: number) => unknown;
+  setSpace?: (top: number, bottom: number, left: number) => unknown;
   leaveMode?: () => unknown;
   focusTab?: (id: number) => unknown;
   cycleTab?: (direction: CycleDirection) => unknown;
@@ -144,7 +144,7 @@ export function createWindowManager(
   let refreshQueued = false;
   let generation = 0;
   let lastScrollMs = 0;
-  let desiredSpace: { top: number; bottom: number } | null = null;
+  let desiredSpace: { top: number; bottom: number; left: number } | null = null;
   let appliedSpaceKey = "";
 
   const isAvailable = (): boolean => {
@@ -185,14 +185,14 @@ export function createWindowManager(
   const flushSpace = () => {
     const setSpace = actions.setSpace;
     if (!setSpace || !desiredSpace || !isAvailable()) return;
-    const { top, bottom } = desiredSpace;
-    const nextKey = top === 0 && bottom === 0 ? "" : `${top}:${bottom}`;
+    const { top, bottom, left } = desiredSpace;
+    const nextKey = top === 0 && bottom === 0 && left === 0 ? "" : `${top}:${bottom}:${left}`;
     if (nextKey === appliedSpaceKey) return;
     if (!state.connected && nextKey !== "") return;
     const previousKey = appliedSpaceKey;
     appliedSpaceKey = nextKey;
     invoke(
-      () => setSpace(top, bottom),
+      () => setSpace(top, bottom, left),
       false,
       () => {
         if (appliedSpaceKey === nextKey) appliedSpaceKey = previousKey;
@@ -290,8 +290,8 @@ export function createWindowManager(
     };
   }
   if (actions.setSpace) {
-    connector.setSpace = (top, bottom) => {
-      desiredSpace = { top, bottom };
+    connector.setSpace = (top, bottom, left = 0) => {
+      desiredSpace = { top, bottom, left };
       flushSpace();
     };
   }

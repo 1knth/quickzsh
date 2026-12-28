@@ -1,4 +1,5 @@
 import {
+  BatteryMenu,
   Box,
   Column,
   Icon,
@@ -6,28 +7,53 @@ import {
   setLevel,
   setSwitch,
   Slider,
+  SoundMenu,
   Spacer,
   Stack,
-  Surface,
   Text,
   useAppearance,
   useAudio,
   useBattery,
   useControls,
+  useState,
+  WifiMenu,
   type ControlsSnapshot,
 } from "quickzsh";
-import { colors } from "..";
+import { colors, menuStyle } from "..";
 import { batteryIcon, duration, openApp } from "../system";
 import { NowPlaying } from "./NowPlaying";
-import { TASKBAR_HEIGHT } from "./Taskbar";
+import { CONTENT_WIDTH, Flyout, FLYOUT_WIDTH } from "./Flyout";
 
-const WIDTH = 356;
 const PADDING = 20;
 const TOGGLE_WIDTH = 100;
-const SLIDER_WIDTH = 248;
+const SLIDER_WIDTH = 212;
 const KNOB_SIZE = 18;
+const PAGES = { wifi: WifiMenu, sound: SoundMenu, battery: BatteryMenu };
 
-function Toggle({ icon, label, on, onClick }: { icon: string; label: string; on: boolean; onClick: () => void }) {
+type Page = keyof typeof PAGES;
+
+function OpenButton({ color, onClick }: { color: string; onClick: () => void }) {
+  return (
+    <Stack width={30} height={30} radius={7} hover={{ background: colors.hover }} press={{ scale: 0.9 }} onClick={onClick}>
+      <Icon name="chevron.right" size={11} weight="bold" color={color} />
+    </Stack>
+  );
+}
+
+function Toggle({
+  icon,
+  label,
+  on,
+  onClick,
+  onOpen,
+}: {
+  icon: string;
+  label: string;
+  on: boolean;
+  onClick: () => void;
+  onOpen?: () => void;
+}) {
+  const color = on ? colors.onAccent : colors.text;
   return (
     <Column width={TOGGLE_WIDTH} align="center" gap={6}>
       <Stack
@@ -39,7 +65,10 @@ function Toggle({ icon, label, on, onClick }: { icon: string; label: string; on:
         press={{ scale: 0.97 }}
         onClick={onClick}
       >
-        <Icon name={icon} size={18} color={on ? colors.onAccent : colors.text} />
+        <Row width={TOGGLE_WIDTH} height={50} align="center" justify={onOpen ? "between" : "center"} paddingLeft={onOpen ? 20 : 0} paddingRight={onOpen ? 8 : 0}>
+          <Icon name={icon} size={18} color={color} />
+          {onOpen && <OpenButton color={color} onClick={onOpen} />}
+        </Row>
       </Stack>
       <Text size={12} weight="medium" color={colors.text}>
         {label}
@@ -48,9 +77,19 @@ function Toggle({ icon, label, on, onClick }: { icon: string; label: string; on:
   );
 }
 
-function Level({ icon, percent, onChange }: { icon: string; percent: number; onChange: (percent: number) => void }) {
+function Level({
+  icon,
+  percent,
+  onChange,
+  onOpen,
+}: {
+  icon: string;
+  percent: number;
+  onChange: (percent: number) => void;
+  onOpen?: () => void;
+}) {
   return (
-    <Row height={22} align="center" gap={12}>
+    <Row height={30} align="center" gap={12}>
       <Icon name={icon} width={20} size={15} color={colors.text} />
       <Stack width={SLIDER_WIDTH} height={22}>
         <Slider
@@ -77,14 +116,15 @@ function Level({ icon, percent, onChange }: { icon: string; percent: number; onC
           borderWidth={4.5}
         />
       </Stack>
-      <Text width={24} size={13} weight="medium" color={colors.text} textAlign="right" tabular>
+      <Text width={30} size={13} weight="medium" color={colors.text} textAlign="right" tabular>
         {Math.round(percent)}
       </Text>
+      {onOpen && <OpenButton color={colors.text} onClick={onOpen} />}
     </Row>
   );
 }
 
-function Toggles({ controls }: { controls: ControlsSnapshot }) {
+function Toggles({ controls, onOpen }: { controls: ControlsSnapshot; onOpen: (page: Page) => void }) {
   const { muted } = useAudio();
   const { dark } = useAppearance();
   return (
@@ -95,6 +135,7 @@ function Toggles({ controls }: { controls: ControlsSnapshot }) {
           label="Wi-Fi"
           on={controls.wifiOn ?? false}
           onClick={() => setSwitch("wifi", !controls.wifiOn)}
+          onOpen={() => onOpen("wifi")}
         />
         <Toggle
           icon="sun.horizon.fill"
@@ -128,22 +169,30 @@ function Toggles({ controls }: { controls: ControlsSnapshot }) {
   );
 }
 
-function Footer({ onClose }: { onClose: () => void }) {
+function Footer({ onOpen, onClose }: { onOpen: (page: Page) => void; onClose: () => void }) {
   const battery = useBattery();
   return (
-    <Row width={WIDTH} height={44} align="center" gap={8} paddingX={18} background={colors.footer}>
+    <Row width={FLYOUT_WIDTH} height={44} align="center" paddingX={12} background={colors.footer}>
       {battery.hasBattery && (
-        <>
+        <Row
+          height={30}
+          align="center"
+          gap={8}
+          paddingX={7}
+          radius={7}
+          hover={{ background: colors.hover }}
+          onClick={() => onOpen("battery")}
+        >
           <Icon name={batteryIcon(battery.percent, battery.charging)} size={16} color={colors.text} />
           <Text size={13} weight="medium" color={colors.text} tabular>
             {`${battery.percent}%`}
           </Text>
-        </>
-      )}
-      {battery.minutesLeft !== undefined && (
-        <Text size={13} weight="medium" color={colors.mutedText}>
-          {`${duration(battery.minutesLeft)} ${battery.charging ? "until full" : "left"}`}
-        </Text>
+          {battery.minutesLeft !== undefined && (
+            <Text size={13} weight="medium" color={colors.mutedText}>
+              {`${duration(battery.minutesLeft)} ${battery.charging ? "until full" : "left"}`}
+            </Text>
+          )}
+        </Row>
       )}
       <Spacer />
       <Stack
@@ -163,40 +212,35 @@ function Footer({ onClose }: { onClose: () => void }) {
 }
 
 export function QuickSettings({ onClose }: { onClose: () => void }) {
+  const [page, setPage] = useState<Page | null>(null);
   const controls = useControls();
   const { volume } = useAudio();
   if (!controls) return null;
   const { brightness } = controls;
+  const PageMenu = page && PAGES[page];
 
   return (
-    <Surface
-      id="windows-11-quick-settings"
-      anchor="bottom-right"
-      screen="primary"
-      marginX={12}
-      marginY={TASKBAR_HEIGHT + 12}
-      width={WIDTH}
-      radius={12}
-      glass="popover"
-      appearance="light"
-      borderColor={colors.edge}
-      borderWidth={1}
-      rememberPosition={false}
-      enter="slide-up"
-      exit="fade"
-      onClickOutside={onClose}
-    >
-      <Column background={colors.frost} align="stretch">
-        <NowPlaying width={WIDTH} />
-        <Column padding={PADDING} paddingTop={6} gap={16} align="stretch">
-          <Toggles controls={controls} />
-          <Level icon="speaker.wave.2.fill" percent={volume} onChange={(percent) => setLevel("volume", percent)} />
-          {brightness !== undefined && (
-            <Level icon="sun.max.fill" percent={brightness} onChange={(percent) => setLevel("brightness", percent)} />
-          )}
+    <Flyout name="settings" padding={PageMenu ? undefined : 0} onClose={onClose}>
+      {PageMenu ? (
+        <PageMenu style={menuStyle} width={CONTENT_WIDTH} onBack={() => setPage(null)} onClose={onClose} />
+      ) : (
+        <Column align="stretch">
+          <NowPlaying width={FLYOUT_WIDTH} />
+          <Column padding={PADDING} paddingTop={6} gap={14} align="stretch">
+            <Toggles controls={controls} onOpen={setPage} />
+            <Level
+              icon="speaker.wave.2.fill"
+              percent={volume}
+              onChange={(percent) => setLevel("volume", percent)}
+              onOpen={() => setPage("sound")}
+            />
+            {brightness !== undefined && (
+              <Level icon="sun.max.fill" percent={brightness} onChange={(percent) => setLevel("brightness", percent)} />
+            )}
+          </Column>
+          <Footer onOpen={setPage} onClose={onClose} />
         </Column>
-        <Footer onClose={onClose} />
-      </Column>
-    </Surface>
+      )}
+    </Flyout>
   );
 }

@@ -417,7 +417,7 @@ describe("window manager connectors", () => {
       await Bun.sleep(20);
 
       const spaceCommands = commands.filter((command) => /^(reserve|gaps)/.test(command));
-      expect(spaceCommands).toEqual(["reserve top 0 bottom 30", "gaps top all set 0; gaps bottom all set 30"]);
+      expect(spaceCommands).toEqual(["reserve top 0 bottom 30 left 0", "gaps top all set 0; gaps bottom all set 30"]);
       expect(commands).toContain('workspace --no-auto-back-and-forth "dev \\"1\\""');
       expect(commands).toContain("workspace next_on_output");
       expect(commands).toContain('mode "default"');

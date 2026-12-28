@@ -1,5 +1,3 @@
-import { useCommand } from "quickzsh";
-
 export function shortTime(date: Date): string {
   return date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
@@ -42,25 +40,10 @@ export function duration(totalMinutes: number): string {
   return hours === 0 ? `${minutes} min` : `${hours} h ${minutes} min`;
 }
 
-export function openSettings(pane: string) {
-  Bun.spawn(["open", `x-apple.systempreferences:${pane}`]);
-}
-
 export function openApp(name: string) {
   Bun.spawn(["open", "-a", name]);
 }
 
 export function turnDisplayOff() {
   Bun.spawn(["pmset", "displaysleepnow"]);
-}
-
-export function useBluetooth() {
-  const { stdout } = useCommand("system_profiler SPBluetoothDataType -json", 5000);
-  if (!stdout) return { on: false, status: "Checking…" };
-  const [bluetooth] = JSON.parse(stdout).SPBluetoothDataType;
-  const on = bluetooth?.controller_properties?.controller_state === "attrib_on";
-  const devices: string[] = (bluetooth?.device_connected ?? []).flatMap(Object.keys);
-  let status = "Off";
-  if (on) status = devices.length > 1 ? `${devices.length} devices` : (devices[0] ?? "On");
-  return { on, status };
 }

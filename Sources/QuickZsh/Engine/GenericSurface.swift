@@ -35,6 +35,7 @@ final class GenericSurfaceController {
     private var editMode = false
     private var wmFullscreen = false
     private var clickOutsideMonitors: [Any] = []
+    private var pressedOutside = false
     private var snapGuides: SnapGuides?
     private var drag: WidgetDrag?
     private let dragClock = DisplayClock()
@@ -225,10 +226,18 @@ final class GenericSurfaceController {
         }) {
             clickOutsideMonitors.append(global)
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.leftMouseUp), handler: { [weak self] event in
             guard let self, !self.slots.contains(where: { $0.panel === event.window }) else { return event }
-            self.fireClickOutside()
-            return event.type == .leftMouseDown && !event.modifierFlags.contains(.control) ? nil : event
+            switch event.type {
+            case .leftMouseDown:
+                self.pressedOutside = true
+            case .leftMouseUp:
+                if self.pressedOutside { DispatchQueue.main.async { self.fireClickOutside() } }
+                self.pressedOutside = false
+            default:
+                self.fireClickOutside()
+            }
+            return event
         }) {
             clickOutsideMonitors.append(local)
         }
