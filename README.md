@@ -6,11 +6,11 @@ Write native macOS status bars, notch islands, and desktop widgets in React-styl
 
 | Windows 10 taskbar | Windows 11 taskbar |
 | --- | --- |
-| ![Windows 10 style taskbar and Start menu on macOS, beside its TSX source](docs/images/windows-10.webp) | ![Windows 11 style centered taskbar and quick settings on macOS, beside its TSX source](docs/images/windows-11.webp) |
+| ![Windows 10 style taskbar and Start menu on macOS](docs/images/windows-10.webp) | ![Windows 11 style centered taskbar and quick settings on macOS](docs/images/windows-11.webp) |
 | **Gruvbox vertical bar** | **Rosé Pine bar and dashboard** |
-| ![Gruvbox vertical bar with workspaces, gauges and a clock on macOS, beside its TSX source in Ghostty](docs/images/gruvbox.webp) | ![Rosé Pine top bar with an open dashboard on macOS, beside its TSX source in Ghostty](docs/images/rose-pine.webp) |
+| ![Gruvbox vertical bar with workspaces, gauges, a clock and an open music card on macOS](docs/images/gruvbox.webp) | ![Rosé Pine glass top bar with an open dashboard on macOS](docs/images/rose-pine.webp) |
 
-These are real quickzsh bars, drawn by the app from the TSX shown beside them. The desktops around them were set up for the pictures, with sample values for things like the clock, battery and CPU. You can build any of these yourself, or start from the [themes that come with quickzsh](#themes).
+These four [themes come with quickzsh](#themes), and the app drew the pictures. The desktops around them were set up for the pictures, with sample values for things like the clock, battery and music.
 
 ## Features
 
@@ -75,6 +75,10 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere, or delete the
 - **Float:** Top bar split around the MacBook notch, with a live CPU graph.
 - **Taskbar:** App buttons, window menus and a tray along the bottom.
 - **Winter 2017:** Notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop.
+- **Windows 10:** Start menu with live tiles for the date, music, weather, battery, memory and processor, above a taskbar of your apps.
+- **Windows 11:** Frosted, centered taskbar with quick settings for Wi-Fi, Night Shift, dark mode, volume and brightness.
+- **Gruvbox:** Vertical bar with workspaces, gauges and a clock, and a music card you can seek in.
+- **Rosé Pine:** Three glass pills along the top and a dashboard with a calendar, music and volume.
 - **Workspace dock:** Clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), [yabai](https://github.com/koekeishiya/yabai), or any linked window manager is available.
 
 To get workspaces in your bar, [add a window manager](docs/GETTING_STARTED.md#add-a-window-manager). To get a theme without writing it, run `quickzsh skill`, then [ask your agent](docs/GETTING_STARTED.md#ask-your-agent).

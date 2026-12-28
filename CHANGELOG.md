@@ -4,6 +4,11 @@ All notable user-facing changes to `quickzsh` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+- Four themes: **Windows 10** (Start menu with live tiles), **Windows 11** (frosted taskbar with quick settings), **Gruvbox** (vertical bar with gauges and a music card) and **Rosé Pine** (glass pills and a dashboard). Open or close each one's panel with `quickzsh ctl windows-10`, `windows-11`, `gruvbox` or `rose-pine`. The weather tile shows San Francisco until you change `weather` in `themes/windows-10/index.tsx`.
+
 ## 0.5.0 - 2026-12-28
 
 ### Added

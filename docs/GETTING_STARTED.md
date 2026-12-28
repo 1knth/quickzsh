@@ -41,12 +41,16 @@ Opening the app creates your config, links the `quickzsh` command and starts Qui
 
 ## 3. What's on screen right now
 
-QuickZsh starts with four themes:
+QuickZsh starts with eight themes:
 
 - **Home** (default): notch island, a bottom bar and a Control Center.
 - **Float**: a top bar split around the notch, with a live CPU graph.
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
 - **Winter 2017**: notch island, a misty pill bar and a clock on the desktop. The bar lists your workspaces and windows when a window manager is linked.
+- **Windows 10**: a taskbar of your apps and a Start menu with live tiles.
+- **Windows 11**: a frosted, centered taskbar with quick settings.
+- **Gruvbox**: a vertical bar with gauges, a clock and a music card.
+- **Rosé Pine**: glass pills along the top and a dashboard that opens from the clock.
 
 With a supported window manager ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) installed, or any window manager connected with `connectWindowManager()`, you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
 
@@ -111,6 +115,10 @@ Everything you edit lives in one folder:
 │   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
 │   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
 │   ├── winter-2017/          # index.tsx + components/ (WinterBar, ArrangeMenu, ControlCenter, LakeClock, NotchIsland)
+│   ├── windows-10/           # index.tsx + components/ (Taskbar, StartMenu, Tiles)
+│   ├── windows-11/           # index.tsx + components/ (Taskbar, QuickSettings, NowPlaying)
+│   ├── gruvbox/              # index.tsx + components/ (Bar, MusicCard)
+│   ├── rose-pine/            # index.tsx + components/ (Bar, Dashboard, Calendar)
 │   └── workspace-dock/       # Only listed when a supported or linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done

@@ -4,11 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as float from "../examples/themes/float";
 import { FloatBar } from "../examples/themes/float/components/FloatBar";
+import * as gruvbox from "../examples/themes/gruvbox";
 import * as home from "../examples/themes/home";
 import { HomeBar } from "../examples/themes/home/components/HomeBar";
+import * as rosePine from "../examples/themes/rose-pine";
 import * as taskbar from "../examples/themes/taskbar";
 import { mergeApps } from "../examples/themes/taskbar/apps";
 import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
+import * as windows10 from "../examples/themes/windows-10";
+import * as windows11 from "../examples/themes/windows-11";
 import * as workspaceDock from "../examples/themes/workspace-dock";
 import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
 import * as winter from "../examples/themes/winter-2017";
@@ -841,6 +845,84 @@ describe("themes", () => {
     await handleMessage({ type: "event", surfaceId: "float-bar", handlerId: floatTray!.onClick! });
     await flush();
     expect(lastCommit(floatMessages)?.surfaces.map((s) => s.id)).toEqual(["float-bar", "control-center"]);
+  });
+});
+
+describe("Windows 10, Windows 11, Gruvbox and Rosé Pine", () => {
+  const systemUpdate = (topic: "controls" | "windows", value: unknown) =>
+    handleMessage({ type: "system", topic, data: { [topic]: value } });
+
+  async function mountTheme(Component: Theme["Component"]) {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Component, {}), (message) => messages.push(message));
+    await flush();
+    const surface = (id: string) => lastCommit(messages)!.surfaces.find((item) => item.id === id);
+    const toggle = async (id: string) => {
+      await handleMessage({ type: "ctl", surfaceId: id, args: [], requestId: id });
+      await flush();
+    };
+    return { messages, surface, toggle };
+  }
+
+  test.each([
+    ["windows-10", windows10.default, "windows-10-start"],
+    ["gruvbox", gruvbox.default, "gruvbox-music"],
+    ["rose-pine", rosePine.default, "rose-pine-dashboard"],
+  ])("%s opens and closes its panel", async (id, Component, panel) => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+    const { surface, toggle } = await mountTheme(Component);
+    expect(surface(id)).toBeDefined();
+    expect(surface(panel)).toBeUndefined();
+    await toggle(id);
+    expect(surface(panel)).toBeDefined();
+    await toggle(id);
+    expect(surface(panel)).toBeUndefined();
+    globalThis.fetch = realFetch;
+  });
+
+  test("the Windows 10 weather tile shows the forecast", async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      Response.json({ current: { temperature_2m: -3.6, weather_code: 73, is_day: 1 } })) as unknown as typeof fetch;
+    const { surface, toggle } = await mountTheme(windows10.default);
+    await toggle("windows-10");
+    await Bun.sleep(10);
+    const menu = surface("windows-10-start")!.root!;
+    expect(hasText(menu, "-4°")).toBe(true);
+    expect(findNode(menu, (node) => node.name === "cloud.snow.fill")).toBeDefined();
+    globalThis.fetch = realFetch;
+  });
+
+  test("Windows 11 quick settings switch Wi-Fi", async () => {
+    const { messages, surface, toggle } = await mountTheme(windows11.default);
+    await systemUpdate("controls", { wifiOn: true, brightness: 40, keepAwake: false, outputs: [], outputId: 0 });
+    await toggle("windows-11");
+    const wifi = findNode(
+      surface("windows-11-quick-settings")!.root,
+      (node) => node.children?.[1]?.text === "Wi-Fi",
+    )!.children![0]!;
+    await handleMessage({ type: "event", surfaceId: "windows-11-quick-settings", handlerId: wifi.onClick! });
+    expect(messages).toContainEqual({ type: "control", control: "wifi", value: 0 });
+  });
+
+  test("the Windows 10 and Windows 11 taskbars mark the active app", async () => {
+    for (const [id, theme] of [["windows-10", windows10], ["windows-11", windows11]] as const) {
+      const { surface } = await mountTheme(theme.default);
+      const finder = { pid: 1, name: "Finder", path: "/System/Library/CoreServices/Finder.app", active: true, hidden: false, windows: [] };
+      await systemUpdate("windows", { trusted: false, apps: [finder] });
+      await flush();
+      const button = findNode(surface(id)!.root, (node) => node.children?.[0]?.src === finder.path)!;
+      expect(button.children).toHaveLength(2);
+      unmount();
+    }
+  });
+
+  test("Windows 10 and Windows 11 ship the same app list", () => {
+    const apps = (theme: string) =>
+      readFileSync(join(import.meta.dir, "../examples/themes", theme, "apps.ts"), "utf8");
+    expect(apps("windows-11")).toBe(apps("windows-10"));
   });
 });
 

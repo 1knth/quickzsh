@@ -17,7 +17,17 @@ import { selectTheme } from "./Themes";
 
 const WIDGET_NAME = "myclock";
 const WIDGET_COLOR = 'color="#34d399"';
-const SHIPPED_THEMES = ["home", "float", "taskbar", "winter-2017", "workspace-dock"];
+const SHIPPED_THEMES = [
+  "home",
+  "float",
+  "taskbar",
+  "winter-2017",
+  "workspace-dock",
+  "windows-10",
+  "windows-11",
+  "gruvbox",
+  "rose-pine",
+];
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
 const RING_DOWNLOAD_URL = "https://github.com/1knth/ring-wm/releases/latest";
