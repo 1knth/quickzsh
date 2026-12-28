@@ -668,14 +668,14 @@ describe("themes", () => {
     }
   });
 
-  test("bars list agent workspaces after yours, behind a sparkles icon", async () => {
+  test("bars list agent workspaces after yours, as @name", async () => {
     const calls: string[] = [];
     const workspace = { focused: false, visible: false, urgent: false, windows: [] };
     const state: WindowManagerState = {
       ...EMPTY_WINDOW_MANAGER_STATE,
       connected: true,
       workspaces: [
-        { ...workspace, name: "agent-demo", label: "demo", agent: true },
+        { ...workspace, name: "agent-demo", label: "@demo", agent: true },
         { ...workspace, name: "1", label: "1", focused: true },
         { ...workspace, name: "2", label: "2" },
       ],
@@ -693,10 +693,10 @@ describe("themes", () => {
     });
     setWindowManager("agent-wm");
     const bars = [
-      { bar: jsx(HomeBar, { colors: home.colors }), agentText: "demo" },
-      { bar: jsx(FloatBar, { colors: float.colors }), agentText: "demo" },
-      { bar: jsx(WinterBar, { colors: winter.colors }), agentText: "demo" },
-      { bar: jsx(WorkspaceDock, { colors: workspaceDock.colors }), agentText: "Empty" },
+      { bar: jsx(HomeBar, { colors: home.colors }), agentText: "@demo" },
+      { bar: jsx(FloatBar, { colors: float.colors }), agentText: "@demo" },
+      { bar: jsx(WinterBar, { colors: winter.colors }), agentText: "@demo" },
+      { bar: jsx(WorkspaceDock, { colors: workspaceDock.colors }), agentText: "demo" },
     ];
     try {
       for (const { bar, agentText } of bars) {
@@ -708,12 +708,12 @@ describe("themes", () => {
         let agentButton: UINode | undefined;
         const visit = (node: UINode) => {
           const text = node.text ?? node.name;
-          if (text === "1" || text === "2" || text === "sparkles") shown.push(text);
+          if (text === "1" || text === "2" || text === agentText) shown.push(text);
           if (node.onClick && hasText(node, agentText)) agentButton = node;
           node.children?.forEach(visit);
         };
         visit(surface.root!);
-        expect(shown).toEqual(["1", "2", "sparkles"]);
+        expect(shown).toEqual(["1", "2", agentText]);
         await handleMessage({ type: "event", surfaceId: surface.id, handlerId: agentButton!.onClick! });
         unmount();
       }

@@ -219,9 +219,9 @@ function readWorkspaceName(name: string, num?: number) {
   if (onLaterMonitor && Number(onLaterMonitor[1]) >= 2) {
     return { monitor: Number(onLaterMonitor[1]), number: Number(onLaterMonitor[2]), label: onLaterMonitor[0] };
   }
-  if (name === AGENT_WORKSPACE) return { monitor: 1, number: 999, label: "A", agent: true };
+  if (name === AGENT_WORKSPACE) return { monitor: 1, number: 999, label: "@agent", agent: true };
   if (name.startsWith(AGENT_SLOT_PREFIX)) {
-    return { monitor: 1, number: 999, label: name.slice(AGENT_SLOT_PREFIX.length), agent: true };
+    return { monitor: 1, number: 999, label: `@${name.slice(AGENT_SLOT_PREFIX.length)}`, agent: true };
   }
   const number = num ?? Number.parseInt(name, 10);
   return {

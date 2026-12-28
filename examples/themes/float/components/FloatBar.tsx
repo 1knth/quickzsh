@@ -192,9 +192,8 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                   />
                 ))}
                 {agentWorkspaces.length > 0 && (
-                  <Row align="center" gap={5} paddingX={5}>
+                  <Row align="center" paddingX={5}>
                     <Box width={1} height={12} background={colors.lines} />
-                    <Icon name="sparkles" size={10.5} weight="semibold" color={colors.accent} />
                   </Row>
                 )}
                 {agentWorkspaces.map((workspace) => (

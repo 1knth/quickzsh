@@ -34,12 +34,11 @@ function WorkspaceButton({
   colors: HomeColors;
   onClick: () => void;
 }) {
-  const isNamedAgent = agent && label.length > 2;
   return (
     <Row
-      width={isNamedAgent ? undefined : WORKSPACE_WIDTH}
+      width={agent ? undefined : WORKSPACE_WIDTH}
       height={height}
-      paddingX={isNamedAgent ? 6 : 0}
+      paddingX={agent ? 6 : 0}
       align="center"
       justify="center"
       opacity={focused || urgent ? 1 : 0.65}
@@ -55,7 +54,7 @@ function WorkspaceButton({
       >
         {label}
       </Text>
-      {urgent && !isNamedAgent && (
+      {urgent && !agent && (
         <Box position="absolute" x={18} y={6} width={5} height={5} radius={2.5} background={colors.warning} />
       )}
     </Row>
@@ -121,9 +120,8 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
                   />
                 ))}
                 {agentWorkspaces.length > 0 && (
-                  <Row height={height} align="center" gap={8} paddingLeft={6} paddingRight={4}>
+                  <Row height={height} align="center" paddingX={6}>
                     <Box width={1} height={14} background={colors.lines} />
-                    <Icon name="sparkles" size={11.5} weight="semibold" color={colors.accent} />
                   </Row>
                 )}
                 {agentWorkspaces.map((workspace) => (

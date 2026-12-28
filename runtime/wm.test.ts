@@ -243,7 +243,7 @@ describe("window manager connectors", () => {
       const deadline = Date.now() + 1000;
       while (Date.now() < deadline && connector.getState().workspaces.length === 0) await Bun.sleep(10);
       const { workspaces } = connector.getState();
-      expect(workspaces.map(({ label }) => label)).toEqual(["1", "2", "3", "5", "A", "demo", "3:4", "2:1", "2:2", "2:10"]);
+      expect(workspaces.map(({ label }) => label)).toEqual(["1", "2", "3", "5", "@agent", "@demo", "3:4", "2:1", "2:2", "2:10"]);
       expect(workspaces.filter(({ agent }) => agent).map(({ name }) => name)).toEqual(["agent", "agent-demo"]);
     } finally {
       unsubscribe();
@@ -356,7 +356,7 @@ describe("window manager connectors", () => {
       expect(latest.workspaces.map((w) => [w.name, w.label, w.focused, w.urgent])).toEqual([
         ["1:code", "1", false, true],
         ["2:web", "2", true, false],
-        ["agent", "A", false, false],
+        ["agent", "@agent", false, false],
       ]);
       expect(latest.mode).toBe("resize");
       expect(latest.fullscreen).toBe(true);

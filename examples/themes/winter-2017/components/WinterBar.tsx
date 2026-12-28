@@ -112,9 +112,8 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
                 />
               ))}
               {agentWorkspaces.length > 0 && (
-                <Row align="center" gap={GAP} paddingX={6}>
+                <Row align="center" paddingX={6}>
                   <Divider colors={colors} />
-                  <Icon name="sparkles" size={11} color={colors.accent} />
                 </Row>
               )}
               {agentWorkspaces.map((workspace) => (

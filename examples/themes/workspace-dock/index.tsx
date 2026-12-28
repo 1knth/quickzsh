@@ -13,6 +13,7 @@ export interface DockColors {
   lines: string;
   warning: string;
   accent: string;
+  agent: string;
   onAccent: string;
 }
 
@@ -28,6 +29,7 @@ export const colors: DockColors = {
   lines: "#ffffff24",
   warning: "#ff8f7d",
   accent: "#2f6ea3",
+  agent: "#4fd1a1",
   onAccent: "#ffffff",
 };
 

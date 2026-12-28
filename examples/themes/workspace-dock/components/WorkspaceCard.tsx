@@ -1,4 +1,4 @@
-import { Column, Icon, Image, Row, Stack, Text, type Workspace, type WorkspaceWindow } from "quickzsh";
+import { Box, Column, Icon, Image, Row, Stack, Text, type Workspace, type WorkspaceWindow } from "quickzsh";
 import type { DockColors } from "..";
 
 export const CARD_WIDTH = 92;
@@ -64,9 +64,10 @@ export function WorkspaceCard({
   onFocusWindow: (id: number) => void;
 }) {
   const { label, name, focused, urgent, agent, windows } = workspace;
+  const prefix = agent ? "@" : label;
   const customName = name.startsWith(`${label}:`) ? name.slice(label.length + 1) : undefined;
-  const detail = customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
-  const captionColor = urgent ? colors.warning : focused ? colors.text : colors.mutedText;
+  const detail = agent ? label.slice(1) : customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
+  const captionColor = urgent ? colors.warning : focused || agent ? colors.text : colors.mutedText;
 
   return (
     <Column
@@ -76,7 +77,7 @@ export function WorkspaceCard({
       justify="center"
       gap={5}
       radius={10}
-      background={focused ? colors.accent : "clear"}
+      background={focused ? colors.accent : agent ? colors.card : "clear"}
       hover={{ background: focused ? colors.accent : colors.hover }}
       spring="snappy"
       onClick={onFocus}
@@ -89,17 +90,26 @@ export function WorkspaceCard({
           colors={colors}
           onFocusWindow={onFocusWindow}
         />
-      </Row>
-      <Row align="center" gap={4}>
-        {agent ? (
-          <Icon name="sparkles" size={10.5} color={captionColor} />
-        ) : (
-          <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} tabular>
-            {label}
-          </Text>
+        {agent && windows && windows.length > 0 && (
+          <Box
+            position="absolute"
+            x={17}
+            y={-2}
+            width={9}
+            height={9}
+            radius={4.5}
+            background={colors.agent}
+            borderColor={colors.bar}
+            borderWidth={1}
+          />
         )}
+      </Row>
+      <Row align="center" gap={agent ? -3 : 4}>
+        <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} tabular>
+          {prefix}
+        </Text>
         {detail && (
-          <Text size={11.5} weight="medium" color={captionColor} maxWidth={CARD_WIDTH - 14 - (agent ? 14 : label.length * 7)}>
+          <Text size={11.5} weight="medium" color={captionColor} maxWidth={CARD_WIDTH - 14 - prefix.length * 7}>
             {detail}
           </Text>
         )}
