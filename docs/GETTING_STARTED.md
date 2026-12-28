@@ -292,7 +292,7 @@ This is optional. QuickZsh draws the bars and widgets. A tiling window manager a
 
 - Winter 2017, Home and your own bars can list workspaces and windows.
 - The **Workspace dock** theme joins the picker.
-- Bars hide in full screen, and windows stay clear of a bottom bar without the Accessibility permission for QuickZsh.
+- Bars hide in full screen, and Ring or yabai keeps windows clear of a bottom bar without the Accessibility permission for QuickZsh.
 
 QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is a free, separate app and needs macOS 15 or later:
 
@@ -302,7 +302,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 4. Turn on ring in **System Settings → Privacy & Security → Accessibility**.
 5. Press `Alt+P` and choose **Workspace dock**, or stay on your theme.
 
-`quickzsh doctor` shows whether Ring was found. Ring's own [first keys](https://github.com/1knth/ring-wm#first-keys) cover moving between windows and workspaces.
+`quickzsh doctor` shows which supported window managers (Ring, AeroSpace, yabai) were found. Ring's own [first keys](https://github.com/1knth/ring-wm#first-keys) cover moving between windows and workspaces.
 
 **Using AeroSpace or yabai?** Both are built in and detected automatically when installed. You can also pick **Ring**, **AeroSpace**, **yabai**, or **No WM** (which defaults to the **Taskbar** theme) during onboarding in the Welcome guide, from **Window Manager** in the menu bar icon, or via `quickzsh ctl wm use <id|auto|none>`. For instant updates on workspace changes instead of 1-second polling, add `quickzsh ctl wm refresh` to your WM config (see [Window manager connectors](REFERENCE.md#window-manager-connectors)).
 
@@ -333,7 +333,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
-- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
+- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager that reserves bar space (such as Ring or yabai) is connected.
 - With Ring 0.1, a bottom bar replaces the top and bottom gaps from your Ring config. [Update to Ring 0.2 or later](https://github.com/1knth/ring-wm/releases/latest) to keep your gaps.
 - Windows hide and pass clicks through during both native macOS full-screen Spaces and window-manager full screen (such as Ring's). Add `showInFullscreen` to keep a window visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the display that has the menu bar in System Settings, or `screen="all"` to show it on every display.

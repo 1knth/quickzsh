@@ -3,8 +3,15 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync,
 import { homedir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { Box, Button, Column, Icon, Image, Row, Spacer, Stack, Text } from "../primitives";
-import { useInterval, useState } from "../reconciler";
-import { chooseWindowManager, getWindowManager, readWindowManagerPreference, useWindowManager } from "../wm";
+import { useEffect, useInterval, useRef, useState } from "../reconciler";
+import {
+  chooseWindowManager,
+  getWindowManager,
+  listWindowManagers,
+  readWindowManagerPreference,
+  refreshWindowManagerRegistry,
+  useWindowManager,
+} from "../wm";
 import { Card } from "./Kit";
 import { selectTheme } from "./Themes";
 
@@ -256,7 +263,7 @@ function windowManagerGuide(
             ]),
         {
           text: "Optional: instant updates in ~/.aerospace.toml",
-          copy: 'exec-on-workspace-change = ["/bin/sh", "-c", "quickzsh ctl wm refresh"]',
+          copy: 'exec-on-workspace-change = ["/bin/sh", "-c", "$HOME/.local/bin/quickzsh ctl wm refresh"]',
         },
         { text: "Press Alt+P and choose Workspace dock" },
       ],
@@ -277,7 +284,7 @@ function windowManagerGuide(
             ]),
         {
           text: "Optional: instant updates on space change",
-          copy: 'yabai -m signal --add event=space_changed action="quickzsh ctl wm refresh"',
+          copy: 'yabai -m signal --add event=space_changed action="$HOME/.local/bin/quickzsh ctl wm refresh"',
         },
         { text: "Press Alt+P and choose Workspace dock" },
       ],
@@ -350,23 +357,42 @@ export function Welcome({
   const [wmChoice, setWmChoice] = useState<WindowManagerChoice>(() =>
     initialWmChoice(progress.savedWm, windowManager.id),
   );
+  const installedWms = useRef(
+    listWindowManagers()
+      .filter((connector) => connector.isAvailable())
+      .map((connector) => connector.id)
+      .join(","),
+  );
   const placedWidget = progress.movedWidget && !editing;
   const taskbarSource = progress.hasSingleFileTaskbar ? "taskbar.tsx" : "the taskbar folder";
   const copiedTaskbar = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar";
   const copiedTaskbarFile = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar/index.tsx";
   const close = () => renameSync(file, join(widgetsDir, `_${base}`));
+
+  useEffect(() => {
+    const external = progress.savedWm ?? windowManager.id;
+    if (external === "ring" || external === "aerospace" || external === "yabai" || external === "none") {
+      setWmChoice(external);
+    }
+  }, [progress.savedWm, windowManager.id]);
+
   const selectWm = (choice: WindowManagerChoice) => {
     setWmChoice(choice);
-    chooseWindowManager(choice, wmStateFile);
     if (choice === "none") {
+      chooseWindowManager("none", wmStateFile);
       const hasTaskbar =
         existsSync(join(configDir, "themes", "taskbar")) || existsSync(join(configDir, "themes", "taskbar.tsx"));
       if (hasTaskbar && !selectTheme("taskbar")) {
         mkdirSync(stateDir, { recursive: true });
         writeFileSync(join(stateDir, "active-theme"), "taskbar");
       }
+      setProgress((current) => ({ ...current, savedWm: "none" }));
+      return;
     }
-    setProgress((current) => ({ ...current, savedWm: choice }));
+    if (getWindowManager(choice)?.isAvailable()) {
+      chooseWindowManager(choice, wmStateFile);
+      setProgress((current) => ({ ...current, savedWm: choice }));
+    }
   };
   const wmInstalled = wmChoice !== "none" && Boolean(getWindowManager(wmChoice)?.isAvailable());
   const wmGuide = windowManagerGuide(wmChoice, wmInstalled);
@@ -386,6 +412,14 @@ export function Welcome({
   useInterval(() => {
     const next = readProgress(configDir, stateDir);
     if (next.movedWidget && !placedWidget) setEditing(isEditingLayout());
+    const availableNow = listWindowManagers()
+      .filter((connector) => connector.isAvailable())
+      .map((connector) => connector.id)
+      .join(",");
+    if (availableNow !== installedWms.current) {
+      installedWms.current = availableNow;
+      refreshWindowManagerRegistry();
+    }
     setProgress(next);
   }, 1000);
 

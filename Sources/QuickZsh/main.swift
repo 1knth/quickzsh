@@ -492,7 +492,6 @@ func runDoctor() -> Int32 {
         ("AeroSpace", pathEntries.map { "\($0)/aerospace" } + [
             "/opt/homebrew/bin/aerospace",
             "/usr/local/bin/aerospace",
-            "/Applications/AeroSpace.app/Contents/Resources/aerospace",
         ]),
         ("yabai", pathEntries.map { "\($0)/yabai" } + [
             "/opt/homebrew/bin/yabai",

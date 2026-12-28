@@ -12,6 +12,7 @@ import {
 const DEFAULT_BIN_DIRS = ["/opt/homebrew/bin", "/usr/local/bin"];
 const DEFAULT_POLL_MS = 1000;
 const SCROLL_THROTTLE_MS = 240;
+const COMMAND_TIMEOUT_MS = 5000;
 
 export type CycleDirection = "prev" | "next";
 
@@ -81,12 +82,21 @@ export async function run(binary: string | string[], ...args: string[]): Promise
     const label = Array.isArray(binary) ? binary[0] ?? "command" : binary;
     throw new Error(`${label} not found`);
   }
-  const proc = Bun.spawn([resolved, ...args], { stdout: "pipe", stderr: "pipe" });
-  const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-  if (exitCode !== 0) {
-    throw new Error(`${resolved} exited with ${exitCode}`);
+  const proc = Bun.spawn([resolved, ...args], { stdout: "pipe", stderr: "ignore" });
+  const timer = setTimeout(() => {
+    try {
+      proc.kill();
+    } catch {}
+  }, COMMAND_TIMEOUT_MS);
+  try {
+    const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
+    if (exitCode !== 0) {
+      throw new Error(`${resolved} exited with ${exitCode}`);
+    }
+    return stdout.trim();
+  } finally {
+    clearTimeout(timer);
   }
-  return stdout.trim();
 }
 
 export async function json<T = any>(binary: string | string[], ...args: string[]): Promise<T> {
@@ -155,12 +165,13 @@ export function createWindowManager(
     }
   };
 
-  const invoke = (action: () => unknown, refreshAfter: boolean) => {
+  const invoke = (action: () => unknown, refreshAfter: boolean, onError?: () => void) => {
     if (!isAvailable()) return;
     void (async () => {
       try {
         await action();
       } catch {
+        onError?.();
         return;
       }
       if (refreshAfter) refresh();
@@ -174,8 +185,15 @@ export function createWindowManager(
     const nextKey = top === 0 && bottom === 0 ? "" : `${top}:${bottom}`;
     if (nextKey === appliedSpaceKey) return;
     if (!state.connected && nextKey !== "") return;
+    const previousKey = appliedSpaceKey;
     appliedSpaceKey = nextKey;
-    invoke(() => setSpace(top, bottom), false);
+    invoke(
+      () => setSpace(top, bottom),
+      false,
+      () => {
+        if (appliedSpaceKey === nextKey) appliedSpaceKey = previousKey;
+      },
+    );
   };
 
   const refresh = () => {
@@ -195,8 +213,9 @@ export function createWindowManager(
         if (gen !== generation) return;
         emit(EMPTY_WINDOW_MANAGER_STATE);
       } finally {
+        if (gen !== generation) return;
         refreshing = false;
-        if (refreshQueued && started && gen === generation) {
+        if (refreshQueued && started) {
           refreshQueued = false;
           refresh();
         }
@@ -207,6 +226,7 @@ export function createWindowManager(
   const stop = () => {
     started = false;
     generation += 1;
+    refreshing = false;
     refreshQueued = false;
     if (pollTimer) {
       clearInterval(pollTimer);

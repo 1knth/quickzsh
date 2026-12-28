@@ -28,7 +28,7 @@ const connectorSubs = new Map<
   { listeners: Set<(state: WindowManagerState) => void>; unsub: () => void }
 >();
 let preferredId: string | null = null;
-let preferenceExplicit = false;
+let preferenceLoaded = false;
 
 function subscribeConnector(
   connector: WindowManagerConnector,
@@ -91,9 +91,23 @@ export function unregisterWindowManager(id: string) {
 }
 
 export function setWindowManager(id: string | null) {
-  preferenceExplicit = id !== null;
+  preferenceLoaded = true;
   if (preferredId === id) return;
   preferredId = id;
+  notifyRegistry();
+}
+
+export function loadWindowManagerPreference(stateFile = ACTIVE_WM_FILE): string | null {
+  const saved = readWindowManagerPreference(stateFile);
+  preferenceLoaded = true;
+  if (preferredId !== saved) {
+    preferredId = saved;
+    notifyRegistry();
+  }
+  return saved;
+}
+
+export function refreshWindowManagerRegistry() {
   notifyRegistry();
 }
 
@@ -150,10 +164,14 @@ export function subscribeWindowManagerRegistry(listener: () => void): () => void
 }
 
 export function getWindowManager(id?: string): WindowManagerConnector | null {
-  const targetId = id ?? preferredId;
-  if (targetId === "none") return null;
-  if (targetId) {
-    return connectors.find((connector) => connector.id === targetId) ?? null;
+  if (id === "none") return null;
+  if (id) {
+    return connectors.find((connector) => connector.id === id) ?? null;
+  }
+  if (preferredId === "none") return null;
+  if (preferredId) {
+    const preferred = connectors.find((connector) => connector.id === preferredId);
+    if (preferred?.isAvailable()) return preferred;
   }
   return connectors.find((connector) => connector.isAvailable()) ?? null;
 }
@@ -176,7 +194,8 @@ export function refreshWindowManager(id?: string): boolean {
 }
 
 export function useFullscreenSync(stateFile = ACTIVE_WM_FILE) {
-  if (!preferenceExplicit) {
+  if (!preferenceLoaded) {
+    preferenceLoaded = true;
     const saved = readWindowManagerPreference(stateFile);
     if (saved) preferredId = saved;
   }
@@ -200,8 +219,10 @@ export function useFullscreenSync(stateFile = ACTIVE_WM_FILE) {
     }
     if (command === "use") {
       if (!target) return "usage: quickzsh ctl wm use <id|auto|none>";
-      if (target !== "none" && target !== "auto" && !connectors.some((item) => item.id === target)) {
-        return `unknown window manager: ${target}`;
+      if (target !== "none" && target !== "auto") {
+        const match = connectors.find((item) => item.id === target);
+        if (!match) return `unknown window manager: ${target}`;
+        if (!match.isAvailable()) return `${target} is not installed`;
       }
       chooseWindowManager(target === "auto" ? null : target, stateFile);
       return getWindowManager()?.id ?? "none";
@@ -267,11 +288,12 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
 
 export function useReservedBottom(height: number): boolean {
   const wm = useWindowManager();
+  const connector = getWindowManager();
   useEffect(() => {
     wm.setSpace(0, height);
     return () => wm.setSpace(0, 0);
   }, [height, wm.id]);
-  return !wm.connected;
+  return !(wm.connected && Boolean(connector?.setSpace));
 }
 
 export { aerospaceConnector, createAeroSpaceConnector, type AeroSpaceConnectorOptions } from "./aerospace";

@@ -221,10 +221,10 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 When a window manager reports full screen, QuickZsh hides surfaces with `showInFullscreen` off automatically—no manual `wm.fullscreen` check is needed in custom bars or widgets.
 
-AeroSpace and yabai work out of the box with 1-second polling while a bar is mounted. For instant updates on workspace or window changes, trigger `quickzsh ctl wm refresh` from your WM config:
+AeroSpace and yabai work out of the box with 1-second polling while a bar is mounted. For instant updates on workspace or window changes, trigger `quickzsh ctl wm refresh` from your WM config (using `$HOME/.local/bin/quickzsh` so GUI-launched WMs find the CLI):
 
-- **AeroSpace** (`aerospace.toml`): `exec-on-workspace-change = ["/bin/sh", "-c", "quickzsh ctl wm refresh"]`
-- **yabai** (`.yabairc`): `yabai -m signal --add event=space_changed action="quickzsh ctl wm refresh"`
+- **AeroSpace** (`aerospace.toml`): `exec-on-workspace-change = ["/bin/sh", "-c", "$HOME/.local/bin/quickzsh ctl wm refresh"]` (for bottom bar spacing, QuickZsh falls back to Accessibility `reserveSpace`, or set `gaps.outer.bottom` in `aerospace.toml`)
+- **yabai** (`.yabairc`): `yabai -m signal --add event=space_changed action="$HOME/.local/bin/quickzsh ctl wm refresh"`
 
 To connect another window manager in `shell.tsx`:
 

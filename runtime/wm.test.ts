@@ -16,6 +16,7 @@ import {
   handleMessage,
   json,
   listWindowManagers,
+  loadWindowManagerPreference,
   readWindowManagerPreference,
   refreshWindowManager,
   registerWindowManager,
@@ -29,6 +30,7 @@ import {
   unmount,
   unregisterWindowManager,
   useFullscreenSync,
+  useReservedBottom,
   useWindowManager,
   yabaiConnector,
   type RuntimeMessage,
@@ -428,6 +430,10 @@ if [ "$1" = "list" ]; then
   echo '[{"name":"1","focused":true},{"name":"2","focused":false}]'
   exit 0
 fi
+if [ "$1" = "-m" ] && [ "$2" = "config" ] && [ "$3" = "external_bar" ] && [ -z "$4" ]; then
+  echo 'main:32:0'
+  exit 0
+fi
 echo "$*" >> "${logFile}"
 `,
       );
@@ -557,15 +563,20 @@ echo "$*" >> "${logFile}"
     try {
       const first = makeMockConnector("wm-one", "WM One", { ...EMPTY_WINDOW_MANAGER_STATE, connected: true });
       const second = makeMockConnector("wm-two", "WM Two", { ...EMPTY_WINDOW_MANAGER_STATE, connected: true });
+      const absent = makeMockConnector("wm-absent", "WM Absent", EMPTY_WINDOW_MANAGER_STATE, false);
       registerWindowManager(first.connector);
       registerWindowManager(second.connector);
+      registerWindowManager(absent.connector);
 
       chooseWindowManager("wm-two", stateFile);
       expect(readWindowManagerPreference(stateFile)).toBe("wm-two");
       expect(getWindowManagerPreference()).toBe("wm-two");
       expect(getWindowManager()?.id).toBe("wm-two");
 
-      setWindowManager(null);
+      setWindowManager("wm-absent");
+      expect(getWindowManager()?.id).not.toBe("wm-absent");
+
+      loadWindowManagerPreference(stateFile);
       const messages: RuntimeMessage[] = [];
       function Host() {
         useFullscreenSync(stateFile);
@@ -589,6 +600,7 @@ echo "$*" >> "${logFile}"
       await handleMessage({ type: "ctl", surfaceId: "wm", args: ["list"], requestId: "list-1" });
       await handleMessage({ type: "ctl", surfaceId: "wm", args: ["use", "none"], requestId: "use-none" });
       await handleMessage({ type: "ctl", surfaceId: "wm", args: ["use", "wm-one"], requestId: "use-one" });
+      await handleMessage({ type: "ctl", surfaceId: "wm", args: ["use", "wm-absent"], requestId: "use-absent" });
       await handleMessage({ type: "ctl", surfaceId: "wm", args: ["use", "missing"], requestId: "use-bad" });
       await flush();
 
@@ -600,6 +612,11 @@ echo "$*" >> "${logFile}"
       expect(listReply.output).toContain("  none: None");
       expect(messages).toContainEqual({ type: "ctlReply", requestId: "use-none", output: "none" });
       expect(messages).toContainEqual({ type: "ctlReply", requestId: "use-one", output: "wm-one" });
+      expect(messages).toContainEqual({
+        type: "ctlReply",
+        requestId: "use-absent",
+        output: "wm-absent is not installed",
+      });
       expect(messages).toContainEqual({
         type: "ctlReply",
         requestId: "use-bad",
@@ -618,6 +635,55 @@ echo "$*" >> "${logFile}"
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("useReservedBottom stays true when the connected WM does not implement setSpace", async () => {
+    const noSpace = makeMockConnector("no-space", "NoSpace", { ...EMPTY_WINDOW_MANAGER_STATE, connected: true });
+    registerWindowManager(noSpace.connector);
+    setWindowManager("no-space");
+    let reserve = false;
+    function Bar() {
+      reserve = useReservedBottom(30);
+      return jsx(Surface, { id: "bar", children: jsx(Text, { children: String(reserve) }) });
+    }
+    render(jsx(Bar, {}), () => {});
+    await flush();
+    expect(reserve).toBe(true);
+  });
+
+  test("re-subscribing while an earlier refresh is still in flight still runs a fresh read", async () => {
+    let releaseFirst!: () => void;
+    let calls = 0;
+    const connector = createWindowManager(
+      { name: "Slow WM", isAvailable: () => true, pollMs: 0 },
+      async () => {
+        calls += 1;
+        if (calls === 1) {
+          await new Promise<void>((resolve) => {
+            releaseFirst = resolve;
+          });
+          return { workspaces: [{ name: "stale", focused: true }] };
+        }
+        return { workspaces: [{ name: "fresh", focused: true }] };
+      },
+      { focusWorkspace: () => {} },
+    );
+
+    const unsub1 = connector.subscribe(() => {});
+    await Bun.sleep(10);
+    unsub1();
+
+    let latest = connector.getState();
+    const unsub2 = connector.subscribe((state) => {
+      latest = state;
+    });
+    await Bun.sleep(20);
+    releaseFirst();
+    await Bun.sleep(20);
+
+    expect(calls).toBe(2);
+    expect(latest.workspaces.map((w) => w.name)).toEqual(["fresh"]);
+    unsub2();
   });
 
   test("aerospace connector stays inert when absent and parses state and commands when available", async () => {
@@ -644,14 +710,18 @@ case "$1" in
     if [ "$2" = "--all" ]; then
       echo '[{"window-id":101,"app-name":"Terminal","app-pid":410,"workspace":"1"},{"window-id":102,"app-name":"Browser","app-pid":420,"workspace":"2"}]'
     else
-      echo '[{"window-id":101,"window-parent-container-layout":"v_tiles"}]'
+      echo '[{"window-id":101,"window-parent-container-layout":"v_tiles","window-is-fullscreen":true}]'
     fi
     ;;
   list-modes)
     cat "${modeFile}"
     ;;
   *)
-    echo "$*" >> "${logFile}"
+    if [ "$1" = "-m" ] && [ "$2" = "config" ] && [ "$3" = "external_bar" ] && [ -z "$4" ]; then
+  echo 'main:32:0'
+  exit 0
+fi
+echo "$*" >> "${logFile}"
     ;;
 esac
 `,
@@ -672,6 +742,7 @@ esac
 
       expect(latest.connected).toBe(true);
       expect(latest.mode).toBe("service");
+      expect(latest.fullscreen).toBe(true);
       expect(latest.layout).toBe("rows");
       expect(latest.workspaces).toEqual([
         {
@@ -704,7 +775,7 @@ esac
       expect(latest.mode).toBeNull();
       const commands = readFileSync(logFile, "utf8").trim().split("\n");
       expect(commands).toContain("workspace 2");
-      expect(commands).toContain("workspace --wrap-around next");
+      expect(commands).toContain("workspace --no-stdin --wrap-around next");
       expect(commands).toContain("focus --window-id 102");
       expect(commands).toContain("layout h_accordion");
       expect(commands).toContain("fullscreen");
@@ -739,6 +810,10 @@ if [ "$1" = "-m" ] && [ "$2" = "query" ] && [ "$3" = "--spaces" ]; then
 fi
 if [ "$1" = "-m" ] && [ "$2" = "query" ] && [ "$3" = "--windows" ]; then
   echo '[{"id":11,"pid":501,"app":"Editor","title":"main.ts","space":1,"has-focus":false,"has-fullscreen-zoom":false,"is-minimized":false,"is-hidden":false,"stack-index":1},{"id":12,"pid":502,"app":"Terminal","title":"zsh","space":1,"has-focus":true,"has-fullscreen-zoom":true,"is-minimized":false,"is-hidden":false,"stack-index":2},{"id":13,"pid":503,"app":"Hidden","title":"x","space":2,"has-focus":false,"has-fullscreen-zoom":false,"is-minimized":true,"is-hidden":false,"stack-index":0}]'
+  exit 0
+fi
+if [ "$1" = "-m" ] && [ "$2" = "config" ] && [ "$3" = "external_bar" ] && [ -z "$4" ]; then
+  echo 'main:32:0'
   exit 0
 fi
 echo "$*" >> "${logFile}"
@@ -800,8 +875,8 @@ echo "$*" >> "${logFile}"
       await Bun.sleep(80);
 
       const commands = readFileSync(logFile, "utf8").trim().split("\n");
-      expect(commands).toContain("-m config external_bar all:0:30");
-      expect(commands).toContain("-m config external_bar off:0:0");
+      expect(commands).toContain("-m config external_bar main:32:30");
+      expect(commands).toContain("-m config external_bar main:32:0");
       expect(commands).toContain("-m space --focus 1");
       expect(commands).toContain("-m space --focus prev");
       expect(commands).toContain("-m window --focus 11");

@@ -18,9 +18,8 @@ interface AeroSpaceWindowRow {
   "app-pid"?: number;
   workspace?: string;
   "window-parent-container-layout"?: string;
+  "window-is-fullscreen"?: boolean;
 }
-
-const AEROSPACE_BINS = ["aerospace", "/Applications/AeroSpace.app/Contents/Resources/aerospace"];
 
 const LAYOUT_COMMANDS: Record<WindowLayout, string> = {
   columns: "h_tiles",
@@ -36,7 +35,7 @@ function parseLayout(raw?: string): WindowLayout | undefined {
 }
 
 export function createAeroSpaceConnector(options: AeroSpaceConnectorOptions = {}): WindowManagerConnector {
-  const binary = options.binPath ?? AEROSPACE_BINS;
+  const binary = options.binPath ?? "aerospace";
 
   const wm = {
     name: "AeroSpace",
@@ -67,9 +66,19 @@ export function createAeroSpaceConnector(options: AeroSpaceConnectorOptions = {}
         "list-windows",
         "--focused",
         "--format",
-        "%{window-id}%{window-parent-container-layout}",
+        "%{window-id}%{window-parent-container-layout}%{window-is-fullscreen}",
         "--json",
       )
+        .catch(() =>
+          json<AeroSpaceWindowRow[]>(
+            binary,
+            "list-windows",
+            "--focused",
+            "--format",
+            "%{window-id}%{window-parent-container-layout}",
+            "--json",
+          ),
+        )
         .catch(() => json<AeroSpaceWindowRow[]>(binary, "list-windows", "--focused", "--json"))
         .catch((): AeroSpaceWindowRow[] => []),
       run(binary, "list-modes", "--current").catch(() => ""),
@@ -98,13 +107,17 @@ export function createAeroSpaceConnector(options: AeroSpaceConnectorOptions = {}
         windows: windowsByWorkspace.get(ws.workspace) ?? [],
       })),
       mode: mode && mode !== "main" ? mode : null,
+      fullscreen: Boolean(focusedWindow?.["window-is-fullscreen"]),
       layout: parseLayout(focusedWindow?.["window-parent-container-layout"]),
     };
   }
 
   const actions = {
     focusWorkspace: (name: string) => run(binary, "workspace", name),
-    cycleWorkspace: (direction: CycleDirection) => run(binary, "workspace", "--wrap-around", direction),
+    cycleWorkspace: (direction: CycleDirection) =>
+      run(binary, "workspace", "--no-stdin", "--wrap-around", direction).catch(() =>
+        run(binary, "workspace", "--wrap-around", direction),
+      ),
     focusWindow: (id: number) => run(binary, "focus", "--window-id", String(id)),
     setLayout: (layout: WindowLayout) => run(binary, "layout", LAYOUT_COMMANDS[layout]),
     toggleFullscreen: () => run(binary, "fullscreen"),

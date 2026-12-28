@@ -126,9 +126,13 @@ export function WorkspaceDock({
         {!wm.connected ? (
           <Notice
             message={`${name} isn't running`}
-            button={`Open ${name}`}
+            button={wm.id === "yabai" ? "Start yabai" : `Open ${name}`}
             colors={colors}
-            onClick={() => Bun.spawn(["open", "-a", name])}
+            onClick={() =>
+              wm.id === "yabai"
+                ? Bun.spawn(["/bin/sh", "-c", 'PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" yabai --start-service'])
+                : Bun.spawn(["open", "-a", name])
+            }
           />
         ) : mode ? (
           <Notice

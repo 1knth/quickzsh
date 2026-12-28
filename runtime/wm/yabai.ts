@@ -28,8 +28,24 @@ interface YabaiWindow {
   "stack-index"?: number;
 }
 
+interface ExternalBarConfig {
+  mode: string;
+  top: number;
+  bottom: number;
+  raw: string;
+}
+
+function parseExternalBar(raw: string): ExternalBarConfig {
+  const parts = raw.trim().split(":");
+  const mode = parts[0] || "off";
+  const top = Number.parseInt(parts[1] ?? "0", 10) || 0;
+  const bottom = Number.parseInt(parts[2] ?? "0", 10) || 0;
+  return { mode, top, bottom, raw: `${mode}:${top}:${bottom}` };
+}
+
 export function createYabaiConnector(options: YabaiConnectorOptions = {}): WindowManagerConnector {
   const binary = options.binPath ?? "yabai";
+  let originalExternalBar: ExternalBarConfig | null = null;
 
   const wm = {
     name: "yabai",
@@ -98,8 +114,22 @@ export function createYabaiConnector(options: YabaiConnectorOptions = {}): Windo
       run(binary, "-m", "window", "--focus", direction === "prev" ? "stack.prev" : "stack.next"),
     setLayout: (layout: WindowLayout) => run(binary, "-m", "space", "--layout", layout === "tabbed" ? "stack" : "bsp"),
     toggleFullscreen: () => run(binary, "-m", "window", "--toggle", "zoom-fullscreen"),
-    setSpace: (top: number, bottom: number) =>
-      run(binary, "-m", "config", "external_bar", top > 0 || bottom > 0 ? `all:${top}:${bottom}` : "off:0:0"),
+    setSpace: async (top: number, bottom: number) => {
+      if (!originalExternalBar) {
+        const current = await run(binary, "-m", "config", "external_bar").catch(() => "off:0:0");
+        originalExternalBar = parseExternalBar(current);
+      }
+      if (top === 0 && bottom === 0) {
+        const restore = originalExternalBar.raw;
+        originalExternalBar = null;
+        await run(binary, "-m", "config", "external_bar", restore);
+        return;
+      }
+      const mode = originalExternalBar.mode === "off" ? "all" : originalExternalBar.mode;
+      const mergedTop = Math.max(originalExternalBar.top, top);
+      const mergedBottom = Math.max(originalExternalBar.bottom, bottom);
+      await run(binary, "-m", "config", "external_bar", `${mode}:${mergedTop}:${mergedBottom}`);
+    },
   };
 
   return createWindowManager(wm, read, actions);
