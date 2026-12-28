@@ -1,4 +1,5 @@
 import {
+  Box,
   Column,
   getWindowManager,
   Icon,
@@ -69,6 +70,8 @@ export function WorkspaceDock({
   colors: DockColors;
 }) {
   const wm = useWindowManager();
+  const userWorkspaces = wm.workspaces.filter((workspace) => !workspace.agent);
+  const agentWorkspaces = wm.workspaces.filter((workspace) => workspace.agent);
   const connector = wm.id ? getWindowManager(wm.id) : null;
   const canSetLayout = Boolean(connector?.setLayout);
   const canToggleFullscreen = Boolean(connector?.toggleFullscreen);
@@ -96,7 +99,8 @@ export function WorkspaceDock({
 
   const appPaths = new Map(apps.map(({ pid, path }) => [pid, path]));
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
-  const cardsWidth = wm.workspaces.length * (CARD_WIDTH + GAP);
+  const agentDividerWidth = agentWorkspaces.length > 0 ? 1 + GAP : 0;
+  const cardsWidth = wm.workspaces.length * (CARD_WIDTH + GAP) + agentDividerWidth;
   const arrangeWidth = canArrange ? BUTTON_WIDTH + GAP : 0;
   const dockWidth = PADDING * 2 + cardsWidth + arrangeWidth + BUTTON_WIDTH;
   const arrangeCenter = (screenWidth - dockWidth) / 2 + PADDING + cardsWidth + BUTTON_WIDTH / 2;
@@ -143,7 +147,18 @@ export function WorkspaceDock({
           />
         ) : (
           <Row height={DOCK_HEIGHT} align="center" gap={GAP} paddingX={PADDING} onScroll={wm.cycleWorkspace}>
-            {wm.workspaces.map((workspace) => (
+            {userWorkspaces.map((workspace) => (
+              <WorkspaceCard
+                key={workspace.name}
+                workspace={workspace}
+                appPaths={appPaths}
+                colors={colors}
+                onFocus={() => wm.focusWorkspace(workspace.name)}
+                onFocusWindow={wm.focusWindow}
+              />
+            ))}
+            {agentWorkspaces.length > 0 && <Box width={1} height={CARD_HEIGHT - 16} background={colors.lines} />}
+            {agentWorkspaces.map((workspace) => (
               <WorkspaceCard
                 key={workspace.name}
                 workspace={workspace}

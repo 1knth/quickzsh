@@ -11,6 +11,7 @@ export interface Workspace {
   focused: boolean;
   visible: boolean;
   urgent: boolean;
+  agent?: boolean;
   windows?: WorkspaceWindow[];
 }
 

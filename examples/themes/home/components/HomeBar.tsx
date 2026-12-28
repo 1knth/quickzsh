@@ -15,6 +15,7 @@ import {
   useState,
   useSystemStats,
   useWindowManager,
+  type Workspace,
 } from "quickzsh";
 import type { HomeColors } from "..";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
@@ -22,9 +23,50 @@ import { ControlCenter } from "./ControlCenter";
 
 const WORKSPACE_WIDTH = 26;
 
+function WorkspaceButton({
+  workspace: { label, focused, urgent, agent },
+  height,
+  colors,
+  onClick,
+}: {
+  workspace: Workspace;
+  height: number;
+  colors: HomeColors;
+  onClick: () => void;
+}) {
+  const isNamedAgent = agent && label.length > 2;
+  return (
+    <Row
+      width={isNamedAgent ? undefined : WORKSPACE_WIDTH}
+      height={height}
+      paddingX={isNamedAgent ? 6 : 0}
+      align="center"
+      justify="center"
+      opacity={focused || urgent ? 1 : 0.65}
+      hover={{ opacity: 1 }}
+      onClick={onClick}
+    >
+      <Text
+        size={12.5}
+        weight={focused ? "semibold" : "medium"}
+        color={urgent ? colors.warning : agent && focused ? colors.accent : colors.text}
+        maxWidth={90}
+        tabular
+      >
+        {label}
+      </Text>
+      {urgent && !isNamedAgent && (
+        <Box position="absolute" x={18} y={6} width={5} height={5} radius={2.5} background={colors.warning} />
+      )}
+    </Row>
+  );
+}
+
 export function HomeBar({ height = 30, colors }: { height?: number; colors: HomeColors }) {
   const keepWindowsClear = useReservedBottom(height);
   const wm = useWindowManager();
+  const userWorkspaces = wm.workspaces.filter((workspace) => !workspace.agent);
+  const agentWorkspaces = wm.workspaces.filter((workspace) => workspace.agent);
   const { name: app } = useFrontApp();
   const stats = useSystemStats();
   const battery = useBattery();
@@ -33,7 +75,7 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
   const { now } = useClock(60_000);
   const [open, setOpen] = useState(false);
 
-  const focusedIndex = wm.workspaces.findIndex((workspace) => workspace.focused);
+  const focusedIndex = userWorkspaces.findIndex((workspace) => workspace.focused);
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
   return (
@@ -69,29 +111,29 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
                     spring="snappy"
                   />
                 )}
-                {wm.workspaces.map((workspace) => (
-                  <Row
+                {userWorkspaces.map((workspace) => (
+                  <WorkspaceButton
                     key={workspace.name}
-                    width={WORKSPACE_WIDTH}
+                    workspace={workspace}
                     height={height}
-                    align="center"
-                    justify="center"
-                    opacity={workspace.focused || workspace.urgent ? 1 : 0.65}
-                    hover={{ opacity: 1 }}
+                    colors={colors}
                     onClick={() => wm.focusWorkspace(workspace.name)}
-                  >
-                    <Text
-                      size={12.5}
-                      weight={workspace.focused ? "semibold" : "medium"}
-                      color={workspace.urgent ? colors.warning : colors.text}
-                      tabular
-                    >
-                      {workspace.label}
-                    </Text>
-                    {workspace.urgent && (
-                      <Box position="absolute" x={18} y={6} width={5} height={5} radius={2.5} background={colors.warning} />
-                    )}
+                  />
+                ))}
+                {agentWorkspaces.length > 0 && (
+                  <Row height={height} align="center" gap={8} paddingLeft={6} paddingRight={4}>
+                    <Box width={1} height={14} background={colors.lines} />
+                    <Icon name="sparkles" size={11.5} weight="semibold" color={colors.accent} />
                   </Row>
+                )}
+                {agentWorkspaces.map((workspace) => (
+                  <WorkspaceButton
+                    key={workspace.name}
+                    workspace={workspace}
+                    height={height}
+                    colors={colors}
+                    onClick={() => wm.focusWorkspace(workspace.name)}
+                  />
                 ))}
               </Row>
             )}

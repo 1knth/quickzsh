@@ -668,6 +668,62 @@ describe("themes", () => {
     }
   });
 
+  test("bars list agent workspaces after yours, behind a sparkles icon", async () => {
+    const calls: string[] = [];
+    const workspace = { focused: false, visible: false, urgent: false, windows: [] };
+    const state: WindowManagerState = {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+      workspaces: [
+        { ...workspace, name: "agent-demo", label: "demo", agent: true },
+        { ...workspace, name: "1", label: "1", focused: true },
+        { ...workspace, name: "2", label: "2" },
+      ],
+    };
+    registerWindowManager({
+      id: "agent-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => state,
+      subscribe: (listener) => {
+        listener(state);
+        return () => {};
+      },
+      focusWorkspace: (name) => calls.push(name),
+    });
+    setWindowManager("agent-wm");
+    const bars = [
+      { bar: jsx(HomeBar, { colors: home.colors }), agentText: "demo" },
+      { bar: jsx(FloatBar, { colors: float.colors }), agentText: "demo" },
+      { bar: jsx(WinterBar, { colors: winter.colors }), agentText: "demo" },
+      { bar: jsx(WorkspaceDock, { colors: workspaceDock.colors }), agentText: "Empty" },
+    ];
+    try {
+      for (const { bar, agentText } of bars) {
+        const messages: RuntimeMessage[] = [];
+        render(bar, (message) => messages.push(message));
+        await flush();
+        const surface = lastCommit(messages)!.surfaces[0]!;
+        const shown: string[] = [];
+        let agentButton: UINode | undefined;
+        const visit = (node: UINode) => {
+          const text = node.text ?? node.name;
+          if (text === "1" || text === "2" || text === "sparkles") shown.push(text);
+          if (node.onClick && hasText(node, agentText)) agentButton = node;
+          node.children?.forEach(visit);
+        };
+        visit(surface.root!);
+        expect(shown).toEqual(["1", "2", "sparkles"]);
+        await handleMessage({ type: "event", surfaceId: surface.id, handlerId: agentButton!.onClick! });
+        unmount();
+      }
+      expect(calls).toEqual(["agent-demo", "agent-demo", "agent-demo", "agent-demo"]);
+    } finally {
+      unmount();
+      unregisterWindowManager("agent-wm");
+    }
+  });
+
   test("Winter clock lists the week across a month and year change", () => {
     expect(weekOf(new Date(2026, 11, 31)).map((day) => day.getDate())).toEqual([27, 28, 29, 30, 31, 1, 2]);
     expect(weekOf(new Date(2027, 0, 3)).map((day) => day.getDate())).toEqual([3, 4, 5, 6, 7, 8, 9]);

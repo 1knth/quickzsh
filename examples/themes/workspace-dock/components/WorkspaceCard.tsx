@@ -63,7 +63,7 @@ export function WorkspaceCard({
   onFocus: () => void;
   onFocusWindow: (id: number) => void;
 }) {
-  const { label, name, focused, urgent, windows } = workspace;
+  const { label, name, focused, urgent, agent, windows } = workspace;
   const customName = name.startsWith(`${label}:`) ? name.slice(label.length + 1) : undefined;
   const detail = customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
   const captionColor = urgent ? colors.warning : focused ? colors.text : colors.mutedText;
@@ -91,11 +91,15 @@ export function WorkspaceCard({
         />
       </Row>
       <Row align="center" gap={4}>
-        <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} tabular>
-          {label}
-        </Text>
+        {agent ? (
+          <Icon name="sparkles" size={10.5} color={captionColor} />
+        ) : (
+          <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} tabular>
+            {label}
+          </Text>
+        )}
         {detail && (
-          <Text size={11.5} weight="medium" color={captionColor} maxWidth={CARD_WIDTH - 14 - label.length * 7}>
+          <Text size={11.5} weight="medium" color={captionColor} maxWidth={CARD_WIDTH - 14 - (agent ? 14 : label.length * 7)}>
             {detail}
           </Text>
         )}

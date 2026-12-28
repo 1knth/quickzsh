@@ -1,4 +1,5 @@
 import {
+  Box,
   Icon,
   Path,
   Row,
@@ -17,6 +18,7 @@ import {
   useSystemStats,
   useWindowManager,
   type Child,
+  type Workspace,
 } from "quickzsh";
 import type { FloatColors } from "..";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
@@ -85,10 +87,46 @@ function CpuSparkline({ history, colors }: { history: number[]; colors: FloatCol
   );
 }
 
+function WorkspaceButton({
+  workspace: { label, focused, urgent },
+  colors,
+  onClick,
+}: {
+  workspace: Workspace;
+  colors: FloatColors;
+  onClick: () => void;
+}) {
+  const isShort = label.length <= 2;
+  return (
+    <Stack
+      width={isShort ? (focused ? 28 : 22) : undefined}
+      height={18}
+      paddingX={isShort ? 0 : 6}
+      radius={5}
+      background={focused ? colors.accent : "clear"}
+      hover={{ background: focused ? colors.accent : colors.hover }}
+      spring="snappy"
+      onClick={onClick}
+    >
+      <Text
+        size={11.5}
+        weight="semibold"
+        color={focused ? colors.badgeText : urgent ? colors.warning : colors.text}
+        maxWidth={90}
+        tabular
+      >
+        {label}
+      </Text>
+    </Stack>
+  );
+}
+
 export function FloatBar({ colors }: { colors: FloatColors }) {
   const { menuBarHeight } = useScreen();
   const height = Math.max(28, menuBarHeight || 32);
   const wm = useWindowManager();
+  const userWorkspaces = wm.workspaces.filter((workspace) => !workspace.agent);
+  const agentWorkspaces = wm.workspaces.filter((workspace) => workspace.agent);
   const { name: app } = useFrontApp();
   const stats = useSystemStats();
   const audio = useAudio();
@@ -145,26 +183,27 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                 borderWidth={1}
                 onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}
               >
-                {wm.workspaces.map(({ name, label, focused, urgent }) => (
-                  <Stack
-                    key={name}
-                    width={focused ? 28 : 22}
-                    height={18}
-                    radius={5}
-                    background={focused ? colors.accent : "clear"}
-                    hover={{ background: focused ? colors.accent : colors.hover }}
-                    spring="snappy"
-                    onClick={() => wm.focusWorkspace(name)}
-                  >
-                    <Text
-                      size={11.5}
-                      weight="semibold"
-                      color={focused ? colors.badgeText : urgent ? colors.warning : colors.text}
-                      tabular
-                    >
-                      {label}
-                    </Text>
-                  </Stack>
+                {userWorkspaces.map((workspace) => (
+                  <WorkspaceButton
+                    key={workspace.name}
+                    workspace={workspace}
+                    colors={colors}
+                    onClick={() => wm.focusWorkspace(workspace.name)}
+                  />
+                ))}
+                {agentWorkspaces.length > 0 && (
+                  <Row align="center" gap={5} paddingX={5}>
+                    <Box width={1} height={12} background={colors.lines} />
+                    <Icon name="sparkles" size={10.5} weight="semibold" color={colors.accent} />
+                  </Row>
+                )}
+                {agentWorkspaces.map((workspace) => (
+                  <WorkspaceButton
+                    key={workspace.name}
+                    workspace={workspace}
+                    colors={colors}
+                    onClick={() => wm.focusWorkspace(workspace.name)}
+                  />
                 ))}
               </Row>
             )}

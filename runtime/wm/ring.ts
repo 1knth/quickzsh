@@ -24,6 +24,7 @@ const EVENT_MODE = 0x80000002;
 const EVENT_WINDOW = 0x80000003;
 const EVENT_BINDING = 0x80000005;
 const AGENT_WORKSPACE = "agent";
+const AGENT_SLOT_PREFIX = "agent-";
 
 const LAYOUT_NAMES: Record<WindowLayout, string> = {
   columns: "splith",
@@ -218,11 +219,15 @@ function readWorkspaceName(name: string, num?: number) {
   if (onLaterMonitor && Number(onLaterMonitor[1]) >= 2) {
     return { monitor: Number(onLaterMonitor[1]), number: Number(onLaterMonitor[2]), label: onLaterMonitor[0] };
   }
+  if (name === AGENT_WORKSPACE) return { monitor: 1, number: 999, label: "A", agent: true };
+  if (name.startsWith(AGENT_SLOT_PREFIX)) {
+    return { monitor: 1, number: 999, label: name.slice(AGENT_SLOT_PREFIX.length), agent: true };
+  }
   const number = num ?? Number.parseInt(name, 10);
   return {
     monitor: 1,
     number: number >= 0 ? number : 999,
-    label: name === AGENT_WORKSPACE ? "A" : name.split(":")[0]!,
+    label: name.split(":")[0]!,
   };
 }
 
@@ -391,7 +396,7 @@ class RingConnector implements WindowManagerConnector {
       const firstMonitors = new Map<string, number>();
       for (const item of data) {
         if (!item || typeof item !== "object" || typeof item.name !== "string") continue;
-        const { monitor, number, label } = readWorkspaceName(item.name, item.num);
+        const { monitor, number, label, agent } = readWorkspaceName(item.name, item.num);
         const output = item.output ?? "";
         firstMonitors.set(output, Math.min(monitor, firstMonitors.get(output) ?? monitor));
         entries.push({
@@ -404,6 +409,7 @@ class RingConnector implements WindowManagerConnector {
             focused: Boolean(item.focused),
             visible: Boolean(item.visible),
             urgent: Boolean(item.urgent),
+            agent,
             windows: this.workspaceWindows.get(item.name),
           },
         });

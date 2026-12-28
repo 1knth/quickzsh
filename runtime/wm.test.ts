@@ -231,7 +231,7 @@ describe("window manager connectors", () => {
       unix: socketPath,
       socket: {
         open(socket) {
-          const workspaces = [...on("Dell", ["2:10", "2:2", "2:1:mail"]), ...on("Built-in", ["5", "1", "2", "3:4", "3:code"])];
+          const workspaces = [...on("Dell", ["2:10", "2:2", "2:1:mail"]), ...on("Built-in", ["agent-demo", "5", "1", "agent", "2", "3:4", "3:code"])];
           socket.write(encodeFrame(GET_WORKSPACES, workspaces));
         },
         data() {},
@@ -242,7 +242,9 @@ describe("window manager connectors", () => {
     try {
       const deadline = Date.now() + 1000;
       while (Date.now() < deadline && connector.getState().workspaces.length === 0) await Bun.sleep(10);
-      expect(connector.getState().workspaces.map(({ label }) => label)).toEqual(["1", "2", "3", "5", "3:4", "2:1", "2:2", "2:10"]);
+      const { workspaces } = connector.getState();
+      expect(workspaces.map(({ label }) => label)).toEqual(["1", "2", "3", "5", "A", "demo", "3:4", "2:1", "2:2", "2:10"]);
+      expect(workspaces.filter(({ agent }) => agent).map(({ name }) => name)).toEqual(["agent", "agent-demo"]);
     } finally {
       unsubscribe();
       server.stop(true);

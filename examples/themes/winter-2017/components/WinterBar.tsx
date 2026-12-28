@@ -67,6 +67,8 @@ function Divider({ colors }: { colors: WinterColors }) {
 export function WinterBar({ colors }: { colors: WinterColors }) {
   const keepWindowsClear = useReservedBottom(HEIGHT + GAP * 2);
   const wm = useWindowManager();
+  const userWorkspaces = wm.workspaces.filter((workspace) => !workspace.agent);
+  const agentWorkspaces = wm.workspaces.filter((workspace) => workspace.agent);
   const { name: app } = useFrontApp();
   const battery = useBattery();
   const audio = useAudio();
@@ -99,7 +101,23 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
         <Row height={HEIGHT} align="center" gap={GAP} paddingX={6}>
           {wm.workspaces.length > 0 && (
             <Row align="center" gap={2} onScroll={wm.cycleWorkspace}>
-              {wm.workspaces.map((workspace) => (
+              {userWorkspaces.map((workspace) => (
+                <Pill
+                  key={workspace.name}
+                  label={workspace.label}
+                  active={workspace.focused}
+                  urgent={workspace.urgent}
+                  colors={colors}
+                  onClick={() => wm.focusWorkspace(workspace.name)}
+                />
+              ))}
+              {agentWorkspaces.length > 0 && (
+                <Row align="center" gap={GAP} paddingX={6}>
+                  <Divider colors={colors} />
+                  <Icon name="sparkles" size={11} color={colors.accent} />
+                </Row>
+              )}
+              {agentWorkspaces.map((workspace) => (
                 <Pill
                   key={workspace.name}
                   label={workspace.label}
