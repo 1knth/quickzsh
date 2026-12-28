@@ -1,18 +1,15 @@
-import {
-  AppsMenu,
-  BatteryMenu,
-  CalendarMenu,
-  PowerMenu,
-  SoundMenu,
-  SystemMenu,
-  useControl,
-  usePopup,
-  WifiMenu,
-  type MenuStyle,
-} from "quickzsh";
+import { useControl, usePopup } from "quickzsh";
 import { Bar, type CardName } from "./components/Bar";
 import { Card, CONTENT_WIDTH } from "./components/Card";
 import { MusicCard } from "./components/MusicCard";
+import { AppsMenu } from "./components/menus/AppsMenu";
+import { BatteryMenu } from "./components/menus/BatteryMenu";
+import { CalendarMenu } from "./components/menus/CalendarMenu";
+import type { MenuStyle } from "./components/menus/Menu";
+import { PowerMenu } from "./components/menus/PowerMenu";
+import { SoundMenu } from "./components/menus/SoundMenu";
+import { SystemMenu } from "./components/menus/SystemMenu";
+import { WifiMenu } from "./components/menus/WifiMenu";
 
 export const colors = {
   background: "#1d2021",

@@ -1,17 +1,12 @@
-import {
-  BatteryMenu,
-  BluetoothMenu,
-  CalendarMenu,
-  Column,
-  SoundMenu,
-  Surface,
-  useControls,
-  useState,
-  WifiMenu,
-} from "quickzsh";
+import { Column, Surface, useControls, useState } from "quickzsh";
 import type { WinterColors } from "..";
 import { CONTENT_WIDTH, PANEL_WIDTH } from "./controls";
 import { HomePage, type PageName } from "./HomePage";
+import { BatteryMenu } from "./menus/BatteryMenu";
+import { BluetoothMenu } from "./menus/BluetoothMenu";
+import { CalendarMenu } from "./menus/CalendarMenu";
+import { SoundMenu } from "./menus/SoundMenu";
+import { WifiMenu } from "./menus/WifiMenu";
 
 const PAGES = { wifi: WifiMenu, bluetooth: BluetoothMenu, sound: SoundMenu, battery: BatteryMenu, calendar: CalendarMenu };
 

@@ -18,7 +18,3 @@ export function openApp(name: string) {
 export function openHomeFolder() {
   Bun.spawn(["open", Bun.env.HOME!]);
 }
-
-export function turnDisplayOff() {
-  Bun.spawn(["pmset", "displaysleepnow"]);
-}

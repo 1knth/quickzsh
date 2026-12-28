@@ -38,6 +38,18 @@ export {
   type FileSnapshot,
   type Send,
 } from "./reconciler";
+export {
+  useBatteryHealth,
+  useBluetooth,
+  useBusyApps,
+  useInstalledApps,
+  useNetworkAddresses,
+  usePopup,
+  useTextInput,
+  type BluetoothDevice,
+  type BusyApp,
+  type InstalledApp,
+} from "./hooks";
 export { useMedia, type MediaPaths, type MediaStatus, type MediaTrack } from "./media";
 export { setWidgets, Widgets, type LoadedWidget } from "./widgets";
 export * from "./windows";

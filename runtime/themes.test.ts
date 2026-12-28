@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import * as gruvbox from "../examples/themes/gruvbox";
 import * as rosePine from "../examples/themes/rose-pine";
 import * as taskbar from "../examples/themes/taskbar";
@@ -829,6 +829,17 @@ describe("themes", () => {
       readFileSync(join(import.meta.dir, "../examples/themes", theme, "components/NotchIsland.tsx"), "utf8");
     expect(notch("winter-2017")).toBe(notch("taskbar"));
     expect(notch("workspace-dock")).toBe(notch("taskbar"));
+  });
+
+  test("themes that share a menu ship the same copy of it", async () => {
+    const themes = join(import.meta.dir, "../examples/themes");
+    const versions = new Map<string, Set<string>>();
+    for (const path of new Bun.Glob("*/components/menus/*.tsx").scanSync(themes)) {
+      const name = basename(path);
+      versions.set(name, (versions.get(name) ?? new Set()).add(readFileSync(join(themes, path), "utf8")));
+    }
+    expect(versions.size).toBe(10);
+    expect([...versions].filter(([, copies]) => copies.size > 1).map(([name]) => name)).toEqual([]);
   });
 
   test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {

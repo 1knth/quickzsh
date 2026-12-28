@@ -43,7 +43,3 @@ export function duration(totalMinutes: number): string {
 export function openApp(name: string) {
   Bun.spawn(["open", "-a", name]);
 }
-
-export function turnDisplayOff() {
-  Bun.spawn(["pmset", "displaysleepnow"]);
-}

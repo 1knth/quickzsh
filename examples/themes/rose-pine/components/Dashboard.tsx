@@ -1,5 +1,4 @@
 import {
-  CalendarMenu,
   Circle,
   Column,
   Icon,
@@ -20,6 +19,7 @@ import {
 import { colors, menuStyle } from "..";
 import { shortTime } from "../system";
 import { CONTENT_WIDTH, Panel, type PanelProps } from "./Panel";
+import { CalendarMenu } from "./menus/CalendarMenu";
 
 const VOLUME_HEIGHT = 42;
 

@@ -1,17 +1,14 @@
-import {
-  BatteryMenu,
-  CalendarMenu,
-  SoundMenu,
-  useControl,
-  usePopup,
-  WifiMenu,
-  type MenuStyle,
-} from "quickzsh";
+import { useControl, usePopup } from "quickzsh";
 import { useApps } from "./apps";
 import { ActionCenter } from "./components/ActionCenter";
 import { CONTENT_WIDTH, Flyout } from "./components/Flyout";
 import { StartMenu } from "./components/StartMenu";
 import { Taskbar } from "./components/Taskbar";
+import { BatteryMenu } from "./components/menus/BatteryMenu";
+import { CalendarMenu } from "./components/menus/CalendarMenu";
+import type { MenuStyle } from "./components/menus/Menu";
+import { SoundMenu } from "./components/menus/SoundMenu";
+import { WifiMenu } from "./components/menus/WifiMenu";
 
 export const colors = {
   bar: "#05070c",

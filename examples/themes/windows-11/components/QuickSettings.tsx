@@ -1,5 +1,4 @@
 import {
-  BatteryMenu,
   Box,
   Column,
   Icon,
@@ -7,7 +6,6 @@ import {
   setLevel,
   setSwitch,
   Slider,
-  SoundMenu,
   Spacer,
   Stack,
   Text,
@@ -16,13 +14,15 @@ import {
   useBattery,
   useControls,
   useState,
-  WifiMenu,
   type ControlsSnapshot,
 } from "quickzsh";
 import { colors, menuStyle } from "..";
 import { batteryIcon, duration, openApp } from "../system";
 import { NowPlaying } from "./NowPlaying";
 import { CONTENT_WIDTH, Flyout, FLYOUT_WIDTH } from "./Flyout";
+import { BatteryMenu } from "./menus/BatteryMenu";
+import { SoundMenu } from "./menus/SoundMenu";
+import { WifiMenu } from "./menus/WifiMenu";
 
 const PADDING = 20;
 const TOGGLE_WIDTH = 100;

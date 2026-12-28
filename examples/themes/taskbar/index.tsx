@@ -1,6 +1,7 @@
-import { useScreen, type MenuStyle } from "quickzsh";
+import { useScreen } from "quickzsh";
 import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "./components/NotchIsland";
 import { Taskbar } from "./components/Taskbar";
+import type { MenuStyle } from "./components/menus/Menu";
 
 export interface TaskbarColors {
   bar: string;

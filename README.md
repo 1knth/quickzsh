@@ -126,7 +126,7 @@ Two lightweight processes communicate over newline-delimited JSON on stdin/stdou
 These are the limits of quickzsh itself. For everyday surprises with files, bars, the Dock and displays, see [Good to know](docs/GETTING_STARTED.md#8-good-to-know).
 
 - **macOS 14+ only** (AppKit, Core Animation, Core Audio, IOKit, Network).
-- **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so key presses don't reach widgets, except shortcuts registered with `useHotkeys`. Other apps can trigger widget actions with `quickzsh ctl`.
+- **No keyboard focus:** Panels are non-activating (`canBecomeKey = false`), so key presses don't reach widgets, except those taken with `useHotkeys` or `useTextInput`. Other apps can trigger widget actions with `quickzsh ctl`.
 - **No scrollable containers:** `overflow: hidden` clips only; overflowing single-line `Text` truncates with `…` (use `Marquee` for scrolling text).
 - **Curated CSS subset:** Supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and `:root` variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private `SkyLight.framework` symbols for two optional behaviors:** Fullscreen-Space hiding and `suppressMenuBar` resolve private symbols dynamically and degrade cleanly if Apple changes them.

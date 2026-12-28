@@ -1,15 +1,12 @@
 import {
-  BatteryMenu,
   Box,
   Column,
   Icon,
   Row,
   Slider,
-  SoundMenu,
   Spacer,
   Stack,
   Surface,
-  SystemMenu,
   Text,
   useAudio,
   useBattery,
@@ -17,12 +14,15 @@ import {
   useNetwork,
   useState,
   useSystemStats,
-  WifiMenu,
   type Child,
   type ScreenTarget,
 } from "quickzsh";
 import { menuStyle, type TaskbarColors } from "..";
 import { batteryIcon, openSettings, setVolume, speakerIcon } from "../system";
+import { BatteryMenu } from "./menus/BatteryMenu";
+import { SoundMenu } from "./menus/SoundMenu";
+import { SystemMenu } from "./menus/SystemMenu";
+import { WifiMenu } from "./menus/WifiMenu";
 
 type ControlCenterColors = TaskbarColors & {
   accent: string;

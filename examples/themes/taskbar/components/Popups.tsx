@@ -1,14 +1,11 @@
 import {
-  AppsMenu,
   Box,
-  CalendarMenu,
   Column,
   controlApp,
   controlWindow,
   Icon,
   Image,
   placeWindow,
-  PowerMenu,
   requestWindowAccess,
   Row,
   Spacer,
@@ -22,6 +19,9 @@ import {
 import { menuStyle, type TaskbarColors } from "..";
 import { openPath, type TaskbarApp } from "../apps";
 import { openSettings } from "../system";
+import { AppsMenu } from "./menus/AppsMenu";
+import { CalendarMenu } from "./menus/CalendarMenu";
+import { PowerMenu } from "./menus/PowerMenu";
 
 const LIST_WIDTH = 300;
 const MENU_WIDTH = 232;

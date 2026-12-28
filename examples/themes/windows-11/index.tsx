@@ -1,14 +1,11 @@
-import {
-  AppsMenu,
-  CalendarMenu,
-  PowerMenu,
-  useControl,
-  usePopup,
-  type MenuStyle,
-} from "quickzsh";
+import { useControl, usePopup } from "quickzsh";
 import { CONTENT_WIDTH, Flyout } from "./components/Flyout";
 import { QuickSettings } from "./components/QuickSettings";
 import { Taskbar } from "./components/Taskbar";
+import { AppsMenu } from "./components/menus/AppsMenu";
+import { CalendarMenu } from "./components/menus/CalendarMenu";
+import type { MenuStyle } from "./components/menus/Menu";
+import { PowerMenu } from "./components/menus/PowerMenu";
 
 export const colors = {
   frost: "#eef4ff8c",

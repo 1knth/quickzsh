@@ -1,18 +1,14 @@
-import {
-  AppMenu,
-  AppsMenu,
-  BatteryMenu,
-  PowerMenu,
-  SoundMenu,
-  useControl,
-  usePopup,
-  useWindows,
-  WifiMenu,
-  type MenuStyle,
-} from "quickzsh";
+import { useControl, usePopup, useWindows } from "quickzsh";
 import { Bar, useBarPosition, type PanelName } from "./components/Bar";
 import { Dashboard } from "./components/Dashboard";
 import { CONTENT_WIDTH, Panel } from "./components/Panel";
+import { AppMenu } from "./components/menus/AppMenu";
+import { AppsMenu } from "./components/menus/AppsMenu";
+import { BatteryMenu } from "./components/menus/BatteryMenu";
+import type { MenuStyle } from "./components/menus/Menu";
+import { PowerMenu } from "./components/menus/PowerMenu";
+import { SoundMenu } from "./components/menus/SoundMenu";
+import { WifiMenu } from "./components/menus/WifiMenu";
 
 export const colors = {
   glass: "#191724a0",

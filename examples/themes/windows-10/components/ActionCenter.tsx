@@ -1,8 +1,7 @@
 import {
-  BluetoothMenu,
   Column,
   Icon,
-  MenuSlider,
+  power,
   Row,
   setLevel,
   setSwitch,
@@ -12,11 +11,11 @@ import {
   useAudio,
   useControls,
   useState,
-  type MenuProps,
 } from "quickzsh";
 import { colors } from "..";
-import { turnDisplayOff } from "../system";
 import { CONTENT_WIDTH } from "./Flyout";
+import { BluetoothMenu } from "./menus/BluetoothMenu";
+import { MenuSlider, type MenuProps } from "./menus/Menu";
 
 const GAP = 4;
 const TILE_WIDTH = (CONTENT_WIDTH - GAP * 2) / 3;
@@ -104,7 +103,7 @@ export function ActionCenter(props: MenuProps) {
             props.onClose();
           }}
         />
-        <ActionTile icon="display" label="Screen off" onClick={turnDisplayOff} />
+        <ActionTile icon="display" label="Screen off" onClick={() => power("screen-off")} />
       </Row>
       {brightness !== undefined && (
         <MenuSlider

@@ -168,7 +168,7 @@ quickzsh ctl counter reset
 
 `useControl` handlers must respond within **1.5 seconds**. For keyboard shortcuts, use [`useHotkeys`](REFERENCE.md#control), or have a hotkey manager such as Raycast or Karabiner run `quickzsh ctl`.
 
-**Limitation:** Because windows are non-activating panels, there are no text inputs, and widgets don't receive key presses except the shortcuts they register with `useHotkeys`.
+**Limitation:** Because windows are non-activating panels, widgets don't receive key presses except those they take with `useHotkeys` or `useTextInput`.
 
 ## Writing fast, readable components
 

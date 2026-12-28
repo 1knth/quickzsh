@@ -1,24 +1,15 @@
-import {
-  AppsMenu,
-  BatteryMenu,
-  CalendarMenu,
-  Column,
-  Icon,
-  PowerMenu,
-  Row,
-  Spacer,
-  Stack,
-  Surface,
-  SystemMenu,
-  Text,
-  useState,
-} from "quickzsh";
+import { Column, Icon, Row, Spacer, Stack, Surface, Text, useState } from "quickzsh";
 import { colors, menuStyle } from "..";
 import { openPath, type App } from "../apps";
 import { openApp, openHomeFolder } from "../system";
 import { TASKBAR_HEIGHT } from "./Taskbar";
 import { Tiles, TILES_WIDTH, type Page } from "./Tiles";
 import { WeatherPage } from "./WeatherPage";
+import { AppsMenu } from "./menus/AppsMenu";
+import { BatteryMenu } from "./menus/BatteryMenu";
+import { CalendarMenu } from "./menus/CalendarMenu";
+import { PowerMenu } from "./menus/PowerMenu";
+import { SystemMenu } from "./menus/SystemMenu";
 
 const HEIGHT = 584;
 const PAGES = { calendar: CalendarMenu, weather: WeatherPage, battery: BatteryMenu, system: SystemMenu };

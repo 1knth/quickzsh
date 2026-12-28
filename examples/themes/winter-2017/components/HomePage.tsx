@@ -1,6 +1,7 @@
 import {
   Column,
   Icon,
+  power,
   Row,
   setLevel,
   setSwitch,
@@ -13,7 +14,7 @@ import {
   type ControlsSnapshot,
 } from "quickzsh";
 import type { WinterColors } from "..";
-import { batteryIcon, duration, openApp, outputIcon, speakerIcon, turnDisplayOff } from "../system";
+import { batteryIcon, duration, openApp, outputIcon, speakerIcon } from "../system";
 import { Card, CardTitle, IconBadge, LevelSlider, Line, ListRow, TILE_WIDTH, Toggle } from "./controls";
 
 export type PageName = "wifi" | "bluetooth" | "sound" | "battery" | "calendar";
@@ -225,7 +226,7 @@ export function HomePage({ controls, colors, onOpen, onClose }: HomePageProps) {
 
       <Row justify="between">
         <FooterButton icon="camera.viewfinder" label="Screenshot" colors={colors} onClick={takeScreenshot} />
-        <FooterButton icon="moon.fill" label="Display off" colors={colors} onClick={turnDisplayOff} />
+        <FooterButton icon="moon.fill" label="Display off" colors={colors} onClick={() => power("screen-off")} />
         <FooterButton icon="calendar" label="Calendar" colors={colors} onClick={() => onOpen("calendar")} />
       </Row>
     </Column>

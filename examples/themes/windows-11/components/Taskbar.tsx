@@ -1,5 +1,4 @@
 import {
-  AppMenu,
   Box,
   Column,
   Icon,
@@ -21,6 +20,7 @@ import { colors, menuStyle } from "..";
 import { openPath, useApps, type App } from "../apps";
 import { batteryIcon, shortDate, shortTime } from "../system";
 import { CONTENT_WIDTH, Flyout, FLYOUT_WIDTH } from "./Flyout";
+import { AppMenu } from "./menus/AppMenu";
 
 export const TASKBAR_HEIGHT = 52;
 const BUTTON_WIDTH = 46;

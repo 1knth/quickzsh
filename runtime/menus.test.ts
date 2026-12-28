@@ -1,18 +1,9 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
-import {
-  AppsMenu,
-  CalendarMenu,
-  handleMessage,
-  readBluetooth,
-  readBusyApps,
-  render,
-  searchApps,
-  Surface,
-  unmount,
-  type MenuStyle,
-  type RuntimeMessage,
-  type UINode,
-} from "./index";
+import { AppsMenu, searchApps } from "../examples/themes/gruvbox/components/menus/AppsMenu";
+import { CalendarMenu } from "../examples/themes/gruvbox/components/menus/CalendarMenu";
+import type { MenuStyle } from "../examples/themes/gruvbox/components/menus/Menu";
+import { readBluetooth, readBusyApps } from "./hooks";
+import { handleMessage, render, Surface, unmount, type RuntimeMessage, type UINode } from "./index";
 import { jsx, type ComponentFn } from "./jsx-runtime";
 
 const style: MenuStyle = {
@@ -104,8 +95,8 @@ test("busy apps add up their helper processes", () => {
     ].join("\n"),
   );
   expect(apps).toEqual([
-    { path: "/Applications/My App.app", cpu: 5, memoryMB: 1 },
-    { path: "/Applications/Zen.app", cpu: 3, memoryMB: 3 },
+    { name: "My App", path: "/Applications/My App.app", cpu: 5, memoryMB: 1 },
+    { name: "Zen", path: "/Applications/Zen.app", cpu: 3, memoryMB: 3 },
   ]);
 });
 

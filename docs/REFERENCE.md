@@ -8,7 +8,6 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 - [Style props](#style-props)
 - [Colors](#colors)
 - [Hooks](#hooks)
-- [Ready-made menus](#ready-made-menus)
 - [Shipped themes](#shipped-themes)
 - [CSS](#css)
 - [Chainable builder API](#chainable-builder-api)
@@ -160,6 +159,11 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
 | `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
 | `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
+| `useBatteryHealth()` | Once, when mounted | `null` until the first reading, then `percent` (of its capacity when new), `cycles` |
+| `useNetworkAddresses()` | 5 s timer | `router`, `dns` (empty when offline) |
+| `useBluetooth()` | 5 s timer | `null` until the first reading, then `on`, `devices` (each with `name`, `kind`, `connected`, and `battery` such as `"80%"` when known) |
+| `useBusyApps()` | 3 s timer | Running apps, busiest first, each with `name`, `path`, `cpu` (`0..100`), `memoryMB`. Helper processes count towards their app |
+| `useInstalledApps()` | Once, when mounted | Every app on the Mac in A to Z order, each with `name`, `path`. `<Image src={path} />` shows its icon |
 | `useWindows()` | Accessibility and `NSWorkspace` notifications | `trusted`, `apps` (each with `pid`, `name`, `path`, `active`, `hidden`, `windows`) |
 
 `Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
@@ -171,6 +175,8 @@ These functions change system settings without asking for a macOS permission:
 | `setSwitch(name, on)` | `wifi`, `darkMode`, `nightShift`, `trueTone`, `keepAwake`, `muted` |
 | `setLevel(name, percent)` | `brightness`, `keyboardBrightness`, `volume`, `inputVolume` (`0..100`) |
 | `setAudioOutput(id)` | The speaker, by its `id` in `useControls().outputs` |
+
+`power(action)` takes `"screen-off"`, `"sleep"`, `"log-out"`, `"restart"` or `"shut-down"`. macOS asks before the last three.
 
 A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off or QuickZsh quits.
 
@@ -200,6 +206,10 @@ These functions control other apps and their windows. `windowId` is a window's `
 ### Control
 
 `useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space`, `tab` or `delete`. No macOS permission is needed.
+
+`useTextInput(text, onChange)` lets people type into a widget: `useTextInput(search, setSearch)`. It takes lowercase letters, digits, space and delete from the whole Mac while the component is mounted, so mount it only inside something open, such as a search popup.
+
+`usePopup()` keeps track of which popup is open: `const { open, toggle, close } = usePopup<"wifi" | "sound">()`. Give each popup `onClickOutside={() => close("wifi")}` with its own name, so clicking another button switches popups in one click.
 
 `useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
 
@@ -259,24 +269,6 @@ connectWindowManager(wm, read, actions);
 
 To contribute a built-in connector for another macOS window manager, see [CONTRIBUTING.md](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
-## Ready-made menus
-
-The shipped themes share these menus. Import them from `"quickzsh"` and put one inside a `Surface` of your own. Each takes `width`, `onClose` and a `style` with your theme's colors: `text`, `mutedText`, `accent`, `onAccent`, `warning`, `card`, `hover`, `track` and an optional `radius`. All but `AppsMenu`, `AppMenu` and `PowerMenu` also take `onBack`, which adds a back arrow.
-
-| Menu | What it does |
-| --- | --- |
-| `WifiMenu` | Wi-Fi switch, signal, and IP, router and DNS addresses you click to copy |
-| `SoundMenu` | Volume, speaker choice and microphone level |
-| `BatteryMenu` | Charge, time left, health, cycles and keep awake |
-| `SystemMenu` | Processor, memory, storage and the busiest apps |
-| `CalendarMenu` | A month you can page through |
-| `BluetoothMenu` | Your devices, which are connected and their battery level |
-| `AppsMenu` | Every app, with search as you type. `rows` sets how many show |
-| `AppMenu` | One app's windows, hide and quit. Takes the app's `path` and `name` |
-| `PowerMenu` | Screen off, sleep, log out, restart and shut down. The last three ask first |
-
-`usePopup()` keeps track of which menu is open: `const { open, toggle, close } = usePopup<"wifi" | "sound">()`. Give each popup `onClickOutside={() => close("wifi")}` with its own name, so clicking another button switches menus in one click.
-
 ## Shipped themes
 
 Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` with `index.tsx` and its UI files in `components/`:
@@ -290,6 +282,8 @@ Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` wi
 | Gruvbox | `themes/gruvbox/` | `Bar`, `MusicCard`, `Card` |
 | Rosé Pine | `themes/rose-pine/` | `Bar`, `Dashboard`, `Panel` |
 | Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter`, `NotchIsland` (shown when a window manager is available) |
+
+Most themes also have a `components/menus/` folder with one file per menu, such as `WifiMenu.tsx` and `AppsMenu.tsx`. They are ordinary components built from the hooks above. Edit them, or copy one into your own theme together with `Menu.tsx`, which holds the rows, switches and sliders they share.
 
 ## CSS
 
@@ -352,7 +346,7 @@ The LaunchAgent does not inherit terminal environment variables. Pass an explici
 ## Limitations
 
 - **macOS 14+ only**; no Linux or Windows support.
-- **No keyboard focus or text inputs:** Windows are non-activating panels (`canBecomeKey = false`), so key presses are not delivered to widgets, except shortcuts registered with `useHotkeys`.
+- **No keyboard focus:** Windows are non-activating panels (`canBecomeKey = false`), so key presses are not delivered to widgets, except those taken with `useHotkeys` or `useTextInput`.
 - **No scrollable containers:** `overflow: hidden` clips only; there is no scroll view.
 - **Percentage `width` is window-only:** `"100%"` works on `Surface`/`Pill`/`Card` `width` props, not on child nodes or CSS `width`.
 - **Private SkyLight APIs:** Fullscreen-space visibility detection and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully if macOS changes them.
