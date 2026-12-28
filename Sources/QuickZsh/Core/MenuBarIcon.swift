@@ -15,15 +15,24 @@ final class MenuBarIcon: NSObject, NSMenuDelegate {
     private let configFolder: () -> URL
     private let isEditing: () -> Bool
     private let runCommand: ([String]) -> Void
+    private let updateState: () -> UpdateState
+    private let appVersion: () -> String
+    private let onCheckForUpdates: () -> Void
 
     init(
         configFolder: @escaping () -> URL,
         isEditing: @escaping () -> Bool,
-        runCommand: @escaping ([String]) -> Void
+        runCommand: @escaping ([String]) -> Void,
+        updateState: @escaping () -> UpdateState,
+        appVersion: @escaping () -> String,
+        onCheckForUpdates: @escaping () -> Void
     ) {
         self.configFolder = configFolder
         self.isEditing = isEditing
         self.runCommand = runCommand
+        self.updateState = updateState
+        self.appVersion = appVersion
+        self.onCheckForUpdates = onCheckForUpdates
         super.init()
         statusItem.button?.image = Self.image()
         let menu = NSMenu()
@@ -57,7 +66,30 @@ final class MenuBarIcon: NSObject, NSMenuDelegate {
         addCommand(["reload"], title: "Reload", to: menu)
         addItem("Show Log", #selector(showLog), to: menu)
         menu.addItem(.separator())
+        addUpdateItem(to: menu)
+        addNote("QuickZsh \(appVersion())", to: menu)
+        menu.addItem(.separator())
         addItem("Quit QuickZsh", #selector(quit), to: menu)
+    }
+
+    private func addUpdateItem(to menu: NSMenu) {
+        switch updateState() {
+        case .checking:
+            addNote("Checking for Updates...", to: menu)
+        case .available(let release):
+            addItem("Update to \(release.tagName)...", #selector(checkForUpdates), to: menu)
+        case .downloading(let release):
+            addNote("Downloading \(release.tagName)...", to: menu)
+        case .installing(let release):
+            addNote("Installing \(release.tagName)...", to: menu)
+        case .idle, .upToDate, .failed:
+            addItem("Check for Updates...", #selector(checkForUpdates), to: menu)
+        }
+    }
+
+    private func addNote(_ title: String, to menu: NSMenu) {
+        let item = menu.addItem(withTitle: title, action: nil, keyEquivalent: "")
+        item.isEnabled = false
     }
 
     @discardableResult
@@ -83,6 +115,10 @@ final class MenuBarIcon: NSObject, NSMenuDelegate {
 
     @objc private func showLog() {
         NSWorkspace.shared.open(URL(fileURLWithPath: ServiceManager.logPath))
+    }
+
+    @objc private func checkForUpdates() {
+        onCheckForUpdates()
     }
 
     @objc private func quit() {

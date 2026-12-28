@@ -24,6 +24,7 @@ Unless noted otherwise, sizes are in points, angles are in degrees, and duration
 | `quickzsh run [shell.tsx]` | Run in the foreground until Control-C |
 | `quickzsh reload` | Restart the Bun TSX worker and reload config |
 | `quickzsh init [dir]` | Create a starter config without overwriting existing files |
+| `quickzsh update [--check]` | Check for (`--check`) or download and install the latest GitHub release for `/Applications/QuickZsh.app` |
 | `quickzsh update-themes` | Add shipped themes you don't have, and replace older single-file ones with their folders if you never edited them. Your own and edited themes stay as they are |
 | `quickzsh skill` | Add the QuickZsh skill to `~/.claude/skills` and `~/.agents/skills`, so Claude Code, Codex and other agents know how to make themes and widgets. It links to the copy in the app, so it updates with it |
 | `quickzsh config` | Print the resolved config directory |
