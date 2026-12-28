@@ -879,7 +879,7 @@ describe("themes", () => {
 });
 
 describe("Windows 10, Windows 11, Gruvbox and Rosé Pine", () => {
-  const systemUpdate = (topic: "controls" | "windows", value: unknown) =>
+  const systemUpdate = (topic: "battery" | "controls" | "windows", value: unknown) =>
     handleMessage({ type: "system", topic, data: { [topic]: value } });
 
   async function mountTheme(Component: Theme["Component"]) {
