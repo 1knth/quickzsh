@@ -37,14 +37,6 @@ function dividerKind(previous: Workspace | undefined, current: Workspace): "agen
   return null;
 }
 
-function workspaceLabel(workspace: Workspace): string {
-  if (workspace.agent && workspace.name.startsWith("agent-")) {
-    const slot = workspace.name.slice("agent-".length);
-    return slot ? `A:${slot}` : workspace.label;
-  }
-  return workspace.label;
-}
-
 function Module({
   colors,
   active = false,
@@ -126,6 +118,10 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
     });
   }, [stats]);
 
+  const workspaces = [
+    ...wm.workspaces.filter((workspace) => !workspace.agent),
+    ...wm.workspaces.filter((workspace) => workspace.agent),
+  ];
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
   return (
@@ -152,7 +148,7 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                 {app || "Desktop"}
               </Text>
             </Module>
-            {wm.workspaces.length > 0 && (
+            {workspaces.length > 0 && (
               <Row
                 height={24}
                 align="center"
@@ -164,10 +160,9 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                 borderWidth={1}
                 onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}
               >
-                {wm.workspaces.flatMap((workspace, index) => {
-                  const { name, focused, urgent } = workspace;
-                  const label = workspaceLabel(workspace);
-                  const kind = dividerKind(wm.workspaces[index - 1], workspace);
+                {workspaces.flatMap((workspace, index) => {
+                  const { name, label, focused, urgent } = workspace;
+                  const kind = dividerKind(workspaces[index - 1], workspace);
                   const single = label.length === 1;
                   const pill = (
                     <Stack

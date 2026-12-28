@@ -524,7 +524,7 @@ describe("themes", () => {
         },
         {
           name: "agent-ringtest",
-          label: "A",
+          label: "@ringtest",
           output: "Built-in",
           agent: true,
           focused: false,
@@ -534,7 +534,7 @@ describe("themes", () => {
         },
         {
           name: "agent-docs",
-          label: "A",
+          label: "@docs",
           output: "Dell",
           agent: true,
           focused: false,
@@ -572,8 +572,10 @@ describe("themes", () => {
       expect(dockRow.children?.[3]).toMatchObject({ type: "stack", width: 5 });
       const agentCard = dockRow.children?.[4]!;
       expect(agentCard.clip).toBe(true);
-      expect(hasText(agentCard, "A")).toBe(true);
+      expect(agentCard.background).toBe(workspaceDock.colors.card);
+      expect(hasText(agentCard, "@")).toBe(true);
       expect(hasText(agentCard, "ringtest")).toBe(true);
+      expect(agentCard.children?.[1]?.gap).toBe(-3);
       const captionTexts = agentCard.children?.[1]?.children ?? [];
       expect(captionTexts.every((node) => (node.maxWidth ?? 0) > 0)).toBe(true);
       const arrangeButton = findNode(dockRow, (node) => Boolean(node.onClick) && hasText(node, "Arrange"))!;
@@ -588,8 +590,8 @@ describe("themes", () => {
       await flush();
       const winterStrip = lastCommit(winterMessages)!.surfaces[0]!.root!.children![0]!;
       expect(winterStrip.children?.length).toBe(6);
-      expect(hasText(winterStrip, "A:ringtest")).toBe(true);
-      expect(hasText(winterStrip, "A:docs")).toBe(true);
+      expect(hasText(winterStrip, "@ringtest")).toBe(true);
+      expect(hasText(winterStrip, "@docs")).toBe(true);
       unmount();
 
       const homeMessages: RuntimeMessage[] = [];
@@ -598,8 +600,8 @@ describe("themes", () => {
       const homeStrip = lastCommit(homeMessages)!.surfaces[0]!.root!.children![1]!.children![0]!;
       expect(homeStrip.children?.[0]).toMatchObject({ type: "box", x: 36, width: 36 });
       expect(homeStrip.children?.length).toBe(7);
-      expect(hasText(homeStrip, "A:ringtest")).toBe(true);
-      expect(hasText(homeStrip, "A:docs")).toBe(true);
+      expect(hasText(homeStrip, "@ringtest")).toBe(true);
+      expect(hasText(homeStrip, "@docs")).toBe(true);
       const focusedButton = homeStrip.children?.[3]!;
       expect(focusedButton.children?.[1]).toMatchObject({ type: "box", x: 30, y: 6 });
       unmount();
@@ -609,8 +611,8 @@ describe("themes", () => {
       await flush();
       const floatStrip = lastCommit(floatMessages)!.surfaces[0]!.root!.children![0]!.children![1]!;
       expect(floatStrip.children?.length).toBe(6);
-      expect(hasText(floatStrip, "A:ringtest")).toBe(true);
-      expect(hasText(floatStrip, "A:docs")).toBe(true);
+      expect(hasText(floatStrip, "@ringtest")).toBe(true);
+      expect(hasText(floatStrip, "@docs")).toBe(true);
       expect(floatStrip.children?.[2]).toMatchObject({ paddingX: 6 });
     } finally {
       unmount();

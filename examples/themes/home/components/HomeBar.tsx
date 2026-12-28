@@ -34,14 +34,6 @@ function dividerKind(previous: Workspace | undefined, current: Workspace): "agen
   return null;
 }
 
-function workspaceLabel(workspace: Workspace): string {
-  if (workspace.agent && workspace.name.startsWith("agent-")) {
-    const slot = workspace.name.slice("agent-".length);
-    return slot ? `A:${slot}` : workspace.label;
-  }
-  return workspace.label;
-}
-
 export function HomeBar({ height = 30, colors }: { height?: number; colors: HomeColors }) {
   const keepWindowsClear = useReservedBottom(height);
   const wm = useWindowManager();
@@ -53,23 +45,25 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
   const { now } = useClock(60_000);
   const [open, setOpen] = useState(false);
 
+  const workspaces = [
+    ...wm.workspaces.filter((workspace) => !workspace.agent),
+    ...wm.workspaces.filter((workspace) => workspace.agent),
+  ];
   const workspaceItems: {
     workspace: Workspace;
-    label: string;
     x: number;
     width: number;
     divider: "agent" | "monitor" | null;
   }[] = [];
   let cursor = 0;
   let previous: Workspace | undefined;
-  for (const workspace of wm.workspaces) {
+  for (const workspace of workspaces) {
     const divider = dividerKind(previous, workspace);
     previous = workspace;
     if (divider === "agent") cursor += AGENT_DIVIDER_WIDTH;
     else if (divider === "monitor") cursor += MONITOR_DIVIDER_WIDTH;
-    const label = workspaceLabel(workspace);
-    const width = label.length <= 1 ? WORKSPACE_WIDTH : Math.min(96, label.length * 8 + 14);
-    workspaceItems.push({ workspace, label, x: cursor, width, divider });
+    const width = workspace.label.length <= 1 ? WORKSPACE_WIDTH : Math.min(96, workspace.label.length * 8 + 14);
+    workspaceItems.push({ workspace, x: cursor, width, divider });
     cursor += width;
   }
   const focusedItem = workspaceItems.find((item) => item.workspace.focused);
@@ -108,7 +102,7 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
                     spring="snappy"
                   />
                 )}
-                {workspaceItems.flatMap(({ workspace, label, width, divider }) => {
+                {workspaceItems.flatMap(({ workspace, width, divider }) => {
                   const button = (
                     <Row
                       key={workspace.name}
@@ -127,7 +121,7 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
                         maxWidth={width - 6}
                         tabular
                       >
-                        {label}
+                        {workspace.label}
                       </Text>
                       {workspace.urgent && (
                         <Box

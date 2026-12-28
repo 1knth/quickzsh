@@ -24,6 +24,7 @@ const EVENT_MODE = 0x80000002;
 const EVENT_WINDOW = 0x80000003;
 const EVENT_BINDING = 0x80000005;
 const AGENT_WORKSPACE = "agent";
+const AGENT_SLOT_PREFIX = "agent-";
 
 const LAYOUT_NAMES: Record<WindowLayout, string> = {
   columns: "splith",
@@ -79,6 +80,10 @@ interface TreeNode {
 export interface RingConnectorOptions {
   binPath?: string;
   resolveSocketPath?: () => Promise<string | null>;
+}
+
+function escapeCommandArg(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 function encodeFrame(type: number, payload: string): Uint8Array {
@@ -214,8 +219,12 @@ function readFocusedWorkspace(root: TreeNode): Pick<WindowManagerState, "fullscr
 }
 
 function readWorkspaceName(name: string, num?: number) {
-  if (name === AGENT_WORKSPACE || name.startsWith(`${AGENT_WORKSPACE}-`)) {
-    return { monitor: 1, number: 999, label: "A", agent: true };
+  if (name === AGENT_WORKSPACE) {
+    return { monitor: 1, number: 999, label: "@agent", agent: true };
+  }
+  if (name.startsWith(AGENT_SLOT_PREFIX)) {
+    const slot = name.slice(AGENT_SLOT_PREFIX.length);
+    return { monitor: 1, number: 999, label: slot ? `@${slot}` : "@agent", agent: true };
   }
   const onLaterMonitor = name.match(/^(\d+):(\d+)/);
   if (onLaterMonitor && Number(onLaterMonitor[1]) >= 2) {
@@ -533,8 +542,13 @@ class RingConnector implements WindowManagerConnector {
   }
 
   focusWorkspace(name: string) {
-    const escaped = name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-    this.send(RUN_COMMAND, `workspace "${escaped}"`);
+    const switchCommand = `workspace --no-auto-back-and-forth "${escapeCommandArg(name)}"`;
+    const target = this.state.workspaces.find((workspace) => workspace.name === name);
+    if (target && !target.agent && target.output) {
+      this.send(RUN_COMMAND, `focus output "${escapeCommandArg(target.output)}", ${switchCommand}`);
+      return;
+    }
+    this.send(RUN_COMMAND, switchCommand);
   }
 
   private acceptScroll(deltaY: number): boolean {

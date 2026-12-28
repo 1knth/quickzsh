@@ -227,6 +227,7 @@ describe("window manager connectors", () => {
     writeFileSync(binPath, "");
     const on = (output: string, names: string[]) =>
       names.map((name) => ({ name, num: Number.parseInt(name, 10), output, focused: false, visible: false, urgent: false }));
+    const commands: string[] = [];
     const server = Bun.listen({
       unix: socketPath,
       socket: {
@@ -237,7 +238,17 @@ describe("window manager connectors", () => {
           ];
           socket.write(encodeFrame(GET_WORKSPACES, workspaces));
         },
-        data() {},
+        data(_socket, chunk) {
+          let buf = Buffer.from(chunk);
+          while (buf.length >= 14) {
+            const len = buf.readUInt32LE(6);
+            const type = buf.readUInt32LE(10);
+            if (buf.length < 14 + len) break;
+            const payload = buf.subarray(14, 14 + len).toString("utf8");
+            buf = buf.subarray(14 + len);
+            if (type === RUN_COMMAND) commands.push(payload);
+          }
+        },
       },
     });
     const connector = createRingConnector({ binPath, resolveSocketPath: async () => socketPath });
@@ -254,10 +265,18 @@ describe("window manager connectors", () => {
         ["2:1:mail", "2:1", "Dell", false],
         ["2:2", "2:2", "Dell", false],
         ["2:10", "2:10", "Dell", false],
-        ["agent", "A", "Built-in", true],
-        ["agent-docs", "A", "Dell", true],
-        ["agent-ringtest", "A", "Built-in", true],
+        ["agent", "@agent", "Built-in", true],
+        ["agent-docs", "@docs", "Dell", true],
+        ["agent-ringtest", "@ringtest", "Built-in", true],
       ]);
+
+      connector.focusWorkspace("1");
+      connector.focusWorkspace("2:1:mail");
+      connector.focusWorkspace("agent-ringtest");
+      await Bun.sleep(20);
+      expect(commands).toContain('focus output "Built-in", workspace --no-auto-back-and-forth "1"');
+      expect(commands).toContain('focus output "Dell", workspace --no-auto-back-and-forth "2:1:mail"');
+      expect(commands).toContain('workspace --no-auto-back-and-forth "agent-ringtest"');
     } finally {
       unsubscribe();
       server.stop(true);
@@ -369,7 +388,7 @@ describe("window manager connectors", () => {
       expect(latest.workspaces.map((w) => [w.name, w.label, w.focused, w.urgent, Boolean(w.agent)])).toEqual([
         ["1:code", "1", false, true, false],
         ["2:web", "2", true, false, false],
-        ["agent", "A", false, false, true],
+        ["agent", "@agent", false, false, true],
       ]);
       expect(latest.mode).toBe("resize");
       expect(latest.fullscreen).toBe(true);
@@ -399,7 +418,7 @@ describe("window manager connectors", () => {
 
       const spaceCommands = commands.filter((command) => /^(reserve|gaps)/.test(command));
       expect(spaceCommands).toEqual(["reserve top 0 bottom 30", "gaps top all set 0; gaps bottom all set 30"]);
-      expect(commands).toContain('workspace "dev \\"1\\""');
+      expect(commands).toContain('workspace --no-auto-back-and-forth "dev \\"1\\""');
       expect(commands).toContain("workspace next_on_output");
       expect(commands).toContain('mode "default"');
       expect(commands).toContain("[con_id=11] focus");

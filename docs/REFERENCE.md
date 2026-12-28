@@ -220,6 +220,8 @@ These functions control other apps and their windows. `windowId` is a window's `
 | `refreshWindowManager(id?)` | Trigger an immediate state read on the active (or specified) connector. Also exposed as `quickzsh ctl wm refresh`. |
 | `getWindowManager(id?)` / `listWindowManagers()` | Inspect the active or registered connectors. |
 
+With Ring, agent workspaces (`agent` or `agent-<slot>`) have `agent: true` and a label like `@agent` or `@<slot>`, sorted after user workspaces, and user workspaces include `output` so bars can divide monitors.
+
 When a window manager reports full screen, QuickZsh hides surfaces with `showInFullscreen` off automatically—no manual `wm.fullscreen` check is needed in custom bars or widgets.
 
 AeroSpace and yabai work out of the box with 1-second polling while a bar is mounted. For instant updates on workspace or window changes, trigger `quickzsh ctl wm refresh` from your WM config (using `$HOME/.local/bin/quickzsh` so GUI-launched WMs find the CLI):

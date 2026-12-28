@@ -108,14 +108,18 @@ export function WorkspaceDock({
   if (!name || (!wm.connected && !gaveUp)) return null;
 
   const appPaths = new Map(apps.map(({ pid, path }) => [pid, path]));
+  const workspaces = [
+    ...wm.workspaces.filter((workspace) => !workspace.agent),
+    ...wm.workspaces.filter((workspace) => workspace.agent),
+  ];
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
-  const dividers = wm.workspaces.map((workspace, index) => dividerKind(wm.workspaces[index - 1], workspace));
+  const dividers = workspaces.map((workspace, index) => dividerKind(workspaces[index - 1], workspace));
   const dividersWidth = dividers.reduce(
     (sum, kind) =>
       sum + (kind === "agent" ? AGENT_DIVIDER_WIDTH + GAP : kind === "monitor" ? MONITOR_DIVIDER_WIDTH + GAP : 0),
     0,
   );
-  const cardsWidth = wm.workspaces.length * (CARD_WIDTH + GAP) + dividersWidth;
+  const cardsWidth = workspaces.length * (CARD_WIDTH + GAP) + dividersWidth;
   const arrangeWidth = canArrange ? BUTTON_WIDTH + GAP : 0;
   const dockWidth = PADDING * 2 + cardsWidth + arrangeWidth + BUTTON_WIDTH;
   const arrangeCenter = (screenWidth - dockWidth) / 2 + PADDING + cardsWidth + BUTTON_WIDTH / 2;
@@ -162,7 +166,7 @@ export function WorkspaceDock({
           />
         ) : (
           <Row height={DOCK_HEIGHT} align="center" gap={GAP} paddingX={PADDING} onScroll={wm.cycleWorkspace}>
-            {wm.workspaces.flatMap((workspace, index) => {
+            {workspaces.flatMap((workspace, index) => {
               const kind = dividers[index];
               const card = (
                 <WorkspaceCard
@@ -178,7 +182,7 @@ export function WorkspaceDock({
               const divider =
                 kind === "agent" ? (
                   <Stack key={`agent-divider-${workspace.name}`} width={AGENT_DIVIDER_WIDTH} height={CARD_HEIGHT}>
-                    <Box width={1} height={36} radius={0.5} background={colors.text} opacity={0.28} />
+                    <Box width={1} height={CARD_HEIGHT - 16} radius={0.5} background={colors.text} opacity={0.28} />
                   </Stack>
                 ) : (
                   <Box

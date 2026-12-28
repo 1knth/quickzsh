@@ -64,12 +64,15 @@ export function WorkspaceCard({
   onFocusWindow: (id: number) => void;
 }) {
   const { label, name, focused, urgent, windows, agent } = workspace;
-  const prefix = agent ? "agent-" : `${label}:`;
-  const customName = name.startsWith(prefix) ? name.slice(prefix.length) || undefined : undefined;
-  const detail = customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
-  const captionColor = urgent ? colors.warning : focused ? colors.text : colors.mutedText;
+  const hasAtPrefix = Boolean(agent && label.startsWith("@"));
+  const prefix = hasAtPrefix ? "@" : label;
+  const customName = name.startsWith(`${label}:`) ? name.slice(label.length + 1) || undefined : undefined;
+  const detail = hasAtPrefix
+    ? label.slice(1) || undefined
+    : customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
+  const captionColor = urgent ? colors.warning : focused || agent ? colors.text : colors.mutedText;
   const labelMaxWidth = detail ? 34 : CARD_WIDTH - 12;
-  const detailMaxWidth = Math.max(24, CARD_WIDTH - 16 - Math.min(label.length * 8, 34));
+  const detailMaxWidth = Math.max(24, CARD_WIDTH - 16 - Math.min(prefix.length * 8, 34));
 
   return (
     <Column
@@ -80,7 +83,7 @@ export function WorkspaceCard({
       gap={5}
       radius={10}
       clip
-      background={focused ? colors.accent : "clear"}
+      background={focused ? colors.accent : agent ? colors.card : "clear"}
       hover={{ background: focused ? colors.accent : colors.hover }}
       spring="snappy"
       onClick={onFocus}
@@ -94,9 +97,9 @@ export function WorkspaceCard({
           onFocusWindow={onFocusWindow}
         />
       </Row>
-      <Row align="center" gap={4}>
+      <Row align="center" gap={hasAtPrefix ? -3 : 4}>
         <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} maxWidth={labelMaxWidth} tabular>
-          {label}
+          {prefix}
         </Text>
         {detail && (
           <Text size={11.5} weight="medium" color={captionColor} maxWidth={detailMaxWidth}>

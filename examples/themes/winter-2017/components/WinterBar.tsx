@@ -74,14 +74,6 @@ function dividerKind(previous: Workspace | undefined, current: Workspace): "agen
   return null;
 }
 
-function workspaceLabel(workspace: Workspace): string {
-  if (workspace.agent && workspace.name.startsWith("agent-")) {
-    const slot = workspace.name.slice("agent-".length);
-    return slot ? `A:${slot}` : workspace.label;
-  }
-  return workspace.label;
-}
-
 export function WinterBar({ colors }: { colors: WinterColors }) {
   const keepWindowsClear = useReservedBottom(HEIGHT + GAP * 2);
   const wm = useWindowManager();
@@ -96,6 +88,10 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
 
   const connector = wm.id ? getWindowManager(wm.id) : null;
   const canSetLayout = Boolean(connector?.setLayout);
+  const workspaces = [
+    ...wm.workspaces.filter((workspace) => !workspace.agent),
+    ...wm.workspaces.filter((workspace) => workspace.agent),
+  ];
   const windows = wm.workspaces.find((workspace) => workspace.focused)?.windows ?? [];
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
@@ -115,14 +111,14 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
         reserveSpace={keepWindowsClear}
       >
         <Row height={HEIGHT} align="center" gap={GAP} paddingX={6}>
-          {wm.workspaces.length > 0 && (
+          {workspaces.length > 0 && (
             <Row align="center" gap={2} onScroll={wm.cycleWorkspace}>
-              {wm.workspaces.flatMap((workspace, index) => {
-                const kind = dividerKind(wm.workspaces[index - 1], workspace);
+              {workspaces.flatMap((workspace, index) => {
+                const kind = dividerKind(workspaces[index - 1], workspace);
                 const pill = (
                   <Pill
                     key={workspace.name}
-                    label={workspaceLabel(workspace)}
+                    label={workspace.label}
                     active={workspace.focused}
                     urgent={workspace.urgent}
                     colors={colors}
