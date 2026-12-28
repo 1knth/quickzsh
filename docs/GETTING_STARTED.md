@@ -370,7 +370,7 @@ To go back to an old file, delete the theme's folder and move the file from `old
 
 ## Where to go next
 
-- [Widgets](WIDGETS.md) — Deep dive into layout primitives, hooks, styling, animations, and overlays.
+- [Widgets](WIDGETS.md) — Deep dive into layout primitives, hooks, writing fast readable components, styling, animations, and overlays.
 - [Notch island](NOTCH_ISLAND.md) — Spotify API setup and custom island tabs.
 - [Reference](REFERENCE.md) — CLI commands, component props, hooks, CSS properties, and WM connector exports.
 - [Architecture](ARCHITECTURE.md) — How the Bun runtime and Swift AppKit host work under the hood.

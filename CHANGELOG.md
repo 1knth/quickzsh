@@ -20,7 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `Image` plays local `.gif` files.
 
 ### Changed
-- Shipped themes use about a third of the background CPU they did while nothing is happening. Clocks in shipped themes and starter widgets created by `quickzsh new` redraw when the minute changes, and the notch's timer and music progress only tick while in use.
+- Shipped themes use about a third of the background CPU they did while nothing is happening. Clocks in shipped themes and starter widgets created by `quickzsh new` redraw when the minute changes, and the notch's timer and music progress only tick while in use. `docs/WIDGETS.md` and the agent skill now cover building fast, readable components.
 - `useClock(60_000)` changes as each minute starts, `useInterval(callback, null)` pauses, and widgets styled with CSS are only rebuilt when something they show has changed.
 - **Workspace dock** dims the workspace number so the app name stands out.
 - **Edit Layout** darkens the screen slightly and brings everything you can move to the front, including widgets behind windows. Widgets glide into place, line up with each other and lock back onto their marked default spot. Hold Option (⌥) while dragging to turn off snapping, which a small label near the middle of the screen confirms. Click the darkened screen or press Esc to finish.

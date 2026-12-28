@@ -135,7 +135,7 @@ These are the limits of quickzsh itself. For everyday surprises with files, bars
 ## Documentation
 
 - [Getting Started](docs/GETTING_STARTED.md) — First-time install, day-one commands, config layout, quick customizations, hotkeys, and troubleshooting.
-- [Widgets](docs/WIDGETS.md) — Authoring, layout, drag placement, live data, styling, animations, and troubleshooting.
+- [Widgets](docs/WIDGETS.md) — Authoring, layout, writing fast readable components, drag placement, live data, styling, animations, and troubleshooting.
 - [Notch island](docs/NOTCH_ISLAND.md) — Music, weather, and timer island, step-by-step Spotify setup, and custom tabs.
 - [Reference](docs/REFERENCE.md) — Full CLI (`quickzsh --help`), window/content props, hooks, WM connectors, CSS properties, builder API, and env vars.
 - [Architecture](docs/ARCHITECTURE.md) — Process model, module map, wire protocol, spring physics, and native host internals.
