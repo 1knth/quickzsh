@@ -275,6 +275,34 @@ struct ThemeUpdateTests {
         #expect(ThemeUpdate.manifestURL(for: config) == nil)
     }
 
+    @Test func missingShippedDirDoesNotWriteEmptyManifestAndMatchesCaseInsensitively() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let missingShipped = root.appendingPathComponent("missing")
+        let shipped = root.appendingPathComponent("shipped")
+        let config = root.appendingPathComponent("config")
+        let themes = config.appendingPathComponent("themes")
+        let manifest = root.appendingPathComponent("shipped-themes.json")
+
+        try fm.createDirectory(at: themes, withIntermediateDirectories: true)
+        #expect(throws: Error.self) {
+            _ = try ThemeUpdate.run(shippedThemes: missingShipped, configDir: config, manifestURL: manifest)
+        }
+        #expect(!fm.fileExists(atPath: manifest.path))
+
+        try write("v2 home", to: shipped.appendingPathComponent("home/index.tsx"))
+        try write("v2 taskbar", to: shipped.appendingPathComponent("taskbar/index.tsx"))
+        try write("custom home", to: themes.appendingPathComponent("Home/index.tsx"))
+        try write(uneditedTaskbar, to: themes.appendingPathComponent("Taskbar.TSX"))
+
+        let report = try ThemeUpdate.run(shippedThemes: shipped, configDir: config, manifestURL: manifest)
+        #expect(report == [
+            "Kept your home",
+            "Updated taskbar to a folder. The old file is in old-themes",
+        ])
+    }
+
     private func write(_ text: String, to file: URL) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: file, atomically: true, encoding: .utf8)

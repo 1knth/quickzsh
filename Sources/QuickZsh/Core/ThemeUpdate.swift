@@ -22,19 +22,26 @@ enum ThemeUpdate {
     private static let shippedFolderDigests: [String: Set<String>] = [
         "float": [
             "d112c1bfaf25ec3f3a07c5d023167c942e75b7743fb63b6a3d959e4555ed75b4",
+            "fc7c5441ce817a293c48a5ea2270c43fbea4f5b641e3d7b5de25e10f48e541b1",
             "d08e8eb905164b8e21a4b1ca43e28170d719537056556146003132a7e1c1bea4",
         ],
         "home": [
             "c1b92e3efca0f3aacc386180cd66b119f1dd90732ba89a6f970e10a7b31dca75",
+            "03ea85243350a993eccb572e2c69ddb911fe74ac6f7ce700317a68fac6b23ddd",
             "689e40e036f1c282447524f3cb3f1fcc9bd0161a4bc0be91541845265a710c6c",
         ],
         "taskbar": [
             "71402933a5ee072b0e242d014c7c867519572b640846cb1d3e05299b1f964bb6",
+            "c5446c50fb6981a396c6cdfd85ce584a78c0dbb0ed6260eb21c12c390a83a979",
             "81e735ab08a3b6f49dd05ad7bde3ee4768aca6363071d3ec75f9ecbbf8478cd7",
         ],
-        "winter-2017": ["3a620b72b14e5a50f63d7af1bd8acf04c45718b8cc707b16379097f461f47844"],
+        "winter-2017": [
+            "96b97e33dffa1d47efa38eea934bc9b274fa55e26c76ef4949a1117437994016",
+            "3a620b72b14e5a50f63d7af1bd8acf04c45718b8cc707b16379097f461f47844",
+        ],
         "workspace-dock": [
             "5abecb767360da23355f8788be2c998989f112824548ae88d2d4e1c0803b82ac",
+            "1af23a1360c7241ec025874412e79786fb28e2d7acc9a82737d7524f0f1c5d38",
             "ecb533f470c7badbec0cae75976c01f2bd75448fcf175e79622d597501b90119",
             "241229ea9d6af097d8e7c66ddc3c0ad76247c86bff28f53f96f46b07ff67994e",
         ],
@@ -114,14 +121,15 @@ enum ThemeUpdate {
             return v043ShippedThemes.contains(id) || (id.hasPrefix("_") && v043ShippedThemes.contains(String(id.dropFirst())))
         }
         let preManifestThemes = hasLegacySingleFile ? v043ShippedThemes : Set(shippedFolderDigests.keys)
+        let names = try shippedThemeNames(in: shippedThemes)
 
         defer {
-            if let manifestURL, manifestCorrupt || !manifestFileExists || manifest != initialManifest {
+            if let manifestURL, !manifest.isEmpty, manifest != initialManifest {
                 try? saveManifest(manifest, to: manifestURL)
             }
         }
 
-        return try shippedThemeNames(in: shippedThemes).map { name -> String in
+        return names.map { name -> String in
             do {
                 let shipped = shippedThemes.appendingPathComponent(name)
                 let folder = themesDir.appendingPathComponent(name)

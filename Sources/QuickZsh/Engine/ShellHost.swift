@@ -126,7 +126,7 @@ final class ShellHost {
     }
 
     private func syncShippedThemes() {
-        guard ProcessInfo.processInfo.environment["QUICKZSH_CONFIG"] == nil else { return }
+        guard (ProcessInfo.processInfo.environment["QUICKZSH_CONFIG"] ?? "").isEmpty else { return }
         let configDir = URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
         guard let manifestURL = ThemeUpdate.manifestURL(for: configDir) else { return }
         do {
