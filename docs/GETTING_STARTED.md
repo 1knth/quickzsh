@@ -37,7 +37,7 @@ Run `quickzsh doctor` anytime to confirm everything is healthy.
 
 macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
 
-Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon, so look for the QuickZsh icon in the menu bar. To update, choose **Quit QuickZsh** from that icon, replace the app in Applications and open it again.
+Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon, so look for the QuickZsh icon in the menu bar. To update later, choose **Check for Updates...** from that icon or run `quickzsh update`.
 
 ## 3. What's on screen right now
 
@@ -72,6 +72,7 @@ Click the QuickZsh icon in the menu bar to:
 - **Edit Layout** to drag widgets around, and again to stop
 - **Reload** after changing `.env`, `.json` or a picture
 - **Show Log** when something looks wrong
+- **Check for Updates...** to download and install new releases
 - **Quit QuickZsh**. It starts again when you open the app or next log in.
 
 Can't see it? If the menu bar hides itself, move the pointer to the top of the screen. A bar across the top, such as Float, can cover the icon, and macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
@@ -91,6 +92,7 @@ To hide the icon, set `menuBarIcon` in `shell.tsx`:
 | `quickzsh edit` | Turn Edit Layout on or off |
 | `quickzsh edit reset` | Put every widget you moved back on its default spot |
 | `quickzsh reload` | Reload everything, for example after changing `.env` |
+| `quickzsh update [--check]` | Check for or install the latest QuickZsh release |
 | `quickzsh doctor` | Check macOS version, Bun, PATH, daemon status, signing, WM, Spotify `.env`, and media controls |
 | `quickzsh logs -f` | Follow live runtime logs and stack traces |
 | `quickzsh stop` / `start` | Stop or start the background daemon |

@@ -8,8 +8,10 @@ final class ShellHost {
     private let bridge: RuntimeBridge
     private let systemMonitor = SystemMonitor()
     private let hotkeyCenter = HotkeyCenter()
+    private let updater: Updater
     private var controlServer: ControlServer?
     private var menuBarIcon: MenuBarIcon?
+    private var updateCheckWork: DispatchWorkItem?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
     private var tint: GenericSurfaceController?
@@ -28,7 +30,9 @@ final class ShellHost {
     private var nextCtlID: Int = 1
 
     init(explicitEntry: String?) {
-        self.bridge = RuntimeBridge(explicitEntry: explicitEntry)
+        let bridge = RuntimeBridge(explicitEntry: explicitEntry)
+        self.bridge = bridge
+        self.updater = Updater(explicitEntry: (explicitEntry?.isEmpty == false) ? bridge.entryPath : nil)
     }
 
     func start() {
@@ -106,12 +110,34 @@ final class ShellHost {
         menuBarIcon = MenuBarIcon(
             configFolder: { [bridge] in URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent() },
             isEditing: { [weak self] in self?.editMode == true },
-            runCommand: { [weak self] command in self?.handleControl(command) { _ in } }
+            runCommand: { [weak self] command in self?.handleControl(command) { _ in } },
+            updateState: { [weak self] in self?.updater.state ?? .idle },
+            appVersion: { Updater.currentVersion },
+            onCheckForUpdates: { [weak self] in
+                self?.updater.handleMenuAction {
+                    self?.shutdown()
+                }
+            }
         )
+        updater.checkInBackgroundIfDue()
+        scheduleUpdateCheck()
         bridge.start()
     }
 
+    private func scheduleUpdateCheck() {
+        updateCheckWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.updater.checkInBackgroundIfDue()
+            self.scheduleUpdateCheck()
+        }
+        updateCheckWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Updater.checkInterval + 60, execute: work)
+    }
+
     func shutdown() {
+        updateCheckWork?.cancel()
+        updateCheckWork = nil
         for (_, cb) in pendingCtl {
             cb("err shutting down")
         }

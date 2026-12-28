@@ -71,6 +71,7 @@ enum ServiceManager {
             ],
             "RunAtLoad": true,
             "KeepAlive": true,
+            "AbandonProcessGroup": true,
             "ProcessType": "Interactive",
             "StandardOutPath": logPath,
             "StandardErrorPath": logPath

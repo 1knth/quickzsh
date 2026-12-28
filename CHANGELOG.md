@@ -7,6 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 ### Added
+- In-app updater: **Check for Updates...** in the menu bar icon (with an automatic daily check and version label) and `quickzsh update` (`--check` to only check). Downloads the matching bundled-Bun or `-without-bun` DMG from GitHub Releases, verifies its SHA-256 digest and code signature, swaps `/Applications/QuickZsh.app`, and relaunches.
 - Built-in window manager connectors for **AeroSpace** and **yabai** alongside `ring-wm`, with automatic detection in `useWindowManager()`, `WorkspaceDock`, and `quickzsh doctor`.
 - **Window Manager** selector in the menu bar icon, in the Welcome guide (including **No WM**, which defaults to the **Taskbar** theme), and via `quickzsh ctl wm list` / `use <id|auto|none>`, saved across restarts.
 - `connectWindowManager(wm, read, actions)` (plus `createWindowManager`, `run`, `json`, `refreshWindowManager`, and `quickzsh ctl wm refresh`) for connecting custom window managers without boilerplate.

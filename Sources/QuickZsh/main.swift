@@ -57,6 +57,7 @@ func printUsage() {
       quickzsh run [path/to/shell.tsx]          Run the shell daemon in the foreground
       quickzsh reload                           Hot-reload the active shell config
       quickzsh init [dir]                       Scaffold a starter shell.tsx + tsconfig.json
+      quickzsh update [--check]                 Check for or install the latest release
       quickzsh update-themes                    Update unedited shipped themes and add new ones
       quickzsh skill                            Add the QuickZsh skill to Claude Code, Codex and other agents
       quickzsh config                           Print the config directory path
@@ -574,6 +575,8 @@ case "-h", "--help", "help":
     exit(0)
 case "init":
     exit(runInit(args.count > 1 ? args[1] : nil))
+case "update":
+    exit(Updater.runCLI(arguments: Array(args.dropFirst())))
 case "update-themes":
     exit(runUpdateThemes())
 case "skill":
