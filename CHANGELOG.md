@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-28
+
 ### Added
 - In-app updater: **Check for Updates...** in the menu bar icon (with an automatic daily check and version label) and `quickzsh update` (`--check` to only check). Downloads the matching bundled-Bun or `-without-bun` DMG from GitHub Releases, verifies its SHA-256 digest and code signature, swaps `/Applications/QuickZsh.app`, and relaunches.
 - Built-in window manager connectors for **AeroSpace** and **yabai** alongside `ring-wm`, with automatic detection in `useWindowManager()`, `WorkspaceDock`, and `quickzsh doctor`.
