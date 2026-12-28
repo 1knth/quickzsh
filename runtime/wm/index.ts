@@ -1,4 +1,8 @@
-import { setWindowManagerFullscreen, useControl, useEffect, useState } from "../reconciler";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import type { MenuBarTheme } from "../protocol";
+import { setMenuBar, setWindowManagerFullscreen, useControl, useEffect, useState } from "../reconciler";
 import { aerospaceConnector } from "./aerospace";
 import {
   createWindowManager,
@@ -15,6 +19,8 @@ import {
 } from "./types";
 import { yabaiConnector } from "./yabai";
 
+const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
+const ACTIVE_WM_FILE = join(STATE_DIR, "active-wm");
 const connectors: WindowManagerConnector[] = [ringConnector, aerospaceConnector, yabaiConnector];
 const registryListeners = new Set<() => void>();
 const connectorSubs = new Map<
@@ -22,6 +28,7 @@ const connectorSubs = new Map<
   { listeners: Set<(state: WindowManagerState) => void>; unsub: () => void }
 >();
 let preferredId: string | null = null;
+let preferenceExplicit = false;
 
 function subscribeConnector(
   connector: WindowManagerConnector,
@@ -84,9 +91,51 @@ export function unregisterWindowManager(id: string) {
 }
 
 export function setWindowManager(id: string | null) {
+  preferenceExplicit = id !== null;
   if (preferredId === id) return;
   preferredId = id;
   notifyRegistry();
+}
+
+export function getWindowManagerPreference(): string | null {
+  return preferredId;
+}
+
+export function readWindowManagerPreference(stateFile = ACTIVE_WM_FILE): string | null {
+  try {
+    if (!existsSync(stateFile)) return null;
+    const saved = readFileSync(stateFile, "utf8").trim();
+    return saved && saved !== "auto" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+export function chooseWindowManager(id: string | null, stateFile = ACTIVE_WM_FILE) {
+  const normalized = !id || id === "auto" ? null : id;
+  try {
+    if (normalized) {
+      mkdirSync(dirname(stateFile), { recursive: true });
+      writeFileSync(stateFile, `${normalized}\n`);
+    } else if (existsSync(stateFile)) {
+      rmSync(stateFile, { force: true });
+    }
+  } catch {}
+  setWindowManager(normalized);
+}
+
+function menuBarWindowManagers(): MenuBarTheme[] {
+  const available = connectors.filter((connector) => connector.isAvailable());
+  if (available.length === 0) return [];
+  const active = getWindowManager();
+  return [
+    ...available.map((connector) => ({
+      id: connector.id,
+      name: connector.name,
+      active: active?.id === connector.id,
+    })),
+    { id: "none", name: "None", active: active === null },
+  ];
 }
 
 export function listWindowManagers(): readonly WindowManagerConnector[] {
@@ -126,8 +175,13 @@ export function refreshWindowManager(id?: string): boolean {
   return true;
 }
 
-export function useFullscreenSync() {
-  useControl("wm", ([command = "status"]) => {
+export function useFullscreenSync(stateFile = ACTIVE_WM_FILE) {
+  if (!preferenceExplicit) {
+    const saved = readWindowManagerPreference(stateFile);
+    if (saved) preferredId = saved;
+  }
+
+  useControl("wm", ([command = "status", target]) => {
     const connector = getWindowManager();
     if (command === "refresh") {
       connector?.refresh?.();
@@ -136,7 +190,23 @@ export function useFullscreenSync() {
     if (command === "status") {
       return connector ? `${connector.id} (${connector.getState().connected ? "connected" : "disconnected"})` : "none";
     }
-    return "usage: quickzsh ctl wm [status|refresh]";
+    if (command === "list") {
+      const activeId = connector?.id ?? "none";
+      const rows = connectors
+        .filter((item) => item.isAvailable())
+        .map((item) => `${item.id === activeId ? "*" : " "} ${item.id} — ${item.name}`);
+      rows.push(`${activeId === "none" ? "*" : " "} none — None`);
+      return rows.join("\n");
+    }
+    if (command === "use") {
+      if (!target) return "usage: quickzsh ctl wm use <id|auto|none>";
+      if (target !== "none" && target !== "auto" && !connectors.some((item) => item.id === target)) {
+        return `unknown window manager: ${target}`;
+      }
+      chooseWindowManager(target === "auto" ? null : target, stateFile);
+      return getWindowManager()?.id ?? "none";
+    }
+    return "usage: quickzsh ctl wm [status|list|use <id|auto|none>|refresh]";
   });
 
   useEffect(() => {
@@ -146,6 +216,7 @@ export function useFullscreenSync() {
       const connector = getWindowManager();
       unsubscribe = connector ? subscribeConnector(connector, () => {}) : undefined;
       if (!connector) setWindowManagerFullscreen(false);
+      setMenuBar({ windowManagers: menuBarWindowManagers() });
     };
     sync();
     registryListeners.add(sync);
@@ -153,7 +224,7 @@ export function useFullscreenSync() {
       registryListeners.delete(sync);
       unsubscribe?.();
     };
-  }, []);
+  }, [stateFile]);
 }
 
 export function useWindowManager(id?: string): WindowManagerSnapshot {

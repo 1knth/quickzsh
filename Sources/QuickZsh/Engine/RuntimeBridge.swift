@@ -15,7 +15,7 @@ final class RuntimeBridge {
     var onWindowCommand: ((WindowCommand) -> Void)?
     var onControlCommand: ((ControlCommand) -> Void)?
     var onHotkeys: ((Set<String>) -> Void)?
-    var onMenuBar: ((Bool, [MenuBarTheme]) -> Void)?
+    var onMenuBar: ((Bool, [MenuBarTheme], [MenuBarTheme]) -> Void)?
     var onFullscreen: ((Bool) -> Void)?
 
     private var process: Process?
@@ -253,7 +253,7 @@ final class RuntimeBridge {
         case "hotkeys":
             onHotkeys?(Set(msg.hotkeys ?? []))
         case "menuBar":
-            onMenuBar?(msg.menuBarIcon ?? true, msg.themes ?? [])
+            onMenuBar?(msg.menuBarIcon ?? true, msg.themes ?? [], msg.windowManagers ?? [])
         case "fullscreen":
             onFullscreen?(msg.fullscreen ?? false)
         case "window":

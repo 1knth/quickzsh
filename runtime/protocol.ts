@@ -439,7 +439,7 @@ export type RuntimeMessage =
   | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame }
   | { type: "control"; control: string; value: number }
   | { type: "hotkeys"; hotkeys: string[] }
-  | { type: "menuBar"; menuBarIcon: boolean; themes: MenuBarTheme[] }
+  | { type: "menuBar"; menuBarIcon: boolean; themes: MenuBarTheme[]; windowManagers?: MenuBarTheme[] }
   | { type: "fullscreen"; fullscreen: boolean }
   | { type: "subscribe"; topics: string[] };
 

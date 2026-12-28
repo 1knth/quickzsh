@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { Box, Button, Column, Icon, Image, Row, Spacer, Stack, Text } from "../primitives";
 import { useInterval, useState } from "../reconciler";
-import { useWindowManager } from "../wm";
+import { chooseWindowManager, readWindowManagerPreference, useWindowManager } from "../wm";
 import { Card } from "./Kit";
 
 const WIDGET_NAME = "myclock";
@@ -13,12 +13,15 @@ const SHIPPED_THEMES = ["home", "float", "taskbar", "winter-2017", "workspace-do
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
 const RING_DOWNLOAD_URL = "https://github.com/1knth/ring-wm/releases/latest";
+const AEROSPACE_URL = "https://nikitabobko.github.io/AeroSpace/guide";
 const PRIVACY_SETTINGS = "x-apple.systempreferences:com.apple.preference.security";
 const TEXT_WIDTH = 400;
 const NUMBER_WIDTH = 17;
 const PICTURE_HEIGHT = 260;
 const DETAIL_HEIGHT = 524;
 const STEP_WIDTH = 196;
+
+type WindowManagerChoice = "ring" | "aerospace" | "yabai" | "none";
 
 interface Progress {
   choseTheme: boolean;
@@ -28,6 +31,7 @@ interface Progress {
   movedWidget: boolean;
   hasSingleFileTaskbar: boolean;
   addedSkill: boolean;
+  savedWm: string | null;
 }
 
 interface Instruction {
@@ -38,10 +42,18 @@ interface Instruction {
   highlighted?: boolean;
 }
 
+interface StepChoice {
+  id: string;
+  label: string;
+  active: boolean;
+  onSelect: () => void;
+}
+
 interface Step {
   title: string;
   picture: string;
   about?: string;
+  choices?: StepChoice[];
   instructions: Instruction[];
   done: boolean;
 }
@@ -53,8 +65,8 @@ const GOOD_TO_KNOW = [
   ["arrow.up.left.square", "Position", "Use anchor to pick an edge or corner. For an exact spot, x and y count from the top-left of the screen."],
   ["dock.rectangle", "The Dock", "A bottom bar sits above the Dock. Auto-hide the Dock to put the bar on the edge."],
   ["macwindow", "Other windows", "To keep them off a bottom bar, allow QuickZsh in System Settings, Privacy & Security, Accessibility."],
-  ["menubar.rectangle", "Menu bar icon", "Click it to switch themes, open your files, move windows, see the log or quit QuickZsh."],
-  ["rectangle.split.2x1", "Window manager", "Optional. With Ring running, bars list your workspaces and windows, and Workspace dock joins the themes."],
+  ["menubar.rectangle", "Menu bar icon", "Click it to switch themes or window managers, open your files, move windows, see the log or quit QuickZsh."],
+  ["rectangle.split.2x1", "Window manager", "Optional. With Ring, AeroSpace or yabai running, bars list your workspaces and windows, and Workspace dock joins the themes."],
   ["sparkles", "Your agent", "Ask Claude Code, Codex or another agent for a change. Run quickzsh skill in Terminal to teach it how."],
   ["wrench.and.screwdriver", "Problems", "A card at the bottom right names the broken file. In Terminal, quickzsh doctor checks your setup."],
 ] as const;
@@ -76,6 +88,7 @@ function readProgress(configDir: string, stateDir: string): Progress {
     movedWidget: existsSync(positionsFile) && WIDGET_NAME in JSON.parse(readFileSync(positionsFile, "utf8")),
     hasSingleFileTaskbar: existsSync(join(themesDir, "taskbar.tsx")),
     addedSkill: existsSync(join(homedir(), ".claude", "skills", "quickzsh", "SKILL.md")),
+    savedWm: readWindowManagerPreference(join(stateDir, "active-wm")),
   };
 }
 
@@ -197,6 +210,19 @@ function StepDetail({ step, color }: { step: Step; color: string }) {
   return (
     <Column width={TEXT_WIDTH} height={DETAIL_HEIGHT} gap={8}>
       <Image src={join(import.meta.dir, "welcome", step.picture)} width={TEXT_WIDTH} height={PICTURE_HEIGHT} radius={10} />
+      {step.choices && (
+        <Row width={TEXT_WIDTH} gap={6}>
+          {step.choices.map((choice) => (
+            <Button
+              key={choice.id}
+              label={choice.label}
+              active={choice.active}
+              tint={choice.active ? color : undefined}
+              onClick={choice.onSelect}
+            />
+          ))}
+        </Row>
+      )}
       {step.about && (
         <Text size={12} color="dim" maxWidth={TEXT_WIDTH} maxLines={3}>
           {step.about}
@@ -207,6 +233,69 @@ function StepDetail({ step, color }: { step: Step; color: string }) {
       ))}
     </Column>
   );
+}
+
+function windowManagerGuide(choice: WindowManagerChoice): { about: string; instructions: Instruction[] } {
+  if (choice === "aerospace") {
+    return {
+      about: "AeroSpace tiles windows with i3-style workspaces. QuickZsh connects to it automatically once installed.",
+      instructions: [
+        { text: "Install AeroSpace", copy: "brew install --cask nikitabobko/tap/aerospace" },
+        { text: "Open AeroSpace to connect automatically", button: { label: "Guide", run: () => openPath(AEROSPACE_URL) } },
+        {
+          text: "Optional: instant updates in ~/.aerospace.toml",
+          copy: 'exec-on-workspace-change = ["/bin/sh", "-c", "quickzsh ctl wm refresh"]',
+        },
+        { text: "Press Alt+P and choose Workspace dock" },
+      ],
+    };
+  }
+  if (choice === "yabai") {
+    return {
+      about: "yabai tiles macOS Spaces and stacks windows. QuickZsh connects to it automatically once running.",
+      instructions: [
+        { text: "Install yabai", copy: "brew install koekeishiya/formulae/yabai" },
+        { text: "Start the yabai service", copy: "yabai --start-service" },
+        {
+          text: "Optional: instant updates on space change",
+          copy: 'yabai -m signal --add event=space_changed action="quickzsh ctl wm refresh"',
+        },
+        { text: "Press Alt+P and choose Workspace dock" },
+      ],
+    };
+  }
+  if (choice === "none") {
+    return {
+      about:
+        "QuickZsh works on its own with no window manager. Workspace buttons stay hidden, and you can enable one later from the menu bar icon.",
+      instructions: [
+        {
+          text: "Allow QuickZsh under Accessibility for bottom bars",
+          button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Privacy_Accessibility`) },
+        },
+        { text: "Switch anytime from Window Manager in the menu bar" },
+        {
+          text: "Using a different WM? Connect it in shell.tsx",
+          button: { label: "How", run: () => openPath(`${DOCS_URL}#add-a-window-manager`) },
+        },
+      ],
+    };
+  }
+  return {
+    about: "Ring is a free macOS 15+ app that tiles your windows. Bars list workspaces and Workspace dock joins the themes.",
+    instructions: [
+      { text: "Download Ring and drag it to Applications", button: { label: "Get it", run: () => openPath(RING_DOWNLOAD_URL) } },
+      { text: "Open Ring, then click Open Anyway if blocked", button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Security`) } },
+      { text: "Turn on Ring under Accessibility", button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Privacy_Accessibility`) } },
+      { text: "Press Alt+P and choose Workspace dock" },
+    ],
+  };
+}
+
+function initialWmChoice(saved: string | null, detectedId: string | null): WindowManagerChoice {
+  if (saved === "ring" || saved === "aerospace" || saved === "yabai" || saved === "none") return saved;
+  if (detectedId === "ring" || detectedId === "aerospace" || detectedId === "yabai") return detectedId;
+  return "ring";
 }
 
 export function Welcome({
@@ -228,11 +317,34 @@ export function Welcome({
   const [openTitle, setOpenTitle] = useState("");
   const [skipped, setSkipped] = useState(false);
   const windowManager = useWindowManager();
+  const wmStateFile = join(stateDir, "active-wm");
+  const [wmChoice, setWmChoice] = useState<WindowManagerChoice>(() =>
+    initialWmChoice(progress.savedWm, windowManager.id),
+  );
   const placedWidget = progress.movedWidget && !editing;
   const taskbarSource = progress.hasSingleFileTaskbar ? "taskbar.tsx" : "the taskbar folder";
   const copiedTaskbar = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar";
   const copiedTaskbarFile = progress.hasSingleFileTaskbar ? "mybar.tsx" : "mybar/index.tsx";
   const close = () => renameSync(file, join(widgetsDir, `_${base}`));
+  const selectWm = (choice: WindowManagerChoice) => {
+    setWmChoice(choice);
+    chooseWindowManager(choice, wmStateFile);
+    setProgress((current) => ({ ...current, savedWm: choice }));
+  };
+  const wmGuide = windowManagerGuide(wmChoice);
+  const wmChoices: StepChoice[] = (
+    [
+      ["ring", "Ring"],
+      ["aerospace", "AeroSpace"],
+      ["yabai", "yabai"],
+      ["none", "No WM"],
+    ] as const
+  ).map(([id, label]) => ({
+    id,
+    label,
+    active: wmChoice === id,
+    onSelect: () => selectWm(id),
+  }));
   useInterval(() => {
     const next = readProgress(configDir, stateDir);
     if (next.movedWidget && !placedWidget) setEditing(isEditingLayout());
@@ -325,31 +437,12 @@ export function Welcome({
       done: placedWidget,
     },
     {
-      title: "Add a window manager",
+      title: "Window manager",
       picture: "window-manager.gif",
-      about:
-        "Optional. Ring is a free, separate app that tiles your windows and gives you workspaces. With it, bars list your workspaces and Workspace dock joins the themes. It needs macOS 15.",
-      instructions: [
-        {
-          text: "Download Ring and drag it to Applications",
-          button: { label: "Get it", run: () => openPath(RING_DOWNLOAD_URL) },
-        },
-        { text: "Quit any other window manager, then open ring" },
-        {
-          text: "When macOS blocks it, click Open Anyway",
-          button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Security`) },
-        },
-        {
-          text: "Turn on ring under Accessibility",
-          button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Privacy_Accessibility`) },
-        },
-        { text: "Press Alt+P and choose Workspace dock" },
-        {
-          text: "Using AeroSpace, yabai or another? Connect it",
-          button: { label: "How", run: () => openPath(`${DOCS_URL}#add-a-window-manager`) },
-        },
-      ],
-      done: windowManager.connected,
+      about: wmGuide.about,
+      choices: wmChoices,
+      instructions: wmGuide.instructions,
+      done: progress.savedWm === "none" || windowManager.connected,
     },
     {
       title: "Delete a widget",

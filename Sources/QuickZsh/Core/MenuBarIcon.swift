@@ -10,6 +10,7 @@ final class MenuBarIcon: NSObject, NSMenuDelegate {
     private static let logo = "M770 640V366L658 254H366L254 366V658L366 770H640M416 396L532 512L416 628M700 758H816"
 
     var themes: [MenuBarTheme] = []
+    var windowManagers: [MenuBarTheme] = []
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let configFolder: () -> URL
     private let isEditing: () -> Bool
@@ -42,6 +43,13 @@ final class MenuBarIcon: NSObject, NSMenuDelegate {
                 addCommand(["ctl", "themes", theme.id], title: theme.name, checked: theme.active, to: themesMenu)
             }
             menu.addItem(withTitle: "Themes", action: nil, keyEquivalent: "").submenu = themesMenu
+        }
+        if !windowManagers.isEmpty {
+            let wmMenu = NSMenu()
+            for wm in windowManagers {
+                addCommand(["ctl", "wm", "use", wm.id], title: wm.name, checked: wm.active, to: wmMenu)
+            }
+            menu.addItem(withTitle: "Window Manager", action: nil, keyEquivalent: "").submenu = wmMenu
         }
         addItem("Open Config Folder", #selector(openConfigFolder), to: menu)
         addCommand(["edit"], title: "Edit Layout", checked: isEditing(), to: menu)

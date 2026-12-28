@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleMessage, render, unmount, Welcome, type RuntimeMessage, type UINode } from "./index";
+import { handleMessage, render, setWindowManager, unmount, Welcome, type RuntimeMessage, type UINode } from "./index";
 import { jsx } from "./jsx-runtime";
 
 let configDir: string;
@@ -20,6 +20,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmount();
+  setWindowManager(null);
   rmSync(configDir, { recursive: true });
 });
 
@@ -158,4 +159,23 @@ test("skipping shows the essentials and closing turns the file off", async () =>
   await click("Close");
   expect(existsSync(file)).toBe(false);
   expect(existsSync(join(configDir, "widgets", "_welcome.tsx"))).toBe(true);
+});
+
+test("window manager step lets the user pick AeroSpace, yabai, or No WM and persists the choice", async () => {
+  show();
+  await openStep("Window manager");
+  expect(shownText()).toContain("Download Ring and drag it to Applications");
+
+  await click("AeroSpace");
+  expect(shownText()).toContain("Install AeroSpace");
+  expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("aerospace");
+
+  await click("yabai");
+  expect(shownText()).toContain("Install yabai");
+  expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("yabai");
+
+  await click("No WM");
+  expect(shownText()).toContain("Switch anytime from Window Manager in the menu bar");
+  expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("none");
+  expect(isDone("Window manager")).toBe(true);
 });

@@ -213,6 +213,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 | `createWindowManager(wm, read, actions)` | Same as `connectWindowManager`, without registering it immediately. |
 | `run(binary, ...args)` / `json(binary, ...args)` | Run a WM CLI command (resolving across `PATH`, `/opt/homebrew/bin`, and `/usr/local/bin`) and return trimmed stdout or parsed JSON. |
 | `setWindowManager(id \| null)` | Pin a specific connector id (e.g. `"ring"`, `"aerospace"`, `"yabai"`), `"none"` to disable WM integration, or `null` to auto-detect. |
+| `chooseWindowManager(id \| null)` | Persist the selected connector id (or `"none"` / `null` for auto-detect) and switch immediately. Also exposed from **Window Manager** in the menu bar icon and `quickzsh ctl wm use <id\|auto\|none>` (`quickzsh ctl wm list` lists available WMs). |
 | `registerWindowManager(connector)` | Register a custom `WindowManagerConnector` at runtime (or replace one by `id`). |
 | `unregisterWindowManager(id)` | Remove a registered connector by `id`. |
 | `refreshWindowManager(id?)` | Trigger an immediate state read on the active (or specified) connector. Also exposed as `quickzsh ctl wm refresh`. |

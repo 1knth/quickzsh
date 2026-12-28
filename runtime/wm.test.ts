@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   aerospaceConnector,
+  chooseWindowManager,
   connectWindowManager,
   createAeroSpaceConnector,
   createRingConnector,
@@ -11,9 +12,11 @@ import {
   createYabaiConnector,
   EMPTY_WINDOW_MANAGER_STATE,
   getWindowManager,
+  getWindowManagerPreference,
   handleMessage,
   json,
   listWindowManagers,
+  readWindowManagerPreference,
   refreshWindowManager,
   registerWindowManager,
   render,
@@ -25,6 +28,7 @@ import {
   Text,
   unmount,
   unregisterWindowManager,
+  useFullscreenSync,
   useWindowManager,
   yabaiConnector,
   type RuntimeMessage,
@@ -492,6 +496,7 @@ echo "$*" >> "${logFile}"
       expect(emissions).toHaveLength(2);
 
       connector.focusWorkspace("2");
+      await Bun.sleep(40);
       connector.cycleWorkspace?.(-1);
       connector.cycleWorkspace?.(-1);
       await Bun.sleep(60);
@@ -544,6 +549,75 @@ echo "$*" >> "${logFile}"
 
     expect(refreshWindowManager()).toBe(true);
     expect(refreshes).toBe(2);
+  });
+
+  test("chooseWindowManager persists selection, ctl wm list/use switches it, and menuBar publishes available WMs", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-pref-"));
+    const stateFile = join(dir, "active-wm");
+    try {
+      const first = makeMockConnector("wm-one", "WM One", { ...EMPTY_WINDOW_MANAGER_STATE, connected: true });
+      const second = makeMockConnector("wm-two", "WM Two", { ...EMPTY_WINDOW_MANAGER_STATE, connected: true });
+      registerWindowManager(first.connector);
+      registerWindowManager(second.connector);
+
+      chooseWindowManager("wm-two", stateFile);
+      expect(readWindowManagerPreference(stateFile)).toBe("wm-two");
+      expect(getWindowManagerPreference()).toBe("wm-two");
+      expect(getWindowManager()?.id).toBe("wm-two");
+
+      setWindowManager(null);
+      const messages: RuntimeMessage[] = [];
+      function Host() {
+        useFullscreenSync(stateFile);
+        return jsx(Surface, { id: "wm-host", children: jsx(Text, { children: "ok" }) });
+      }
+      render(jsx(Host, {}), (message) => messages.push(message));
+      await flush();
+
+      expect(getWindowManager()?.id).toBe("wm-two");
+      const menuBar = () => messages.findLast((message) => message.type === "menuBar");
+      expect(menuBar()).toMatchObject({
+        type: "menuBar",
+        menuBarIcon: true,
+        windowManagers: expect.arrayContaining([
+          { id: "wm-one", name: "WM One", active: false },
+          { id: "wm-two", name: "WM Two", active: true },
+          { id: "none", name: "None", active: false },
+        ]),
+      });
+
+      await handleMessage({ type: "ctl", surfaceId: "wm", args: ["list"], requestId: "list-1" });
+      await handleMessage({ type: "ctl", surfaceId: "wm", args: ["use", "none"], requestId: "use-none" });
+      await handleMessage({ type: "ctl", surfaceId: "wm", args: ["use", "wm-one"], requestId: "use-one" });
+      await handleMessage({ type: "ctl", surfaceId: "wm", args: ["use", "missing"], requestId: "use-bad" });
+      await flush();
+
+      const listReply = messages.findLast((m) => m.type === "ctlReply" && m.requestId === "list-1") as Extract<
+        RuntimeMessage,
+        { type: "ctlReply" }
+      >;
+      expect(listReply.output).toContain("* wm-two — WM Two");
+      expect(listReply.output).toContain("  none — None");
+      expect(messages).toContainEqual({ type: "ctlReply", requestId: "use-none", output: "none" });
+      expect(messages).toContainEqual({ type: "ctlReply", requestId: "use-one", output: "wm-one" });
+      expect(messages).toContainEqual({
+        type: "ctlReply",
+        requestId: "use-bad",
+        output: "unknown window manager: missing",
+      });
+      expect(readWindowManagerPreference(stateFile)).toBe("wm-one");
+      expect(menuBar()).toMatchObject({
+        windowManagers: expect.arrayContaining([
+          { id: "wm-one", name: "WM One", active: true },
+          { id: "wm-two", name: "WM Two", active: false },
+        ]),
+      });
+
+      chooseWindowManager(null, stateFile);
+      expect(readWindowManagerPreference(stateFile)).toBeNull();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("aerospace connector stays inert when absent and parses state and commands when available", async () => {
