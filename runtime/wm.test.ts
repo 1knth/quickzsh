@@ -366,10 +366,10 @@ describe("window manager connectors", () => {
       }
 
       expect(latest.connected).toBe(true);
-      expect(latest.workspaces.map((w) => [w.name, w.label, w.focused, w.urgent])).toEqual([
-        ["1:code", "1", false, true],
-        ["2:web", "2", true, false],
-        ["agent", "A", false, false],
+      expect(latest.workspaces.map((w) => [w.name, w.label, w.focused, w.urgent, Boolean(w.agent)])).toEqual([
+        ["1:code", "1", false, true, false],
+        ["2:web", "2", true, false, false],
+        ["agent", "A", false, false, true],
       ]);
       expect(latest.mode).toBe("resize");
       expect(latest.fullscreen).toBe(true);
@@ -477,7 +477,12 @@ echo "$*" >> "${logFile}"
         if (failRead) return null;
         const rows = await json<{ name: string; focused: boolean }[]>(fakeBin, "list");
         return {
-          workspaces: rows.map((row) => ({ name: row.name, focused: row.name === focused })),
+          workspaces: rows.map((row) => ({
+            name: row.name,
+            focused: row.name === focused,
+            output: row.name === "1" ? "Built-in" : undefined,
+            agent: row.name === "2" ? true : undefined,
+          })),
         };
       }
 
@@ -503,8 +508,8 @@ echo "$*" >> "${logFile}"
       expect(emissions[1]).toEqual({
         connected: true,
         workspaces: [
-          { name: "1", label: "1", focused: true, visible: true, urgent: false },
-          { name: "2", label: "2", focused: false, visible: false, urgent: false },
+          { name: "1", label: "1", focused: true, visible: true, urgent: false, output: "Built-in" },
+          { name: "2", label: "2", focused: false, visible: false, urgent: false, agent: true },
         ],
         tabs: [],
         mode: null,

@@ -176,6 +176,105 @@ struct ThemeUpdateTests {
         #expect(!fm.fileExists(atPath: manifest.path))
     }
 
+    @Test func handlesSymlinkedConfigDirAndPreservesUserSymlinks() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let shipped = root.appendingPathComponent("shipped")
+        let realConfig = root.appendingPathComponent("dotfiles/quickzsh")
+        let linkedConfig = root.appendingPathComponent("config-link")
+        let themes = realConfig.appendingPathComponent("themes")
+        let manifest = root.appendingPathComponent("shipped-themes.json")
+        let externalFile = root.appendingPathComponent("shared.ts")
+        let externalHome = root.appendingPathComponent("my-home")
+
+        try write("export const x = 1;", to: externalFile)
+        try write("external home", to: externalHome.appendingPathComponent("index.tsx"))
+
+        for name in ["float", "home", "workspace-dock"] {
+            try write("v1 \(name)", to: shipped.appendingPathComponent("\(name)/components/Bar.tsx"))
+        }
+        try write("v1 float", to: themes.appendingPathComponent("float/components/Bar.tsx"))
+        try write("v1 workspace-dock", to: themes.appendingPathComponent("workspace-dock/components/Bar.tsx"))
+        try fm.createSymbolicLink(at: themes.appendingPathComponent("home"), withDestinationURL: externalHome)
+        try fm.createSymbolicLink(at: linkedConfig, withDestinationURL: realConfig)
+        try ThemeUpdate.recordInstalled(shippedThemes: shipped, manifestURL: manifest)
+
+        try fm.createSymbolicLink(
+            at: themes.appendingPathComponent("float/components/shared.ts"),
+            withDestinationURL: externalFile
+        )
+
+        for name in ["float", "home", "workspace-dock"] {
+            try write("v2 \(name)", to: shipped.appendingPathComponent("\(name)/components/Bar.tsx"))
+        }
+
+        let report = try ThemeUpdate.syncOnAppStart(shippedThemes: shipped, configDir: linkedConfig, manifestURL: manifest)
+        #expect(report == [
+            "Kept your float",
+            "Kept your home",
+            "Updated workspace-dock",
+        ])
+        #expect(try fm.destinationOfSymbolicLink(atPath: themes.appendingPathComponent("home").path) == externalHome.path)
+        #expect(try fm.destinationOfSymbolicLink(atPath: themes.appendingPathComponent("float/components/shared.ts").path) == externalFile.path)
+        #expect(try read(themes.appendingPathComponent("workspace-dock/components/Bar.tsx")) == "v2 workspace-dock")
+    }
+
+    @Test func preManifestFolderSetupWithCustomTsxDoesNotRestoreDeletedWinterTheme() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let shipped = root.appendingPathComponent("shipped")
+        let config = root.appendingPathComponent("config")
+        let themes = config.appendingPathComponent("themes")
+        let manifest = root.appendingPathComponent("shipped-themes.json")
+
+        for name in ["float", "home", "taskbar", "winter-2017", "workspace-dock"] {
+            try write("v2 \(name)", to: shipped.appendingPathComponent("\(name)/index.tsx"))
+        }
+        try write("custom", to: themes.appendingPathComponent("mybar.tsx"))
+        try write("disabled home", to: themes.appendingPathComponent("_home/index.tsx"))
+        try write("my dock", to: themes.appendingPathComponent("workspace-dock/index.tsx"))
+
+        let report = try ThemeUpdate.syncOnAppStart(shippedThemes: shipped, configDir: config, manifestURL: manifest)
+        #expect(report == [
+            "Skipped deleted float",
+            "Kept your home",
+            "Skipped deleted taskbar",
+            "Skipped deleted winter-2017",
+            "Kept your workspace-dock",
+        ])
+        #expect(!fm.fileExists(atPath: themes.appendingPathComponent("winter-2017").path))
+    }
+
+    @Test func corruptManifestHealsWithoutResurrectingDeletedThemesAndGuardsSelfSync() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? fm.removeItem(at: root) }
+        let shipped = root.appendingPathComponent("shipped")
+        let config = root.appendingPathComponent("config")
+        let themes = config.appendingPathComponent("themes")
+        let manifest = root.appendingPathComponent("shipped-themes.json")
+
+        try write("v2 aurora", to: shipped.appendingPathComponent("aurora/index.tsx"))
+        try write("v2 home", to: shipped.appendingPathComponent("home/index.tsx"))
+        try write("my home", to: themes.appendingPathComponent("home/index.tsx"))
+        try write("{corrupt", to: manifest)
+
+        let report = try ThemeUpdate.syncOnAppStart(shippedThemes: shipped, configDir: config, manifestURL: manifest)
+        #expect(report == [
+            "Skipped deleted aurora",
+            "Kept your home",
+        ])
+        #expect(!fm.fileExists(atPath: themes.appendingPathComponent("aurora").path))
+        let healed = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: manifest))
+        #expect(healed["aurora"] != nil)
+        #expect(healed["home"] != nil)
+
+        #expect(try ThemeUpdate.run(shippedThemes: themes, configDir: config, manifestURL: manifest).isEmpty)
+        #expect(ThemeUpdate.manifestURL(for: config) == nil)
+    }
+
     private func write(_ text: String, to file: URL) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try text.write(to: file, atomically: true, encoding: .utf8)

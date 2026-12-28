@@ -519,7 +519,7 @@ describe("themes", () => {
           output: "Dell",
           focused: true,
           visible: true,
-          urgent: false,
+          urgent: true,
           windows: [{ id: 2, app: "T3 Code", pid: 20, focused: true }],
         },
         {
@@ -531,6 +531,16 @@ describe("themes", () => {
           visible: false,
           urgent: false,
           windows: [{ id: 3, app: "Calculator", pid: 30, focused: false }],
+        },
+        {
+          name: "agent-docs",
+          label: "A",
+          output: "Dell",
+          agent: true,
+          focused: false,
+          visible: false,
+          urgent: false,
+          windows: [],
         },
       ],
     };
@@ -544,14 +554,20 @@ describe("themes", () => {
         return () => {};
       },
       focusWorkspace: () => {},
+      setLayout: () => {},
     });
     setWindowManager("multi-wm");
     try {
       const dockMessages: RuntimeMessage[] = [];
       render(jsx(WorkspaceDock, { colors: workspaceDock.colors }), (message) => dockMessages.push(message));
+      await handleMessage({
+        type: "system",
+        topic: "screen",
+        data: { screen: { width: 1512, height: 982, menuBarHeight: 32, notchWidth: 0, displays: [{ id: 1, x: 0, y: 0, width: 1512, height: 982 }] } },
+      });
       await flush();
       const dockRow = lastCommit(dockMessages)!.surfaces[0]!.root!;
-      expect(dockRow.children?.length).toBe(6);
+      expect(dockRow.children?.length).toBe(8);
       expect(dockRow.children?.[1]).toMatchObject({ type: "box", width: 1, height: 24 });
       expect(dockRow.children?.[3]).toMatchObject({ type: "stack", width: 5 });
       const agentCard = dockRow.children?.[4]!;
@@ -560,29 +576,42 @@ describe("themes", () => {
       expect(hasText(agentCard, "ringtest")).toBe(true);
       const captionTexts = agentCard.children?.[1]?.children ?? [];
       expect(captionTexts.every((node) => (node.maxWidth ?? 0) > 0)).toBe(true);
+      const arrangeButton = findNode(dockRow, (node) => Boolean(node.onClick) && hasText(node, "Arrange"))!;
+      await handleMessage({ type: "event", surfaceId: "workspace-dock", handlerId: arrangeButton.onClick! });
+      await flush();
+      const arrangeMenu = lastCommit(dockMessages)!.surfaces.find(({ id }) => id === "workspace-dock-arrange")!;
+      expect(arrangeMenu.surface?.x).toBe(802);
       unmount();
 
       const winterMessages: RuntimeMessage[] = [];
       render(jsx(WinterBar, { colors: winter.colors }), (message) => winterMessages.push(message));
       await flush();
       const winterStrip = lastCommit(winterMessages)!.surfaces[0]!.root!.children![0]!;
-      expect(winterStrip.children?.length).toBe(5);
+      expect(winterStrip.children?.length).toBe(6);
       expect(hasText(winterStrip, "A:ringtest")).toBe(true);
+      expect(hasText(winterStrip, "A:docs")).toBe(true);
       unmount();
 
       const homeMessages: RuntimeMessage[] = [];
       render(jsx(HomeBar, { colors: home.colors }), (message) => homeMessages.push(message));
       await flush();
       const homeStrip = lastCommit(homeMessages)!.surfaces[0]!.root!.children![1]!.children![0]!;
-      expect(homeStrip.children?.[0]).toMatchObject({ type: "box", x: 36, width: 34 });
-      expect(homeStrip.children?.length).toBe(6);
+      expect(homeStrip.children?.[0]).toMatchObject({ type: "box", x: 36, width: 36 });
+      expect(homeStrip.children?.length).toBe(7);
+      expect(hasText(homeStrip, "A:ringtest")).toBe(true);
+      expect(hasText(homeStrip, "A:docs")).toBe(true);
+      const focusedButton = homeStrip.children?.[3]!;
+      expect(focusedButton.children?.[1]).toMatchObject({ type: "box", x: 30, y: 6 });
       unmount();
 
       const floatMessages: RuntimeMessage[] = [];
       render(jsx(FloatBar, { colors: float.colors }), (message) => floatMessages.push(message));
       await flush();
       const floatStrip = lastCommit(floatMessages)!.surfaces[0]!.root!.children![0]!.children![1]!;
-      expect(floatStrip.children?.length).toBe(5);
+      expect(floatStrip.children?.length).toBe(6);
+      expect(hasText(floatStrip, "A:ringtest")).toBe(true);
+      expect(hasText(floatStrip, "A:docs")).toBe(true);
+      expect(floatStrip.children?.[2]).toMatchObject({ paddingX: 6 });
     } finally {
       unmount();
       unregisterWindowManager("multi-wm");

@@ -126,9 +126,18 @@ final class ShellHost {
     }
 
     private func syncShippedThemes() {
-        let configDir = URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent().standardizedFileURL
-        guard configDir == URL(fileURLWithPath: resolveConfigDir()).standardizedFileURL else { return }
-        _ = try? ThemeUpdate.syncOnAppStart(shippedThemes: ThemeUpdate.shippedThemesURL, configDir: configDir)
+        guard ProcessInfo.processInfo.environment["QUICKZSH_CONFIG"] == nil else { return }
+        let configDir = URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+        guard let manifestURL = ThemeUpdate.manifestURL(for: configDir) else { return }
+        do {
+            _ = try ThemeUpdate.syncOnAppStart(
+                shippedThemes: ThemeUpdate.shippedThemesURL,
+                configDir: configDir,
+                manifestURL: manifestURL
+            )
+        } catch {
+            fputs("[quickzsh:warn] theme sync failed: \(error.localizedDescription)\n", stderr)
+        }
     }
 
     private func scheduleUpdateCheck() {

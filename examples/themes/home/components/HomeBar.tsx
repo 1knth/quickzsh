@@ -34,6 +34,14 @@ function dividerKind(previous: Workspace | undefined, current: Workspace): "agen
   return null;
 }
 
+function workspaceLabel(workspace: Workspace): string {
+  if (workspace.agent && workspace.name.startsWith("agent-")) {
+    const slot = workspace.name.slice("agent-".length);
+    return slot ? `A:${slot}` : workspace.label;
+  }
+  return workspace.label;
+}
+
 export function HomeBar({ height = 30, colors }: { height?: number; colors: HomeColors }) {
   const keepWindowsClear = useReservedBottom(height);
   const wm = useWindowManager();
@@ -47,6 +55,7 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
 
   const workspaceItems: {
     workspace: Workspace;
+    label: string;
     x: number;
     width: number;
     divider: "agent" | "monitor" | null;
@@ -58,8 +67,9 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
     previous = workspace;
     if (divider === "agent") cursor += AGENT_DIVIDER_WIDTH;
     else if (divider === "monitor") cursor += MONITOR_DIVIDER_WIDTH;
-    const width = workspace.label.length <= 2 ? WORKSPACE_WIDTH : Math.min(72, workspace.label.length * 8 + 12);
-    workspaceItems.push({ workspace, x: cursor, width, divider });
+    const label = workspaceLabel(workspace);
+    const width = label.length <= 1 ? WORKSPACE_WIDTH : Math.min(96, label.length * 8 + 14);
+    workspaceItems.push({ workspace, label, x: cursor, width, divider });
     cursor += width;
   }
   const focusedItem = workspaceItems.find((item) => item.workspace.focused);
@@ -98,7 +108,7 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
                     spring="snappy"
                   />
                 )}
-                {workspaceItems.flatMap(({ workspace, width, divider }) => {
+                {workspaceItems.flatMap(({ workspace, label, width, divider }) => {
                   const button = (
                     <Row
                       key={workspace.name}
@@ -117,7 +127,7 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
                         maxWidth={width - 6}
                         tabular
                       >
-                        {workspace.label}
+                        {label}
                       </Text>
                       {workspace.urgent && (
                         <Box

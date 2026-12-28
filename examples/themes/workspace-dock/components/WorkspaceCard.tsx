@@ -69,7 +69,7 @@ export function WorkspaceCard({
   const detail = customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
   const captionColor = urgent ? colors.warning : focused ? colors.text : colors.mutedText;
   const labelMaxWidth = detail ? 34 : CARD_WIDTH - 12;
-  const detailMaxWidth = Math.max(24, CARD_WIDTH - 16 - Math.min(label.length * 7, 34));
+  const detailMaxWidth = Math.max(24, CARD_WIDTH - 16 - Math.min(label.length * 8, 34));
 
   return (
     <Column

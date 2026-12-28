@@ -8,7 +8,7 @@ enum ThemeUpdate {
         "563ed955d2d2d8e3d2adfd476232cac6834c3f02195b7c4d0c0a9e805ccd1da1",
         "490474f962df7383449a282f5166383ab0e332ef59f4383c72234dc4345c4aff",
         "729973641e7026726236989ad56b1d2b0aea7ddaf09ddb78d1f8cc793db9540a",
-        "f5291a873978a2af6bb41f37e59249b53505615f3b79075cf84d5f12acf7b995",
+        "f5291a873978a2af6bb41f37e59249b53505615f3b79075cf84d5f12acf7b395",
         "c28ed183a6ad4e03140c1b510559986bae654647181d4e63f573204ce9b4c870",
     ]
 
@@ -20,11 +20,21 @@ enum ThemeUpdate {
     ]
 
     private static let shippedFolderDigests: [String: Set<String>] = [
-        "float": ["d08e8eb905164b8e21a4b1ca43e28170d719537056556146003132a7e1c1bea4"],
-        "home": ["689e40e036f1c282447524f3cb3f1fcc9bd0161a4bc0be91541845265a710c6c"],
-        "taskbar": ["81e735ab08a3b6f49dd05ad7bde3ee4768aca6363071d3ec75f9ecbbf8478cd7"],
+        "float": [
+            "d112c1bfaf25ec3f3a07c5d023167c942e75b7743fb63b6a3d959e4555ed75b4",
+            "d08e8eb905164b8e21a4b1ca43e28170d719537056556146003132a7e1c1bea4",
+        ],
+        "home": [
+            "c1b92e3efca0f3aacc386180cd66b119f1dd90732ba89a6f970e10a7b31dca75",
+            "689e40e036f1c282447524f3cb3f1fcc9bd0161a4bc0be91541845265a710c6c",
+        ],
+        "taskbar": [
+            "71402933a5ee072b0e242d014c7c867519572b640846cb1d3e05299b1f964bb6",
+            "81e735ab08a3b6f49dd05ad7bde3ee4768aca6363071d3ec75f9ecbbf8478cd7",
+        ],
         "winter-2017": ["3a620b72b14e5a50f63d7af1bd8acf04c45718b8cc707b16379097f461f47844"],
         "workspace-dock": [
+            "5abecb767360da23355f8788be2c998989f112824548ae88d2d4e1c0803b82ac",
             "ecb533f470c7badbec0cae75976c01f2bd75448fcf175e79622d597501b90119",
             "241229ea9d6af097d8e7c66ddc3c0ad76247c86bff28f53f96f46b07ff67994e",
         ],
@@ -36,9 +46,21 @@ enum ThemeUpdate {
             .appendingPathComponent("examples/themes")
     }
 
+    static var defaultConfigDir: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent(".config/quickzsh")
+            .resolvingSymlinksInPath()
+            .standardizedFileURL
+    }
+
     static var defaultManifestURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/quickzsh/shipped-themes.json")
+    }
+
+    static func manifestURL(for configDir: URL) -> URL? {
+        let resolved = configDir.resolvingSymlinksInPath().standardizedFileURL
+        return resolved == defaultConfigDir ? defaultManifestURL : nil
     }
 
     static func recordInstalled(shippedThemes: URL, manifestURL: URL = defaultManifestURL) throws {
@@ -53,7 +75,7 @@ enum ThemeUpdate {
     static func syncOnAppStart(
         shippedThemes: URL,
         configDir: URL,
-        manifestURL: URL = defaultManifestURL
+        manifestURL: URL? = defaultManifestURL
     ) throws -> [String] {
         let themesDir = configDir.appendingPathComponent("themes")
         guard isDirectory(shippedThemes), isDirectory(themesDir) else {
@@ -70,112 +92,165 @@ enum ThemeUpdate {
     static func run(
         shippedThemes: URL,
         configDir: URL,
-        manifestURL: URL = defaultManifestURL,
+        manifestURL: URL? = defaultManifestURL,
         restoreDeleted: Bool = true
     ) throws -> [String] {
         let fm = FileManager.default
         let themesDir = configDir.appendingPathComponent("themes")
         let oldThemesDir = configDir.appendingPathComponent("old-themes")
+        guard themesDir.resolvingSymlinksInPath().standardizedFileURL != shippedThemes.resolvingSymlinksInPath().standardizedFileURL else {
+            return []
+        }
         try fm.createDirectory(at: themesDir, withIntermediateDirectories: true)
         let existing = try fm.contentsOfDirectory(atPath: themesDir.path).filter { !$0.hasPrefix(".") }
-        let savedManifest = loadManifest(at: manifestURL)
-        let manifestExisted = savedManifest != nil
+        let manifestFileExists = manifestURL.map { fm.fileExists(atPath: $0.path) } ?? false
+        let savedManifest = manifestURL.flatMap { loadManifest(at: $0) }
+        let manifestCorrupt = manifestFileExists && savedManifest == nil
         var manifest = savedManifest ?? [:]
         let initialManifest = manifest
-        let hasLegacySingleFile = existing.contains { $0.hasSuffix(".tsx") }
+        let hasLegacySingleFile = existing.contains { entry in
+            guard entry.lowercased().hasSuffix(".tsx") else { return false }
+            let id = (entry as NSString).deletingPathExtension.lowercased()
+            return v043ShippedThemes.contains(id) || (id.hasPrefix("_") && v043ShippedThemes.contains(String(id.dropFirst())))
+        }
         let preManifestThemes = hasLegacySingleFile ? v043ShippedThemes : Set(shippedFolderDigests.keys)
 
-        let report = try shippedThemeNames(in: shippedThemes).map { name -> String in
-            let shipped = shippedThemes.appendingPathComponent(name)
-            let folder = themesDir.appendingPathComponent(name)
-            let shippedDigest = try folderDigest(of: shipped)
-            let versions = existing.filter { entry in
-                let id = (entry as NSString).deletingPathExtension
-                return id == name || id == "_\(name)"
+        defer {
+            if let manifestURL, manifestCorrupt || !manifestFileExists || manifest != initialManifest {
+                try? saveManifest(manifest, to: manifestURL)
             }
+        }
 
-            if versions.isEmpty {
-                let previouslyInstalled = manifest[name] != nil || (!manifestExisted && preManifestThemes.contains(name))
-                if !restoreDeleted && previouslyInstalled {
-                    manifest[name] = manifest[name] ?? shippedDigest
-                    return "Skipped deleted \(name)"
+        return try shippedThemeNames(in: shippedThemes).map { name -> String in
+            do {
+                let shipped = shippedThemes.appendingPathComponent(name)
+                let folder = themesDir.appendingPathComponent(name)
+                let shippedDigest = try folderDigest(of: shipped)
+                let lowerName = name.lowercased()
+                let versions = existing.filter { entry in
+                    let id = (entry as NSString).deletingPathExtension.lowercased()
+                    return id == lowerName || id == "_\(lowerName)"
                 }
-                try fm.copyItem(at: shipped, to: folder)
-                manifest[name] = shippedDigest
-                return "Added \(name)"
-            }
 
-            if versions == ["\(name).tsx"] {
-                let singleFile = themesDir.appendingPathComponent("\(name).tsx")
-                guard try isUneditedSingleFile(singleFile) else {
+                if versions.isEmpty {
+                    let previouslyInstalled = manifestCorrupt
+                        || manifest[name] != nil
+                        || (!manifestFileExists && preManifestThemes.contains(name))
+                    if !restoreDeleted && previouslyInstalled {
+                        manifest[name] = manifest[name] ?? shippedDigest
+                        return "Skipped deleted \(name)"
+                    }
+                    try copyFolderAtomically(from: shipped, to: folder, in: themesDir)
+                    manifest[name] = shippedDigest
+                    return "Added \(name)"
+                }
+
+                if versions.count == 1, versions[0].lowercased() == "\(lowerName).tsx" {
+                    let singleFileName = versions[0]
+                    let singleFile = themesDir.appendingPathComponent(singleFileName)
+                    guard !isSymbolicLink(singleFile), try isUneditedSingleFile(singleFile) else {
+                        manifest[name] = manifest[name] ?? shippedDigest
+                        return "Kept your \(name)"
+                    }
+                    let oldFile = oldThemesDir.appendingPathComponent(singleFileName)
+                    try fm.createDirectory(at: oldThemesDir, withIntermediateDirectories: true)
+                    if fm.fileExists(atPath: oldFile.path) {
+                        try fm.removeItem(at: oldFile)
+                    }
+                    try copyFolderAtomically(from: shipped, to: folder, in: themesDir)
+                    try fm.moveItem(at: singleFile, to: oldFile)
+                    manifest[name] = shippedDigest
+                    return "Updated \(name) to a folder. The old file is in old-themes"
+                }
+
+                if versions.count == 1, versions[0].lowercased() == lowerName {
+                    let existingFolder = themesDir.appendingPathComponent(versions[0])
+                    guard !isSymbolicLink(existingFolder), isDirectory(existingFolder) else {
+                        manifest[name] = manifest[name] ?? shippedDigest
+                        return "Kept your \(name)"
+                    }
+                    let installedDigest = try folderDigest(of: existingFolder)
+                    if installedDigest == shippedDigest {
+                        manifest[name] = shippedDigest
+                        return "Up to date \(name)"
+                    }
+                    let matchesRecorded = manifest[name] == installedDigest
+                    let matchesLegacyFolder = shippedFolderDigests[name]?.contains(installedDigest) == true
+                    if matchesRecorded || matchesLegacyFolder {
+                        try replaceFolder(existingFolder, with: shipped, in: themesDir)
+                        manifest[name] = shippedDigest
+                        return "Updated \(name)"
+                    }
                     manifest[name] = manifest[name] ?? shippedDigest
                     return "Kept your \(name)"
                 }
-                let oldFile = oldThemesDir.appendingPathComponent("\(name).tsx")
-                try fm.createDirectory(at: oldThemesDir, withIntermediateDirectories: true)
-                if fm.fileExists(atPath: oldFile.path) {
-                    try fm.removeItem(at: oldFile)
-                }
-                try fm.copyItem(at: shipped, to: folder)
-                try fm.moveItem(at: singleFile, to: oldFile)
-                manifest[name] = shippedDigest
-                return "Updated \(name) to a folder. The old file is in old-themes"
-            }
 
-            if versions == [name], isDirectory(folder) {
-                let installedDigest = try folderDigest(of: folder)
-                if installedDigest == shippedDigest {
-                    manifest[name] = shippedDigest
-                    return "Up to date \(name)"
-                }
-                let matchesRecorded = manifest[name] == installedDigest
-                let matchesLegacyFolder = shippedFolderDigests[name]?.contains(installedDigest) == true
-                if matchesRecorded || matchesLegacyFolder {
-                    try replaceFolder(folder, with: shipped, in: themesDir)
-                    manifest[name] = shippedDigest
-                    return "Updated \(name)"
-                }
                 manifest[name] = manifest[name] ?? shippedDigest
                 return "Kept your \(name)"
+            } catch {
+                fputs("[quickzsh:warn] theme sync skipped \(name): \(error.localizedDescription)\n", stderr)
+                return "Skipped \(name): \(error.localizedDescription)"
             }
-
-            manifest[name] = manifest[name] ?? shippedDigest
-            return "Kept your \(name)"
         }
-
-        if !manifestExisted || manifest != initialManifest {
-            try saveManifest(manifest, to: manifestURL)
-        }
-        return report
     }
 
     static func folderDigest(of directory: URL) throws -> String {
         let fm = FileManager.default
-        let root = directory.standardizedFileURL
+        let root = directory.resolvingSymlinksInPath().standardizedFileURL
+        var enumerationError: Error?
         guard let enumerator = fm.enumerator(
             at: root,
             includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey],
-            options: []
+            options: [],
+            errorHandler: { _, error in
+                if enumerationError == nil { enumerationError = error }
+                return false
+            }
         ) else {
-            return ""
+            throw CocoaError(.fileReadUnknown)
         }
-        var files: [(String, URL)] = []
+
+        enum Entry {
+            case file(URL)
+            case symlink(String)
+        }
+
+        var entries: [(String, Entry)] = []
         let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
         for case let fileURL as URL in enumerator {
             if fileURL.lastPathComponent == ".DS_Store" { continue }
             let values = try fileURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true else { continue }
-            let fullPath = fileURL.standardizedFileURL.path
-            let relPath = fullPath.hasPrefix(prefix) ? String(fullPath.dropFirst(prefix.count)) : fileURL.lastPathComponent
-            files.append((relPath, fileURL))
+            let normalizedParent = fileURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+            let entryPath = normalizedParent.appendingPathComponent(fileURL.lastPathComponent).path
+            let relPath = entryPath.hasPrefix(prefix) ? String(entryPath.dropFirst(prefix.count)) : fileURL.lastPathComponent
+            if values.isSymbolicLink == true {
+                let destination = try fm.destinationOfSymbolicLink(atPath: fileURL.path)
+                entries.append((relPath, .symlink(destination)))
+            } else if values.isRegularFile == true {
+                entries.append((relPath, .file(fileURL)))
+            }
         }
-        files.sort { $0.0 < $1.0 }
+        if let enumerationError {
+            throw enumerationError
+        }
+
+        entries.sort { $0.0 < $1.0 }
         var hasher = SHA256()
-        for (relPath, fileURL) in files {
-            hasher.update(data: Data(relPath.utf8))
-            hasher.update(data: Data([0]))
-            hasher.update(data: try Data(contentsOf: fileURL))
-            hasher.update(data: Data([0]))
+        for (relPath, entry) in entries {
+            switch entry {
+            case .file(let fileURL):
+                hasher.update(data: Data(relPath.utf8))
+                hasher.update(data: Data([0]))
+                hasher.update(data: try Data(contentsOf: fileURL))
+                hasher.update(data: Data([0]))
+            case .symlink(let destination):
+                hasher.update(data: Data("symlink".utf8))
+                hasher.update(data: Data([0]))
+                hasher.update(data: Data(relPath.utf8))
+                hasher.update(data: Data([0]))
+                hasher.update(data: Data(destination.utf8))
+                hasher.update(data: Data([0]))
+            }
         }
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
@@ -187,12 +262,24 @@ enum ThemeUpdate {
             .sorted()
     }
 
+    private static func copyFolderAtomically(from source: URL, to target: URL, in parent: URL) throws {
+        let fm = FileManager.default
+        let staged = parent.appendingPathComponent(".quickzsh-update-\(target.lastPathComponent)-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: staged) }
+        try fm.copyItem(at: source, to: staged)
+        try fm.moveItem(at: staged, to: target)
+    }
+
     private static func replaceFolder(_ target: URL, with source: URL, in parent: URL) throws {
         let fm = FileManager.default
         let staged = parent.appendingPathComponent(".quickzsh-update-\(target.lastPathComponent)-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: staged) }
         try fm.copyItem(at: source, to: staged)
         _ = try fm.replaceItemAt(target, withItemAt: staged)
+    }
+
+    private static func isSymbolicLink(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == true
     }
 
     private static func isDirectory(_ url: URL) -> Bool {

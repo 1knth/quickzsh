@@ -37,6 +37,14 @@ function dividerKind(previous: Workspace | undefined, current: Workspace): "agen
   return null;
 }
 
+function workspaceLabel(workspace: Workspace): string {
+  if (workspace.agent && workspace.name.startsWith("agent-")) {
+    const slot = workspace.name.slice("agent-".length);
+    return slot ? `A:${slot}` : workspace.label;
+  }
+  return workspace.label;
+}
+
 function Module({
   colors,
   active = false,
@@ -157,7 +165,8 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                 onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}
               >
                 {wm.workspaces.flatMap((workspace, index) => {
-                  const { name, label, focused, urgent } = workspace;
+                  const { name, focused, urgent } = workspace;
+                  const label = workspaceLabel(workspace);
                   const kind = dividerKind(wm.workspaces[index - 1], workspace);
                   const single = label.length === 1;
                   const pill = (
@@ -176,7 +185,7 @@ export function FloatBar({ colors }: { colors: FloatColors }) {
                         size={11.5}
                         weight="semibold"
                         color={focused ? colors.badgeText : urgent ? colors.warning : colors.text}
-                        maxWidth={80}
+                        maxWidth={96}
                         tabular
                       >
                         {label}
