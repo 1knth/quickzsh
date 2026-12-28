@@ -5,9 +5,9 @@ import { dirname, join } from "node:path";
 import { setBaseCss, setThemeCss } from "../css";
 import { jsx, type Child, type ComponentFn } from "../jsx-runtime";
 import { Box, Column, Icon, Image, Row, Stack, Surface, Text } from "../primitives";
-import { createContext, setMenuBar, useControl, useEffect, useHotkeys, useScreen, useState } from "../reconciler";
+import { createContext, setMenuBar, useControl, useEffect, useHotkeys, useRef, useScreen, useState } from "../reconciler";
 import { WidgetProblem } from "../widgets";
-import { subscribeWindowManagerRegistry } from "../wm";
+import { getWindowManager, subscribeWindowManagerRegistry } from "../wm";
 import { Pill } from "./Kit";
 
 export const ThemePreviewContext = createContext<{ id: string; previewsDir: string } | null>(null);
@@ -67,6 +67,11 @@ export interface ThemeProblem {
 
 let installedThemes: Theme[] = [];
 let themeProblems: ThemeProblem[] = [];
+let activeThemeSwitcher: { current: (id: string) => boolean } | null = null;
+
+export function selectTheme(id: string): boolean {
+  return activeThemeSwitcher?.current(id) ?? false;
+}
 
 export function setThemes(themes: Theme[], problems: ThemeProblem[] = []) {
   installedThemes = themes;
@@ -163,8 +168,12 @@ export function Themes({
   const themes = installedThemes.filter((theme) =>
     typeof theme.available === "function" ? theme.available() : theme.available !== false,
   );
+  const fallbackId = activeId === "workspace-dock" && !getWindowManager() ? "taskbar" : initial;
   const current =
-    themes.find(({ id }) => id === activeId) ?? themes.find(({ id }) => id === initial) ?? themes[0];
+    themes.find(({ id }) => id === activeId) ??
+    themes.find(({ id }) => id === fallbackId) ??
+    themes.find(({ id }) => id === initial) ??
+    themes[0];
   const currentIndex = current ? themes.indexOf(current) : 0;
   const cardsThatFit = Math.max(1, Math.floor((useScreen().width - PADDING * 2) / (CARD_WIDTH + GAP)));
   const rowCount = Math.ceil(themes.length / cardsThatFit);
@@ -189,6 +198,21 @@ export function Themes({
     close();
     return id;
   };
+
+  const selectById = (id: string) => {
+    const match = themes.find((theme) => theme.id === id);
+    if (!match) return false;
+    switchTo(match);
+    return true;
+  };
+  const switcher = useRef(selectById);
+  switcher.current = selectById;
+  useEffect(() => {
+    activeThemeSwitcher = switcher;
+    return () => {
+      if (activeThemeSwitcher === switcher) activeThemeSwitcher = null;
+    };
+  }, []);
 
   const choose = () => {
     const theme = themes[clampedSelected];

@@ -65,10 +65,11 @@ final class ShellHost {
                 self.bridge.onLog?("error", "Shortcut '\(hotkey)' is misspelled or already taken")
             }
         }
-        bridge.onMenuBar = { [weak self] iconVisible, themes in
+        bridge.onMenuBar = { [weak self] iconVisible, themes, windowManagers in
             guard let self else { return }
             self.menuBarIcon?.setVisible(iconVisible)
             self.menuBarIcon?.themes = themes
+            self.menuBarIcon?.windowManagers = windowManagers
             let nextThemeId = themes.first(where: \.active)?.id
             if nextThemeId != self.activeThemeId {
                 self.activeThemeId = nextThemeId

@@ -7,6 +7,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ## Unreleased
 
 ### Added
+- Built-in window manager connectors for **AeroSpace** and **yabai** alongside `ring-wm`, with automatic detection in `useWindowManager()`, `WorkspaceDock`, and `quickzsh doctor`.
+- **Window Manager** selector in the menu bar icon, in the Welcome guide (including **No WM**, which defaults to the **Taskbar** theme), and via `quickzsh ctl wm list` / `use <id|auto|none>`, saved across restarts.
+- `connectWindowManager(wm, read, actions)` (plus `createWindowManager`, `run`, `json`, `refreshWindowManager`, and `quickzsh ctl wm refresh`) for connecting custom window managers without boilerplate.
 - Optional: the notch's music tab can show and control YouTube, Apple Music, podcasts and other apps. It is off until you choose **Set up**, then **Turn on**, and there is nothing to install. Change it later with `quickzsh ctl island media on` or `off`. See [Media from any app](docs/NOTCH_ISLAND.md#media-from-any-app-optional).
 - `useMedia()` gives your own widgets the same information and controls.
 - **Workspace dock** opens the same control center as Winter 2017 when you click the clock.

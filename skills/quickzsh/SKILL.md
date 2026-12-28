@@ -27,7 +27,7 @@ To undo a new theme or widget, delete its file or folder.
 - This is not a web page. Use `Surface` for a window and `Row`, `Column`, `Stack`, `Box`, `Text`, `Icon`, `Button` and `Image` inside it. There is no `<div>`.
 - A `Row` puts items at the top. Give it the bar's `height` and `align="center"`.
 - Colors are `#rrggbb` or `#rrggbbaa`. `Icon` names are SF Symbols.
-- `useWindowManager()` gives workspaces when a window manager such as Ring is running. Check `connected` and keep the theme useful without one.
+- `useWindowManager()` gives workspaces when a window manager such as Ring, AeroSpace, or yabai is running. Check `connected` and keep the theme useful without one.
 - Each theme stands on its own. Copy what you need from another theme into the new one instead of importing it.
 - Do not install packages.
 

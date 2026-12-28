@@ -2,7 +2,21 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { handleMessage, render, unmount, Welcome, type RuntimeMessage, type UINode } from "./index";
+import {
+  aerospaceConnector,
+  EMPTY_WINDOW_MANAGER_STATE,
+  handleMessage,
+  registerWindowManager,
+  render,
+  ringConnector,
+  setWindowManager,
+  unmount,
+  Welcome,
+  yabaiConnector,
+  type RuntimeMessage,
+  type UINode,
+  type WindowManagerConnector,
+} from "./index";
 import { jsx } from "./jsx-runtime";
 
 let configDir: string;
@@ -20,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   unmount();
+  setWindowManager(null);
   rmSync(configDir, { recursive: true });
 });
 
@@ -158,4 +173,49 @@ test("skipping shows the essentials and closing turns the file off", async () =>
   await click("Close");
   expect(existsSync(file)).toBe(false);
   expect(existsSync(join(configDir, "widgets", "_welcome.tsx"))).toBe(true);
+});
+
+test("window manager step lets the user pick Ring, AeroSpace, yabai, or No WM without clobbering state for uninstalled WMs", async () => {
+  const stub = (id: string, name: string, available: boolean): WindowManagerConnector => ({
+    id,
+    name,
+    isAvailable: () => available,
+    getState: () => EMPTY_WINDOW_MANAGER_STATE,
+    subscribe: (listener) => {
+      listener(EMPTY_WINDOW_MANAGER_STATE);
+      return () => {};
+    },
+    focusWorkspace: () => {},
+  });
+  registerWindowManager(stub("ring", "Ring", true));
+  registerWindowManager(stub("aerospace", "AeroSpace", false));
+  registerWindowManager(stub("yabai", "yabai", false));
+
+  try {
+    show();
+    await openStep("Window manager");
+    expect(shownText()).toContain("Open Ring to connect");
+    expect(nodes().some((node) => node.type === "button" && node.label === "Open")).toBe(true);
+
+    await click("AeroSpace");
+    expect(nodes().some((node) => node.type === "button" && node.label === "Visit")).toBe(true);
+    expect(existsSync(join(configDir, "active-wm"))).toBe(false);
+
+    await click("yabai");
+    expect(nodes().some((node) => node.type === "button" && node.label === "Visit")).toBe(true);
+    expect(existsSync(join(configDir, "active-wm"))).toBe(false);
+
+    await click("Ring");
+    expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("ring");
+
+    await click("No WM");
+    expect(shownText()).toContain("Switch anytime from Window Manager in the menu bar");
+    expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("none");
+    expect(readFileSync(join(configDir, "active-theme"), "utf8").trim()).toBe("taskbar");
+    expect(isDone("Window manager")).toBe(true);
+  } finally {
+    registerWindowManager(ringConnector);
+    registerWindowManager(aerospaceConnector);
+    registerWindowManager(yabaiConnector);
+  }
 });

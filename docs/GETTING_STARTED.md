@@ -48,7 +48,7 @@ QuickZsh starts with four themes:
 - **Taskbar**: app buttons, window menus and a tray along the bottom.
 - **Winter 2017**: notch island, a misty pill bar and a clock on the desktop. The bar lists your workspaces and windows when a window manager is linked.
 
-With [ring-wm](https://github.com/1knth/ring-wm) installed—or any window manager connector registered with `registerWindowManager()`—you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
+With a supported window manager ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) installed, or any window manager connected with `connectWindowManager()`, you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
 
 The first install also puts a **Welcome** card at the right of the screen. The card is itself a widget, drawn by `widgets/welcome.tsx`. It teaches the basics by having you do them, with a short recording of each step: switch themes, make a small clock widget, make a theme, ask your agent for one, move the clock, add a window manager, then delete the clock. **Skip** shows the essentials on one page, and **Close** puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
@@ -67,6 +67,7 @@ quickzsh theme list         # see available themes
 Click the QuickZsh icon in the menu bar to:
 
 - switch **Themes**
+- switch **Window Manager** (shown when a supported WM is installed, including **None** to turn it off)
 - **Open Config Folder**, where your themes and widgets live
 - **Edit Layout** to drag widgets around, and again to stop
 - **Reload** after changing `.env`, `.json` or a picture
@@ -108,7 +109,7 @@ Everything you edit lives in one folder:
 │   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
 │   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
 │   ├── winter-2017/          # index.tsx + components/ (WinterBar, ArrangeMenu, ControlCenter, LakeClock, NotchIsland)
-│   └── workspace-dock/       # Only listed when ring-wm or a linked window manager is available
+│   └── workspace-dock/       # Only listed when a supported or linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
 └── .env                      # Optional Spotify credentials (never committed)
@@ -291,7 +292,7 @@ This is optional. QuickZsh draws the bars and widgets. A tiling window manager a
 
 - Winter 2017, Home and your own bars can list workspaces and windows.
 - The **Workspace dock** theme joins the picker.
-- Bars hide in full screen, and windows stay clear of a bottom bar without the Accessibility permission for QuickZsh.
+- Bars hide in full screen, and Ring or yabai keeps windows clear of a bottom bar without the Accessibility permission for QuickZsh.
 
 QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is a free, separate app and needs macOS 15 or later:
 
@@ -301,9 +302,11 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 4. Turn on ring in **System Settings → Privacy & Security → Accessibility**.
 5. Press `Alt+P` and choose **Workspace dock**, or stay on your theme.
 
-`quickzsh doctor` shows whether Ring was found. Ring's own [first keys](https://github.com/1knth/ring-wm#first-keys) cover moving between windows and workspaces.
+`quickzsh doctor` shows which supported window managers (Ring, AeroSpace, yabai) were found. Ring's own [first keys](https://github.com/1knth/ring-wm#first-keys) cover moving between windows and workspaces.
 
-**Using AeroSpace, yabai or another one?** QuickZsh has no built-in connector for it yet. Write a small one and pass it to `registerWindowManager()` in `shell.tsx`, or [open a PR to add it](../CONTRIBUTING.md#adding-a-window-manager-connector). The methods are listed in [Window manager connectors](REFERENCE.md#window-manager-connectors), and your agent can write it from there.
+**Using AeroSpace or yabai?** Both are built in and detected automatically when installed. You can also pick **Ring**, **AeroSpace**, **yabai**, or **No WM** (which defaults to the **Taskbar** theme) during onboarding in the Welcome guide, from **Window Manager** in the menu bar icon, or via `quickzsh ctl wm use <id|auto|none>`. For instant updates on workspace changes instead of 1-second polling, add `quickzsh ctl wm refresh` to your WM config (see [Window manager connectors](REFERENCE.md#window-manager-connectors)).
+
+**Using another window manager?** Connect it in `shell.tsx` with `connectWindowManager(wm, read, actions)` (see [Window manager connectors](REFERENCE.md#window-manager-connectors)), or [open a PR to add a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## 8. Good to know
 
@@ -330,7 +333,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
-- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager is connected.
+- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager that reserves bar space (such as Ring or yabai) is connected.
 - With Ring 0.1, a bottom bar replaces the top and bottom gaps from your Ring config. [Update to Ring 0.2 or later](https://github.com/1knth/ring-wm/releases/latest) to keep your gaps.
 - Windows hide and pass clicks through during both native macOS full-screen Spaces and window-manager full screen (such as Ring's). Add `showInFullscreen` to keep a window visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the display that has the menu bar in System Settings, or `screen="all"` to show it on every display.

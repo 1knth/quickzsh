@@ -66,6 +66,7 @@ export interface WindowManagerConnector {
   focusWindow?(id: number): void;
   setLayout?(layout: WindowLayout): void;
   toggleFullscreen?(): void;
+  refresh?(): void;
 }
 
 export const EMPTY_WINDOW_MANAGER_STATE: WindowManagerState = {

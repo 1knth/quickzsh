@@ -103,7 +103,10 @@ const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
 const hotkeyHandlers = new Map<string, () => void>();
 let lastSentHotkeys = "";
-let menuBar = { menuBarIcon: true, themes: [] as MenuBarTheme[] };
+let menuBar: { menuBarIcon: boolean; themes: MenuBarTheme[]; windowManagers?: MenuBarTheme[] } = {
+  menuBarIcon: true,
+  themes: [],
+};
 let lastSentMenuBar = "";
 let lastSentFullscreen = false;
 const componentIds = new WeakMap<ComponentFn, number>();
@@ -418,6 +421,7 @@ export function useHotkeys(bindings: Record<string, () => void>) {
 
 export function setMenuBar(changes: Partial<typeof menuBar>) {
   menuBar = { ...menuBar, ...changes };
+  if (hasSentInitialCommit) syncMenuBar();
 }
 
 export function setWindowManagerFullscreen(fullscreen: boolean) {
@@ -428,10 +432,14 @@ export function setWindowManagerFullscreen(fullscreen: boolean) {
 
 function syncMenuBar() {
   if (!root) return;
-  const key = JSON.stringify(menuBar);
+  const payload =
+    menuBar.menuBarIcon && menuBar.windowManagers && menuBar.windowManagers.length > 0
+      ? { type: "menuBar" as const, menuBarIcon: true, themes: menuBar.themes, windowManagers: menuBar.windowManagers }
+      : { type: "menuBar" as const, menuBarIcon: menuBar.menuBarIcon, themes: menuBar.themes };
+  const key = JSON.stringify(payload);
   if (key === lastSentMenuBar) return;
   lastSentMenuBar = key;
-  root.send({ type: "menuBar", ...menuBar });
+  root.send(payload);
 }
 
 function syncHotkeys() {

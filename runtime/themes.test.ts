@@ -19,6 +19,7 @@ import { HomePreview } from "./parts";
 import {
   forceCommit,
   getThemeVar,
+  getWindowManager,
   handleMessage,
   registerWindowManager,
   render,
@@ -151,6 +152,42 @@ describe("themes", () => {
     unmount();
     const second = await mountThemes([plain("a"), plain("b")], { initial: "b" });
     expect(await second.run("list")).toContain("* b");
+  });
+
+  test("falls back to taskbar when Workspace dock is active and the window manager is turned off", async () => {
+    registerWindowManager({
+      id: "temp-wm",
+      name: "Temp",
+      isAvailable: () => true,
+      getState: () => ({ ...EMPTY_WINDOW_MANAGER_STATE, connected: true }),
+      subscribe: (listener) => {
+        listener({ ...EMPTY_WINDOW_MANAGER_STATE, connected: true });
+        return () => {};
+      },
+      focusWorkspace: () => {},
+    });
+    try {
+      setWindowManager("temp-wm");
+      const dockTheme: Theme = {
+        id: "workspace-dock",
+        Component: () => null,
+        available: () => Boolean(getWindowManager()),
+      };
+      setThemes([plain("home"), plain("taskbar"), dockTheme]);
+      const messages: RuntimeMessage[] = [];
+      render(jsx(Themes, { initial: "home", stateFile }), (message) => messages.push(message));
+      await flush();
+      await handleMessage({ type: "ctl", surfaceId: "themes", args: ["workspace-dock"], requestId: "pick-dock" });
+      await flush();
+
+      setWindowManager("none");
+      await flush();
+      await handleMessage({ type: "ctl", surfaceId: "themes", args: ["list"], requestId: "list-after" });
+      await flush();
+      expect(lastReply(messages, "list-after")?.output).toContain("* taskbar");
+    } finally {
+      unregisterWindowManager("temp-wm");
+    }
   });
 
   test("an empty themes folder says so and Return does nothing", async () => {
