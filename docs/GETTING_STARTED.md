@@ -127,7 +127,7 @@ Saving `style.css` updates the screen without resetting anything. Saving a widge
 
 ### Ask your agent
 
-![A Claude Code session makes a Gruvbox theme from one request, then makes its bar float](../runtime/components/welcome/agent.gif)
+![A Claude Code session makes a Nord theme from one request, then makes its bar float](../runtime/components/welcome/agent.gif)
 
 Claude Code, Codex and other coding agents can make themes, add widgets and change anything in your config folder. QuickZsh comes with a skill that teaches them how. Add it once:
 
@@ -135,7 +135,7 @@ Claude Code, Codex and other coding agents can make themes, add widgets and chan
 quickzsh skill
 ```
 
-Then open your agent anywhere and ask, for example: *Make me a Gruvbox theme with a slim bar along the top.* New themes appear in the picker as soon as the file is saved.
+Then open your agent anywhere and ask, for example: *Make me a Nord theme with a slim bar along the top.* New themes appear in the picker as soon as the file is saved.
 
 The command links the skill into `~/.claude/skills` (Claude Code) and `~/.agents/skills` (Codex and others). It updates with the app. To remove it, delete `quickzsh` from those two folders.
 

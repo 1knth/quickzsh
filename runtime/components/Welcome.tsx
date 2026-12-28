@@ -497,7 +497,7 @@ export function Welcome({
           button: { label: progress.addedSkill ? "Added" : "Add", run: () => Bun.spawn(["quickzsh", "skill"]) },
         },
         { text: "Open your agent, for example claude or codex" },
-        { text: "Ask for what you want, such as this theme", copy: "Make me a Gruvbox theme with a slim bar along the top" },
+        { text: "Ask for what you want, such as this theme", copy: "Make me a Nord theme with a slim bar along the top" },
         { text: "Press Alt+P and choose it" },
       ],
       done: progress.madeTheme,
