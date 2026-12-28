@@ -1,5 +1,3 @@
-import { FloatBar } from "./components/FloatBar";
-
 export interface FloatColors {
   bar: string;
   menus: string;
@@ -29,9 +27,3 @@ export const colors: FloatColors = {
   badgeText: "#0f1218",
   memory: "#a6e3a1",
 };
-
-export const summary = "Flush notch-side top bar";
-
-export default function FloatTheme() {
-  return <FloatBar colors={colors} />;
-}

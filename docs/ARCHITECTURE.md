@@ -33,7 +33,7 @@
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
 | [`runtime/components/Themes.tsx`](../runtime/components/Themes.tsx) | `<Themes>`: shows the active theme from `themes/`, the picker, and remembers the choice. |
-| [`runtime/parts/`](../runtime/parts/index.ts) | Backwards-compatibility re-export shim for the self-contained themes in `examples/themes/` (`home`, `float`, `taskbar`, `workspace-dock`) and `Welcome`. |
+| [`runtime/parts/`](../runtime/parts/index.ts) | Backwards-compatibility re-export shim for older configs: the Home and Float bars, which no longer ship as themes, `Taskbar`, `WorkspaceDock`, `NotchIsland` and `Welcome`. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), `createWindowManager()`/`run()`/`json()` helpers (`connect.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in connectors for `ring-wm` (`ring.ts`), AeroSpace (`aerospace.ts`), and yabai (`yabai.ts`). |
 | [`runtime/windows.ts`](../runtime/windows.ts) | Functions that focus, place and close other apps' windows, and hide or quit apps. |
 | [`runtime/media.ts`](../runtime/media.ts) | `useMedia()`: runs the bundled `mediaremote-adapter` helper through `/usr/bin/perl` once the user turns it on. `scripts/build-media-helper.sh` builds the helper from a pinned, checksummed source. |

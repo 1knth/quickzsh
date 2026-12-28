@@ -71,15 +71,13 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere, or delete the
 
 `Alt+P` opens the theme picker. Use the arrow keys or `h`/`l`, then `Return` to choose or `Escape` to close.
 
-- **Home:** Notch island and a teal bottom bar with a Control Center.
-- **Float:** Top bar split around the MacBook notch, with a live CPU graph.
-- **Taskbar:** App buttons, window menus and a tray along the bottom.
+- **Taskbar:** Notch island, with app buttons, window menus and a tray along the bottom.
 - **Winter 2017:** Notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop.
 - **Windows 10:** Start menu with live tiles for the date, music, weather, battery, memory and processor, above a taskbar of your apps.
 - **Windows 11:** Frosted, centered taskbar with quick settings for Wi-Fi, Night Shift, dark mode, volume and brightness.
 - **Gruvbox:** Vertical bar with workspaces, gauges and a clock, and a music card you can seek in.
 - **Rosé Pine:** Three glass pills along the top and a dashboard with a calendar, music and volume.
-- **Workspace dock:** Clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), [yabai](https://github.com/koekeishiya/yabai), or any linked window manager is available.
+- **Workspace dock:** Notch island and clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), [yabai](https://github.com/koekeishiya/yabai), or any linked window manager is available.
 
 To get workspaces in your bar, [add a window manager](docs/GETTING_STARTED.md#add-a-window-manager). To get a theme without writing it, run `quickzsh skill`, then [ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
 
@@ -107,7 +105,7 @@ Each shipped theme lists its palette at the top of `index.tsx` and keeps its UI 
 
 ```bash
 quickzsh theme              # open or close the picker
-quickzsh theme float        # switch directly
+quickzsh theme gruvbox      # switch directly
 quickzsh theme list         # list themes
 ```
 

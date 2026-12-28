@@ -41,18 +41,16 @@ Opening the app creates your config, links the `quickzsh` command and starts Qui
 
 ## 3. What's on screen right now
 
-QuickZsh starts with eight themes:
+QuickZsh starts with six themes:
 
-- **Home** (default): notch island, a bottom bar and a Control Center.
-- **Float**: a top bar split around the notch, with a live CPU graph.
-- **Taskbar**: app buttons, window menus and a tray along the bottom.
+- **Taskbar** (default): notch island, with app buttons, window menus and a tray along the bottom.
 - **Winter 2017**: notch island, a misty pill bar and a clock on the desktop. The bar lists your workspaces and windows when a window manager is linked.
 - **Windows 10**: a taskbar of your apps and a Start menu with live tiles.
 - **Windows 11**: a frosted, centered taskbar with quick settings.
 - **Gruvbox**: a vertical bar with gauges, a clock and a music card.
 - **Rosé Pine**: glass pills along the top and a dashboard that opens from the clock.
 
-With a supported window manager ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) installed, or any window manager connected with `connectWindowManager()`, you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
+With a supported window manager ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) installed, or any window manager connected with `connectWindowManager()`, you also get **Workspace dock**: the notch island, a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
 
 The first install also puts a **Welcome** card at the right of the screen. The card is itself a widget, drawn by `widgets/welcome.tsx`. It teaches the basics by having you do them, with a short recording of each step: switch themes, make a small clock widget, make a theme, ask your agent for one, move the clock, add a window manager, then delete the clock. **Skip** shows the essentials on one page, and **Close** puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
@@ -62,7 +60,7 @@ Press `Alt+P` (`⌥P`) to open the picker, choose with the arrow keys and `Retur
 
 ```bash
 quickzsh theme              # open or close the picker
-quickzsh theme float        # switch straight to Float
+quickzsh theme gruvbox      # switch straight to Gruvbox
 quickzsh theme list         # see available themes
 ```
 
@@ -79,7 +77,7 @@ Click the QuickZsh icon in the menu bar to:
 - **Check for Updates...** to download and install new releases
 - **Quit QuickZsh**. It starts again when you open the app or next log in.
 
-Can't see it? If the menu bar hides itself, move the pointer to the top of the screen. A bar across the top, such as Float, can cover the icon, and macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
+Can't see it? If the menu bar hides itself, move the pointer to the top of the screen. A bar across the top, such as Rosé Pine's, can cover the icon, and macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
 
 To hide the icon, set `menuBarIcon` in `shell.tsx`:
 
@@ -111,9 +109,7 @@ Everything you edit lives in one folder:
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
 ├── tsconfig.json             # Lets your editor check your files
 ├── themes/                   # One folder (or file) per theme
-│   ├── home/                 # index.tsx + components/ (HomeBar, ControlCenter, NotchIsland)
-│   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
-│   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
+│   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter, NotchIsland)
 │   ├── winter-2017/          # index.tsx + components/ (WinterBar, ArrangeMenu, ControlCenter, LakeClock, NotchIsland)
 │   ├── windows-10/           # index.tsx + components/ (Taskbar, StartMenu, Tiles)
 │   ├── windows-11/           # index.tsx + components/ (Taskbar, QuickSettings, NowPlaying)
@@ -246,7 +242,7 @@ Edit `~/.config/quickzsh/style.css` and save—the change applies immediately:
 
 ### Set your weather city
 
-Open `~/.config/quickzsh/themes/home/index.tsx` and update the `weather` prop on `<NotchIsland>`:
+Open your theme's `index.tsx`, such as `~/.config/quickzsh/themes/taskbar/index.tsx`, and update the `weather` prop on `<NotchIsland>`:
 
 ```tsx
 weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
@@ -300,7 +296,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 
 This is optional. QuickZsh draws the bars and widgets. A tiling window manager arranges your windows and gives you workspaces. When one is running:
 
-- Winter 2017, Home and your own bars can list workspaces and windows.
+- Winter 2017, Gruvbox, Rosé Pine and your own bars can list workspaces and windows.
 - The **Workspace dock** theme joins the picker.
 - Bars hide in full screen, and Ring or yabai keeps windows clear of a bottom bar without the Accessibility permission for QuickZsh.
 

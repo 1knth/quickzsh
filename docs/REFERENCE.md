@@ -263,15 +263,13 @@ Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` wi
 
 | Theme | Folder | Components |
 | --- | --- | --- |
-| Home | `themes/home/` | `HomeBar`, `ControlCenter`, `NotchIsland` |
-| Float | `themes/float/` | `FloatBar`, `ControlCenter` |
-| Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter` |
+| Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter`, `NotchIsland` |
 | Winter 2017 | `themes/winter-2017/` | `WinterBar`, `ArrangeMenu`, `ControlCenter`, `LakeClock`, `NotchIsland` |
 | Windows 10 | `themes/windows-10/` | `Taskbar`, `StartMenu`, `Tiles` |
 | Windows 11 | `themes/windows-11/` | `Taskbar`, `QuickSettings`, `NowPlaying` |
 | Gruvbox | `themes/gruvbox/` | `Bar`, `MusicCard` |
 | Rosé Pine | `themes/rose-pine/` | `Bar`, `Dashboard`, `Calendar` |
-| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter` (shown when a window manager is available) |
+| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter`, `NotchIsland` (shown when a window manager is available) |
 
 ## CSS
 

@@ -1,3 +1,5 @@
+import { useScreen } from "quickzsh";
+import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "./components/NotchIsland";
 import { Taskbar } from "./components/Taskbar";
 
 export interface TaskbarColors {
@@ -25,5 +27,22 @@ export const colors: TaskbarColors = {
 export const summary = "App buttons with window control";
 
 export default function TaskbarTheme() {
-  return <Taskbar height={44} hideDock={false} colors={colors} />;
+  const { hasNotch } = useScreen();
+  return (
+    <>
+      {hasNotch && (
+        <NotchIsland
+          defaultMode="music"
+          weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
+          timerPresets={[5, 15, 25]}
+        >
+          <MusicTab />
+          <WeatherTab />
+          <TimerTab />
+          <OffTab />
+        </NotchIsland>
+      )}
+      <Taskbar height={44} hideDock={false} colors={colors} />
+    </>
+  );
 }

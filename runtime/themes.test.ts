@@ -2,11 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import * as float from "../examples/themes/float";
-import { FloatBar } from "../examples/themes/float/components/FloatBar";
 import * as gruvbox from "../examples/themes/gruvbox";
-import * as home from "../examples/themes/home";
-import { HomeBar } from "../examples/themes/home/components/HomeBar";
 import * as rosePine from "../examples/themes/rose-pine";
 import * as taskbar from "../examples/themes/taskbar";
 import { mergeApps } from "../examples/themes/taskbar/apps";
@@ -20,6 +16,10 @@ import { weekOf } from "../examples/themes/winter-2017/system";
 import { ControlCenter } from "../examples/themes/winter-2017/components/ControlCenter";
 import { WinterBar } from "../examples/themes/winter-2017/components/WinterBar";
 import { HomePreview } from "./parts";
+import * as float from "./parts/float";
+import { FloatBar } from "./parts/float/components/FloatBar";
+import * as home from "./parts/home";
+import { HomeBar } from "./parts/home/components/HomeBar";
 import {
   forceCommit,
   getThemeVar,
@@ -47,9 +47,9 @@ import {
 import { jsx } from "./jsx-runtime";
 
 const SHIPPED: Theme[] = [
-  { id: "float", Component: float.default, summary: float.summary },
-  { id: "home", Component: home.default, summary: home.summary, css: "#themes { background: #131b1c; }" },
-  { id: "taskbar", Component: taskbar.default, summary: taskbar.summary },
+  { id: "gruvbox", Component: gruvbox.default, summary: gruvbox.summary },
+  { id: "taskbar", Component: taskbar.default, summary: taskbar.summary, css: "#themes { background: #131b1c; }" },
+  { id: "windows-11", Component: windows11.default, summary: windows11.summary },
 ];
 
 const stateDir = mkdtempSync(join(tmpdir(), "quickzsh-themes-test-"));
@@ -132,22 +132,22 @@ describe("themes", () => {
 
   test("starts on the initial theme, switches to another and remembers it", async () => {
     setStylesheet("#themes { border-radius: 18px; }");
-    const first = await mountThemes(SHIPPED, { initial: "home" });
-    expect(first.surfaceIds()).toEqual(["home-bar"]);
-    expect(await first.run("list")).toContain("* home — Home");
+    const first = await mountThemes(SHIPPED, { initial: "taskbar" });
+    expect(first.surfaceIds()).toEqual(["taskbar"]);
+    expect(await first.run("list")).toContain("* taskbar — Taskbar");
 
     await first.run("previous");
     const picker = lastCommit(first.messages)!.surfaces.find(({ id }) => id === "themes")!;
     expect(picker.surface).toMatchObject({ radius: 18, background: "#131b1c" });
-    expect(await first.run("choose")).toBe("float");
-    expect(first.surfaceIds()).toEqual(["float-bar"]);
-    expect(readFileSync(stateFile, "utf8")).toBe("float");
+    expect(await first.run("choose")).toBe("gruvbox");
+    expect(first.surfaceIds()).toEqual(["gruvbox"]);
+    expect(readFileSync(stateFile, "utf8")).toBe("gruvbox");
 
     unmount();
-    const second = await mountThemes(SHIPPED, { initial: "home" });
-    expect(second.surfaceIds()).toEqual(["float-bar"]);
-    expect(await second.run("taskbar")).toBe("taskbar");
-    expect(second.surfaceIds()).toEqual(["taskbar"]);
+    const second = await mountThemes(SHIPPED, { initial: "taskbar" });
+    expect(second.surfaceIds()).toEqual(["gruvbox"]);
+    expect(await second.run("windows-11")).toBe("windows-11");
+    expect(second.surfaceIds()).toEqual(["windows-11"]);
   });
 
   test("falls back to the initial theme when the remembered one is gone", async () => {
@@ -446,7 +446,7 @@ describe("themes", () => {
       summary: workspaceDock.summary,
       available: workspaceDock.available,
     };
-    const { run } = await mountThemes([...SHIPPED, dockTheme], { initial: "home" });
+    const { run } = await mountThemes([...SHIPPED, dockTheme], { initial: "taskbar" });
     expect(await run("list")).not.toContain("workspace-dock");
 
     const calls: string[] = [];
@@ -806,10 +806,29 @@ describe("themes", () => {
     }
   });
 
-  test("Home and Winter 2017 ship the same notch island", () => {
+  test("Taskbar and Workspace dock show the notch island only on a screen with a notch", async () => {
+    setWindowManager("none");
+    const size = { width: 1512, height: 982, visibleWidth: 1512, visibleHeight: 950, scale: 2 };
+    const notch = { notchWidth: 180, notchHeight: 32, notchCenterX: 756, menuBarHeight: 32 };
+    for (const theme of [taskbar, workspaceDock]) {
+      const messages: RuntimeMessage[] = [];
+      render(jsx(theme.default, {}), (message) => messages.push(message));
+      const showsIsland = async (hasNotch: boolean) => {
+        await handleMessage({ type: "system", topic: "screen", data: { screen: { ...size, ...notch, hasNotch, displays: [] } } });
+        await flush();
+        return lastCommit(messages)!.surfaces.some(({ id }) => id === "island");
+      };
+      expect(await showsIsland(true)).toBe(true);
+      expect(await showsIsland(false)).toBe(false);
+      unmount();
+    }
+  });
+
+  test("Taskbar, Workspace dock and Winter 2017 ship the same notch island", () => {
     const notch = (theme: string) =>
       readFileSync(join(import.meta.dir, "../examples/themes", theme, "components/NotchIsland.tsx"), "utf8");
-    expect(notch("winter-2017")).toBe(notch("home"));
+    expect(notch("winter-2017")).toBe(notch("taskbar"));
+    expect(notch("workspace-dock")).toBe(notch("taskbar"));
   });
 
   test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {
