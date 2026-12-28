@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { Box, Button, Column, Icon, Image, Row, Spacer, Stack, Text } from "../primitives";
 import { useInterval, useState } from "../reconciler";
-import { chooseWindowManager, readWindowManagerPreference, useWindowManager } from "../wm";
+import { chooseWindowManager, getWindowManager, readWindowManagerPreference, useWindowManager } from "../wm";
 import { Card } from "./Kit";
 import { selectTheme } from "./Themes";
 
@@ -14,7 +14,8 @@ const SHIPPED_THEMES = ["home", "float", "taskbar", "winter-2017", "workspace-do
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
 const RING_DOWNLOAD_URL = "https://github.com/1knth/ring-wm/releases/latest";
-const AEROSPACE_URL = "https://nikitabobko.github.io/AeroSpace/guide";
+const AEROSPACE_INSTALL_URL = "https://nikitabobko.github.io/AeroSpace/guide#installation";
+const YABAI_INSTALL_URL = "https://github.com/koekeishiya/yabai/wiki/Installing-yabai-(latest-release)";
 const PRIVACY_SETTINGS = "x-apple.systempreferences:com.apple.preference.security";
 const TEXT_WIDTH = 400;
 const NUMBER_WIDTH = 17;
@@ -236,13 +237,23 @@ function StepDetail({ step, color }: { step: Step; color: string }) {
   );
 }
 
-function windowManagerGuide(choice: WindowManagerChoice): { about: string; instructions: Instruction[] } {
+function windowManagerGuide(
+  choice: WindowManagerChoice,
+  installed: boolean,
+): { about: string; instructions: Instruction[] } {
   if (choice === "aerospace") {
     return {
       about: "AeroSpace tiles windows with i3-style workspaces. QuickZsh connects to it automatically once installed.",
       instructions: [
-        { text: "Install AeroSpace", copy: "brew install --cask nikitabobko/tap/aerospace" },
-        { text: "Open AeroSpace to connect automatically", button: { label: "Guide", run: () => openPath(AEROSPACE_URL) } },
+        ...(installed
+          ? [{ text: "Open AeroSpace to connect", button: { label: "Open", run: () => openPath("-a", "AeroSpace") } }]
+          : [
+              {
+                text: "Download AeroSpace from its install page",
+                button: { label: "Visit", run: () => openPath(AEROSPACE_INSTALL_URL) },
+              },
+              { text: "Open AeroSpace — QuickZsh connects automatically" },
+            ]),
         {
           text: "Optional: instant updates in ~/.aerospace.toml",
           copy: 'exec-on-workspace-change = ["/bin/sh", "-c", "quickzsh ctl wm refresh"]',
@@ -255,8 +266,15 @@ function windowManagerGuide(choice: WindowManagerChoice): { about: string; instr
     return {
       about: "yabai tiles macOS Spaces and stacks windows. QuickZsh connects to it automatically once running.",
       instructions: [
-        { text: "Install yabai", copy: "brew install koekeishiya/formulae/yabai" },
-        { text: "Start the yabai service", copy: "yabai --start-service" },
+        ...(installed
+          ? [{ text: "Start the yabai service", copy: "yabai --start-service" }]
+          : [
+              {
+                text: "Follow the yabai install guide",
+                button: { label: "Visit", run: () => openPath(YABAI_INSTALL_URL) },
+              },
+              { text: "Start yabai — QuickZsh connects automatically" },
+            ]),
         {
           text: "Optional: instant updates on space change",
           copy: 'yabai -m signal --add event=space_changed action="quickzsh ctl wm refresh"',
@@ -285,8 +303,18 @@ function windowManagerGuide(choice: WindowManagerChoice): { about: string; instr
   return {
     about: "Ring is a free macOS 15+ app that tiles your windows. Bars list workspaces and Workspace dock joins the themes.",
     instructions: [
-      { text: "Download Ring and drag it to Applications", button: { label: "Get it", run: () => openPath(RING_DOWNLOAD_URL) } },
-      { text: "Open Ring, then click Open Anyway if blocked", button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Security`) } },
+      ...(installed
+        ? [{ text: "Open Ring to connect", button: { label: "Open", run: () => openPath("-a", "Ring") } }]
+        : [
+            {
+              text: "Download Ring and drag it to Applications",
+              button: { label: "Visit", run: () => openPath(RING_DOWNLOAD_URL) },
+            },
+            {
+              text: "Open Ring, then click Open Anyway if blocked",
+              button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Security`) },
+            },
+          ]),
       { text: "Turn on Ring under Accessibility", button: { label: "Open", run: () => openPath(`${PRIVACY_SETTINGS}?Privacy_Accessibility`) } },
       { text: "Press Alt+P and choose Workspace dock" },
     ],
@@ -340,7 +368,8 @@ export function Welcome({
     }
     setProgress((current) => ({ ...current, savedWm: choice }));
   };
-  const wmGuide = windowManagerGuide(wmChoice);
+  const wmInstalled = wmChoice !== "none" && Boolean(getWindowManager(wmChoice)?.isAvailable());
+  const wmGuide = windowManagerGuide(wmChoice, wmInstalled);
   const wmChoices: StepChoice[] = (
     [
       ["ring", "Ring"],

@@ -164,14 +164,14 @@ test("skipping shows the essentials and closing turns the file off", async () =>
 test("window manager step lets the user pick AeroSpace, yabai, or No WM and persists the choice", async () => {
   show();
   await openStep("Window manager");
-  expect(shownText()).toContain("Download Ring and drag it to Applications");
+  expect(shownText()).toContain("Turn on Ring under Accessibility");
 
   await click("AeroSpace");
-  expect(shownText()).toContain("Install AeroSpace");
+  expect(nodes().some((node) => node.type === "button" && node.label === "Visit")).toBe(true);
   expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("aerospace");
 
   await click("yabai");
-  expect(shownText()).toContain("Install yabai");
+  expect(nodes().some((node) => node.type === "button" && node.label === "Visit")).toBe(true);
   expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("yabai");
 
   await click("No WM");
