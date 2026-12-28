@@ -19,15 +19,22 @@ struct SnapTargets {
 }
 
 struct Snap {
+    static let homeDistance: CGFloat = 22
+
+    let home: CGRect
+    let isFree: Bool
     var frame: CGRect
+    var isHome = false
     var lineX: CGFloat?
     var lineY: CGFloat?
 
-    init(dragged: CGRect, home: CGRect, screen: CGRect, margin: CGFloat, neighbors: [CGRect]) {
+    init(dragged: CGRect, home: CGRect, screen: CGRect, margin: CGFloat, neighbors: [CGRect], isFree: Bool) {
+        self.home = home
+        self.isFree = isFree
         frame = dragged
-        let nearHome = abs(dragged.minX - home.minX) <= SnapTargets.distance
-            && abs(dragged.minY - home.minY) <= SnapTargets.distance
-        if nearHome {
+        if isFree { return }
+        isHome = abs(dragged.minX - home.minX) <= Self.homeDistance && abs(dragged.minY - home.minY) <= Self.homeDistance
+        if isHome {
             frame.origin = home.origin
             return
         }
@@ -56,10 +63,14 @@ struct Snap {
 
 final class SnapGuides {
     private let panel: NSPanel
+    private let radius: CGFloat
     private let lineLayer = CAShapeLayer()
-    private let homeLayer = CAShapeLayer()
+    private let homeLayer = CALayer()
+    private let homeLabel = CATextLayer()
+    private let freePill = CALayer()
 
-    init(screen: NSScreen, home: CGRect, radius: CGFloat) {
+    init(screen: NSScreen, radius: CGFloat) {
+        self.radius = radius
         panel = NSPanel(
             contentRect: screen.frame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -72,25 +83,43 @@ final class SnapGuides {
         panel.hidesOnDeactivate = false
         panel.ignoresMouseEvents = true
         panel.isReleasedWhenClosed = false
-        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.overlayWindow)))
+        panel.level = DragLevel.guides
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
 
         let view = NSView(frame: CGRect(origin: .zero, size: screen.frame.size))
         view.wantsLayer = true
         panel.contentView = view
 
-        let localHome = home.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY).insetBy(dx: 1, dy: 1)
-        let corner = min(radius, min(localHome.width, localHome.height) / 2)
-        homeLayer.path = CGPath(roundedRect: localHome, cornerWidth: corner, cornerHeight: corner, transform: nil)
-        homeLayer.fillColor = NSColor.systemPink.withAlphaComponent(0.12).cgColor
-        homeLayer.strokeColor = NSColor.systemPink.withAlphaComponent(0.7).cgColor
-        homeLayer.lineWidth = 1.5
-        homeLayer.lineDashPattern = [4, 3]
+        homeLayer.cornerCurve = .continuous
+        homeLabel.string = "Default spot"
+        homeLabel.font = NSFont.systemFont(ofSize: 12, weight: .semibold)
+        homeLabel.fontSize = 12
+        homeLabel.alignmentMode = .center
+        homeLabel.contentsScale = screen.backingScaleFactor
+        homeLayer.addSublayer(homeLabel)
         view.layer?.addSublayer(homeLayer)
 
-        lineLayer.strokeColor = NSColor.systemPink.cgColor
-        lineLayer.lineWidth = 1
+        lineLayer.strokeColor = .white
+        lineLayer.lineWidth = 1.5
         view.layer?.addSublayer(lineLayer)
+
+        let freeText = NSAttributedString(string: "⌥  Snapping off", attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.85),
+        ])
+        let freeTextSize = freeText.size()
+        let freeLabel = CATextLayer()
+        freeLabel.string = freeText
+        freeLabel.contentsScale = screen.backingScaleFactor
+        freeLabel.frame = CGRect(x: 14, y: 7, width: ceil(freeTextSize.width), height: ceil(freeTextSize.height))
+        freePill.bounds.size = CGSize(width: freeLabel.frame.width + 28, height: freeLabel.frame.height + 14)
+        freePill.position = CGPoint(x: (screen.frame.width / 2).rounded(), y: (screen.frame.height * 0.38).rounded())
+        freePill.cornerRadius = freePill.bounds.height / 2
+        freePill.backgroundColor = NSColor.black.withAlphaComponent(0.55).cgColor
+        freePill.opacity = 0
+        freePill.addSublayer(freeLabel)
+        view.layer?.addSublayer(freePill)
+
         panel.setFrame(screen.frame, display: true)
         panel.orderFrontRegardless()
     }
@@ -111,9 +140,18 @@ final class SnapGuides {
             lines.move(to: CGPoint(x: 0, y: y))
             lines.addLine(to: CGPoint(x: panel.frame.width, y: y))
         }
+        let ring: CGFloat = snap.isHome ? 4 : 0
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         lineLayer.path = lines
+        homeLayer.frame = snap.home.offsetBy(dx: -panel.frame.minX, dy: -panel.frame.minY).insetBy(dx: -ring, dy: -ring)
+        homeLayer.cornerRadius = min(radius + ring, min(homeLayer.bounds.width, homeLayer.bounds.height) / 2)
+        homeLayer.borderWidth = snap.isHome ? ring : 1.5
+        homeLayer.borderColor = NSColor.white.withAlphaComponent(snap.isHome ? 1 : 0.55).cgColor
+        homeLayer.backgroundColor = NSColor.white.withAlphaComponent(0.22).cgColor
+        homeLabel.frame = CGRect(x: 0, y: homeLayer.bounds.midY - 8, width: homeLayer.bounds.width, height: 16)
+        homeLabel.isHidden = homeLayer.bounds.width < 90 || homeLayer.bounds.height < 24
         CATransaction.commit()
+        freePill.opacity = snap.isFree ? 1 : 0
     }
 }

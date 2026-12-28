@@ -2,17 +2,26 @@ import AppKit
 import Foundation
 
 final class ShellHost {
+    private static let escapeHotkey = "escape"
+    private static let tintFadeDuration = 0.5
+
     private let bridge: RuntimeBridge
     private let systemMonitor = SystemMonitor()
     private let hotkeyCenter = HotkeyCenter()
+    private let updater: Updater
     private var controlServer: ControlServer?
     private var menuBarIcon: MenuBarIcon?
+    private var updateCheckWork: DispatchWorkItem?
     private var errorToast: GenericSurfaceController?
     private var errorToastDismissWork: DispatchWorkItem?
-    private var editBanner: GenericSurfaceController?
-    private var lastErrorAt: CFTimeInterval = 0
+    private var tint: GenericSurfaceController?
+    private var draggedSurface: GenericSurfaceController?
     private var editMode = false
+    private var runtimeHotkeys: Set<String> = []
+    private var lastErrorAt: CFTimeInterval = 0
     private var wmFullscreen = false
+    private var activeThemeId: String?
+    private var previewCaptureWork: DispatchWorkItem?
 
     private var surfaces: [String: GenericSurfaceController] = [:]
     private var surfaceOrder: [String] = []
@@ -21,7 +30,9 @@ final class ShellHost {
     private var nextCtlID: Int = 1
 
     init(explicitEntry: String?) {
-        self.bridge = RuntimeBridge(explicitEntry: explicitEntry)
+        let bridge = RuntimeBridge(explicitEntry: explicitEntry)
+        self.bridge = bridge
+        self.updater = Updater(explicitEntry: (explicitEntry?.isEmpty == false) ? bridge.entryPath : nil)
     }
 
     func start() {
@@ -36,8 +47,7 @@ final class ShellHost {
             cb(output)
         }
         bridge.onLog = { [weak self] level, message in
-            let line = "[quickzsh:\(level)] \(message)\n"
-            FileHandle.standardError.write(Data(line.utf8))
+            Log.write(level, message)
             if level == "error" {
                 self?.showErrorToast(message)
             }
@@ -48,21 +58,41 @@ final class ShellHost {
         bridge.onWindowCommand = { [weak self] command in
             self?.systemMonitor.windowMonitor.perform(command)
         }
+        bridge.onControlCommand = { [weak self] command in
+            self?.systemMonitor.controls.perform(command)
+        }
         bridge.onHotkeys = { [weak self] hotkeys in
             guard let self else { return }
-            for hotkey in self.hotkeyCenter.update(hotkeys) {
+            self.runtimeHotkeys = hotkeys
+            for hotkey in self.syncHotkeys() where hotkeys.contains(hotkey) {
                 self.bridge.onLog?("error", "Shortcut '\(hotkey)' is misspelled or already taken")
             }
         }
-        bridge.onMenuBar = { [weak self] iconVisible, themes in
-            self?.menuBarIcon?.setVisible(iconVisible)
-            self?.menuBarIcon?.themes = themes
+        bridge.onMenuBar = { [weak self] iconVisible, themes, windowManagers in
+            guard let self else { return }
+            self.menuBarIcon?.setVisible(iconVisible)
+            self.menuBarIcon?.themes = themes
+            self.menuBarIcon?.windowManagers = windowManagers
+            let nextThemeId = themes.first(where: \.active)?.id
+            if nextThemeId != self.activeThemeId {
+                self.activeThemeId = nextThemeId
+                self.schedulePreviewCapture()
+            }
         }
         bridge.onFullscreen = { [weak self] fullscreen in
             self?.setWindowManagerFullscreen(fullscreen)
         }
         hotkeyCenter.onPress = { [weak self] hotkey in
-            self?.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
+            guard let self else { return }
+            if hotkey == Self.escapeHotkey, let dragged = self.draggedSurface {
+                dragged.cancelDrag()
+                return
+            }
+            if hotkey == Self.escapeHotkey && self.editMode {
+                self.setEditMode(false)
+                return
+            }
+            self.bridge.send(HostMessage(type: "hotkey", hotkey: hotkey))
         }
         systemMonitor.onUpdate = { [weak self] topic, payload in
             self?.bridge.send(HostMessage(type: "system", topic: topic, data: payload))
@@ -79,18 +109,58 @@ final class ShellHost {
         menuBarIcon = MenuBarIcon(
             configFolder: { [bridge] in URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent() },
             isEditing: { [weak self] in self?.editMode == true },
-            runCommand: { [weak self] command in self?.handleControl(command) { _ in } }
+            runCommand: { [weak self] command in self?.handleControl(command) { _ in } },
+            updateState: { [weak self] in self?.updater.state ?? .idle },
+            appVersion: { Updater.currentVersion },
+            onCheckForUpdates: { [weak self] in
+                self?.updater.handleMenuAction {
+                    self?.shutdown()
+                }
+            }
         )
+        updater.checkInBackgroundIfDue()
+        scheduleUpdateCheck()
+        syncShippedThemes()
         bridge.start()
     }
 
+    private func syncShippedThemes() {
+        guard (ProcessInfo.processInfo.environment["QUICKZSH_CONFIG"] ?? "").isEmpty else { return }
+        let configDir = URL(fileURLWithPath: bridge.entryPath).deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL
+        guard let manifestURL = ThemeUpdate.manifestURL(for: configDir) else { return }
+        do {
+            _ = try ThemeUpdate.syncOnAppStart(
+                shippedThemes: ThemeUpdate.shippedThemesURL,
+                configDir: configDir,
+                manifestURL: manifestURL
+            )
+        } catch {
+            Log.write("warn", "theme sync failed: \(error.localizedDescription)")
+        }
+    }
+
+    private func scheduleUpdateCheck() {
+        updateCheckWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.updater.checkInBackgroundIfDue()
+            self.scheduleUpdateCheck()
+        }
+        updateCheckWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Updater.checkInterval + 60, execute: work)
+    }
+
     func shutdown() {
+        updateCheckWork?.cancel()
+        updateCheckWork = nil
         for (_, cb) in pendingCtl {
             cb("err shutting down")
         }
         pendingCtl.removeAll()
         hideErrorToast(animated: false)
-        hideEditBanner(animated: false)
+        tint?.shutdown()
+        previewCaptureWork?.cancel()
+        previewCaptureWork = nil
         SurfacePositionStore.flushNow()
         DockGuard.setHidden(false)
         systemMonitor.stop()
@@ -123,6 +193,7 @@ final class ShellHost {
             applySurfaceDescriptor(desc)
         }
         syncDesktop()
+        schedulePreviewCapture()
     }
 
     private func applyPatch(_ patch: PatchPayload) {
@@ -150,7 +221,46 @@ final class ShellHost {
         }
         if !patch.remove.isEmpty || !patch.replace.isEmpty {
             syncDesktop()
+            schedulePreviewCapture()
         }
+    }
+
+    private func schedulePreviewCapture() {
+        previewCaptureWork?.cancel()
+        guard let themeId = activeThemeId,
+              !wmFullscreen,
+              surfaces["themes"] == nil else {
+            return
+        }
+        let work = DispatchWorkItem { [weak self] in
+            self?.captureActiveThemePreview(expectedThemeId: themeId)
+        }
+        previewCaptureWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: work)
+    }
+
+    private func captureActiveThemePreview(expectedThemeId: String) {
+        previewCaptureWork = nil
+        guard activeThemeId == expectedThemeId,
+              !wmFullscreen,
+              surfaces["themes"] == nil,
+              let screen = NSScreen.screens.first else {
+            return
+        }
+        let layers = surfaceOrder.compactMap { id -> ThemePreviewCapture.SurfaceLayer? in
+            if id == "themes" || id.hasPrefix("__") || id.hasSuffix("-problem") {
+                return nil
+            }
+            return surfaces[id]?.previewLayer(on: screen)
+        }
+        guard !layers.isEmpty else { return }
+        let hasNotch = screen.safeAreaInsets.top > 0
+        ThemePreviewCapture.capture(
+            themeId: expectedThemeId,
+            screenFrame: screen.frame,
+            hasNotch: hasNotch,
+            surfaces: layers
+        )
     }
 
     private func syncDesktop() {
@@ -176,7 +286,11 @@ final class ShellHost {
             surface.neighborFrames = { [weak self] in
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
             }
+            surface.onDragChange = { [weak self, unowned surface] isDragging in
+                self?.draggedSurface = isDragging ? surface : nil
+            }
             surface.setEditMode(editMode)
+            surface.setRaised(editMode)
             surface.setWindowManagerFullscreen(wmFullscreen)
             surfaces[desc.id] = surface
             surface.start()
@@ -332,6 +446,7 @@ final class ShellHost {
             marginY: 24,
             level: "overlay",
             clickThrough: .disabled,
+            rememberPosition: false,
             background: "#1c0f12cc",
             borderColor: "#f8717155",
             borderWidth: 1,
@@ -370,15 +485,33 @@ final class ShellHost {
         errorToast = nil
     }
 
+    private func syncHotkeys() -> [String] {
+        hotkeyCenter.update(editMode ? runtimeHotkeys.union([Self.escapeHotkey]) : runtimeHotkeys)
+    }
+
     private func setEditMode(_ enabled: Bool) {
+        guard editMode != enabled else { return }
         editMode = enabled
+        _ = syncHotkeys()
         for surface in surfaces.values {
-            surface.setEditMode(editMode)
+            surface.setEditMode(enabled)
         }
-        if editMode {
-            showEditBanner()
-        } else {
-            hideEditBanner()
+        if enabled {
+            setWidgetsRaised(true)
+            showTint()
+            return
+        }
+        tint?.shutdown(animated: true)
+        tint = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.tintFadeDuration) { [weak self] in
+            guard let self, !self.editMode else { return }
+            self.setWidgetsRaised(false)
+        }
+    }
+
+    private func setWidgetsRaised(_ raised: Bool) {
+        for surface in surfaces.values {
+            surface.setRaised(raised)
         }
     }
 
@@ -390,59 +523,26 @@ final class ShellHost {
         }
     }
 
-    private func showEditBanner() {
-        let icon = UINode(type: .icon)
-        icon.name = "hand.draw.fill"
-        icon.size = 13
-        icon.color = "#38bdf8"
-
-        let label = UINode(type: .text)
-        label.text = "Edit Mode — drag anything outlined · click here to finish"
-        label.size = 12
-        label.weight = "semibold"
-        label.color = "primary"
-
-        let row = UINode(type: .row)
-        row.align = "center"
-        row.gap = 8
-        row.paddingX = 14
-        row.paddingY = 8
-        row.onClick = "exit-edit-mode"
-        row.children = [icon, label]
+    private func showTint() {
+        let clickArea = UINode(type: .row)
+        clickArea.flex = 1
+        clickArea.onClick = "finish-editing"
 
         let spec = GenericSurfaceSpec(
-            anchor: "bottom",
-            screen: "main",
-            marginX: 16,
-            marginY: 28,
-            level: "overlay",
+            screen: "all",
+            level: "status",
+            fullscreen: true,
+            showInFullscreen: true,
             clickThrough: .disabled,
-            background: "#0c1929cc",
-            borderColor: "#38bdf866",
-            borderWidth: 1,
-            blur: "hud",
-            appearance: "dark",
-            shadow: true,
-            radius: 16,
-            spring: .preset("snappy"),
-            enter: .preset("slide-up"),
+            background: "#00000057",
+            enter: .preset("fade"),
             exit: .preset("fade")
         )
-
-        if let existing = editBanner {
-            existing.update(spec: spec, root: row)
-        } else {
-            let banner = GenericSurfaceController(id: "__edit_banner", spec: spec, root: row)
-            banner.onEvent = { [weak self] _, _, _ in
-                self?.setEditMode(false)
-            }
-            editBanner = banner
-            banner.start()
+        let tint = GenericSurfaceController(id: "__tint", spec: spec, root: clickArea)
+        tint.onEvent = { [weak self] _, _, _ in
+            self?.setEditMode(false)
         }
-    }
-
-    private func hideEditBanner(animated: Bool = true) {
-        editBanner?.shutdown(animated: animated)
-        editBanner = nil
+        self.tint = tint
+        tint.start()
     }
 }

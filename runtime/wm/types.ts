@@ -11,6 +11,8 @@ export interface Workspace {
   focused: boolean;
   visible: boolean;
   urgent: boolean;
+  output?: string;
+  agent?: boolean;
   windows?: WorkspaceWindow[];
 }
 
@@ -66,6 +68,7 @@ export interface WindowManagerConnector {
   focusWindow?(id: number): void;
   setLayout?(layout: WindowLayout): void;
   toggleFullscreen?(): void;
+  refresh?(): void;
 }
 
 export const EMPTY_WINDOW_MANAGER_STATE: WindowManagerState = {

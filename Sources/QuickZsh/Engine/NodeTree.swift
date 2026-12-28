@@ -574,9 +574,11 @@ struct RuntimeMessage {
     var message: String?
     var topics: [String]?
     var windowCommand: WindowCommand?
+    var controlCommand: ControlCommand?
     var hotkeys: [String]?
     var menuBarIcon: Bool?
     var themes: [MenuBarTheme]?
+    var windowManagers: [MenuBarTheme]?
     var fullscreen: Bool?
 }
 
@@ -585,6 +587,11 @@ struct WindowCommand {
     var pid: pid_t?
     var windowId: Int?
     var frame: [Double]?
+}
+
+struct ControlCommand {
+    var control: String
+    var value: Double
 }
 
 struct FrontAppSnapshot: Codable, Equatable {
@@ -598,6 +605,7 @@ struct BatterySnapshot: Codable, Equatable {
     var pluggedIn: Bool
     var lowPowerMode: Bool
     var hasBattery: Bool
+    var minutesLeft: Int?
 }
 
 struct SystemStatsSnapshot: Codable, Equatable {
@@ -665,6 +673,24 @@ struct AppearanceSnapshot: Codable, Equatable {
     var accentColor: String
 }
 
+struct AudioOutputSnapshot: Codable, Equatable {
+    var id: UInt32
+    var name: String
+}
+
+struct ControlsSnapshot: Codable, Equatable {
+    var wifiOn: Bool?
+    var wifiSignal: Int?
+    var brightness: Int?
+    var keyboardBrightness: Int?
+    var nightShift: Bool?
+    var trueTone: Bool?
+    var keepAwake: Bool
+    var inputVolume: Int?
+    var outputs: [AudioOutputSnapshot]
+    var outputId: UInt32
+}
+
 struct WindowSnapshot: Codable, Equatable {
     var id: Int
     var title: String
@@ -697,6 +723,7 @@ struct SystemDataPayload: Codable, Equatable {
     var audio: AudioSnapshot?
     var appearance: AppearanceSnapshot?
     var windows: WindowsSnapshot?
+    var controls: ControlsSnapshot?
 }
 
 struct HostMessage: Codable {
@@ -1607,9 +1634,12 @@ struct FastRuntimeDecoder {
         var pid: pid_t?
         var windowId: Int?
         var frame: [Double]?
+        var control = ""
+        var value = 0.0
         var hotkeys: [String]?
         var menuBarIcon: Bool?
         var themes: [MenuBarTheme]?
+        var windowManagers: [MenuBarTheme]?
         var fullscreen: Bool?
 
         if try peek() == 0x7D {
@@ -1644,11 +1674,14 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "hotkeys") { hotkeys = try parseStringArray() }
             else if sliceEquals(key, "menuBarIcon") { menuBarIcon = try parseBool() }
             else if sliceEquals(key, "themes") { themes = try parseMenuBarThemes() }
+            else if sliceEquals(key, "windowManagers") { windowManagers = try parseMenuBarThemes() }
             else if sliceEquals(key, "fullscreen") { fullscreen = try parseBool() }
             else if sliceEquals(key, "action") { action = try parseString() }
             else if sliceEquals(key, "pid") { pid = pid_t(try parseInt()) }
             else if sliceEquals(key, "windowId") { windowId = try parseInt() }
             else if sliceEquals(key, "frame") { frame = try parseDoubleArray() }
+            else if sliceEquals(key, "control") { control = try parseString() }
+            else if sliceEquals(key, "value") { value = try parseDouble() }
             else { try skipValue() }
 
             let sep = try peek()
@@ -1670,9 +1703,11 @@ struct FastRuntimeDecoder {
                     windowCommand: type == "window"
                         ? WindowCommand(action: action, pid: pid, windowId: windowId, frame: frame)
                         : nil,
+                    controlCommand: type == "control" ? ControlCommand(control: control, value: value) : nil,
                     hotkeys: hotkeys,
                     menuBarIcon: menuBarIcon,
                     themes: themes,
+                    windowManagers: windowManagers,
                     fullscreen: fullscreen
                 )
             } else {

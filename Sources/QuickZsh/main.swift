@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        BackgroundCursor.allow()
         let shellHost = ShellHost(explicitEntry: explicitEntry)
         self.host = shellHost
         shellHost.start()
@@ -56,10 +57,13 @@ func printUsage() {
       quickzsh run [path/to/shell.tsx]          Run the shell daemon in the foreground
       quickzsh reload                           Hot-reload the active shell config
       quickzsh init [dir]                       Scaffold a starter shell.tsx + tsconfig.json
+      quickzsh update [--check]                 Check for or install the latest release
+      quickzsh update-themes                    Update unedited shipped themes and add new ones
+      quickzsh skill                            Add the QuickZsh skill to Claude Code, Codex and other agents
       quickzsh config                           Print the config directory path
       quickzsh new <name> [--overlay|--ts]      Create a drop-in widget in widgets/<name>.tsx
       quickzsh widgets                          List drop-in widgets in the config directory
-      quickzsh edit [on|off|reset [id]]         Toggle on-screen edit mode or reset positions
+      quickzsh edit [on|off|reset [id]]         Toggle Edit Layout, or put moved widgets back
       quickzsh theme [id|list|toggle|...]       Switch theme or open the theme picker
       quickzsh status                           Show daemon and mounted surface status
       quickzsh doctor                           Check environment, config, daemon, and integrations
@@ -174,6 +178,12 @@ func runInit(_ dirArg: String?) -> Int32 {
                 print("Kept existing \(themesPath)")
             } else {
                 try fm.copyItem(atPath: themesTemplate, toPath: themesPath)
+                if let manifestURL = ThemeUpdate.manifestURL(for: URL(fileURLWithPath: dir)) {
+                    try? ThemeUpdate.recordInstalled(
+                        shippedThemes: URL(fileURLWithPath: themesTemplate),
+                        manifestURL: manifestURL
+                    )
+                }
                 print("Created \(themesPath)")
             }
         }
@@ -210,6 +220,52 @@ func runInit(_ dirArg: String?) -> Int32 {
 func isEmptyFile(_ path: String) -> Bool {
     let contents = try? String(contentsOfFile: path, encoding: .utf8)
     return contents?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true
+}
+
+func runUpdateThemes() -> Int32 {
+    let configDir = URL(fileURLWithPath: resolveConfigDir())
+    do {
+        let report = try ThemeUpdate.run(
+            shippedThemes: ThemeUpdate.shippedThemesURL,
+            configDir: configDir,
+            manifestURL: ThemeUpdate.manifestURL(for: configDir)
+        )
+        print(report.joined(separator: "\n"))
+        return 0
+    } catch {
+        fputs("Failed to update themes: \(error.localizedDescription)\n", stderr)
+        return 1
+    }
+}
+
+func runSkill() -> Int32 {
+    let fm = FileManager.default
+    let skill = URL(fileURLWithPath: RuntimeBridge.resolveRuntimeDir())
+        .deletingLastPathComponent()
+        .appendingPathComponent("skills/quickzsh")
+    guard fm.fileExists(atPath: skill.path) else {
+        fputs("Skill not found at \(skill.path). Reinstall QuickZsh.\n", stderr)
+        return 1
+    }
+    for folder in [".claude/skills", ".agents/skills"] {
+        let skillsDir = fm.homeDirectoryForCurrentUser.appendingPathComponent(folder)
+        let link = skillsDir.appendingPathComponent("quickzsh")
+        do {
+            try fm.createDirectory(at: skillsDir, withIntermediateDirectories: true)
+            if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil {
+                try fm.removeItem(at: link)
+            } else if fm.fileExists(atPath: link.path) {
+                print("Kept existing \(link.path)")
+                continue
+            }
+            try fm.createSymbolicLink(at: link, withDestinationURL: skill)
+            print("Added \(link.path)")
+        } catch {
+            fputs("Failed to add \(link.path): \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+    return 0
 }
 
 func runNewWidget(_ subArgs: [String]) -> Int32 {
@@ -270,7 +326,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
         import { pill, icon, useClock } from "quickzsh";
 
         export default () =>
-          pill(icon("sparkles").color("#34d399"), useClock().time).at("top-right");
+          pill(icon("sparkles").color("#34d399"), useClock(60_000).time).at("top-right");
         """
     } else {
         source = """
@@ -280,7 +336,7 @@ func runNewWidget(_ subArgs: [String]) -> Int32 {
           return (
             <Pill at="top-right">
               <Icon name="sparkles" size={12} color="#34d399" />
-              {useClock().time}
+              {useClock(60_000).time}
             </Pill>
           );
         }
@@ -440,10 +496,24 @@ func runDoctor() -> Int32 {
         print("[info] app: running from source (\(appPath) not installed)")
     }
 
-    if fm.fileExists(atPath: "/Applications/ring.app/Contents/MacOS/ring") {
-        print("[ok]   window manager: ring-wm detected")
+    let wmCandidates: [(name: String, paths: [String])] = [
+        ("ring-wm", ["/Applications/ring.app/Contents/MacOS/ring"]),
+        ("AeroSpace", pathEntries.map { "\($0)/aerospace" } + [
+            "/opt/homebrew/bin/aerospace",
+            "/usr/local/bin/aerospace",
+        ]),
+        ("yabai", pathEntries.map { "\($0)/yabai" } + [
+            "/opt/homebrew/bin/yabai",
+            "/usr/local/bin/yabai",
+        ]),
+    ]
+    let detectedWMs = wmCandidates
+        .filter { candidate in candidate.paths.contains { fm.fileExists(atPath: $0) } }
+        .map(\.name)
+    if !detectedWMs.isEmpty {
+        print("[ok]   window manager: \(detectedWMs.joined(separator: ", ")) detected")
     } else {
-        print("[info] window manager: standalone mode (ring-wm not installed)")
+        print("[info] window manager: standalone mode (no supported WM installed)")
     }
 
     let spotifyEnvCandidates = ["\(configDir)/.env", "\(home)/.config/.env"]
@@ -452,6 +522,19 @@ func runDoctor() -> Int32 {
         print("[ok]   spotify: credentials configured in \(matchedEnv)")
     } else {
         print("[info] spotify: optional (not configured; see docs/NOTCH_ISLAND.md)")
+    }
+
+    let appContents = URL(fileURLWithPath: runtimeDir).deletingLastPathComponent().deletingLastPathComponent().path
+    let mediaSetting = (try? String(
+        contentsOfFile: "\(home)/Library/Application Support/quickzsh/media-controls",
+        encoding: .utf8
+    ))?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !fm.fileExists(atPath: "\(appContents)/Frameworks/MediaRemoteAdapter.framework") {
+        print("[info] media: optional (not included when running from source; build the app with ./scripts/install.sh)")
+    } else if mediaSetting == "on" {
+        print("[ok]   media: on (the notch can show YouTube, Apple Music and other apps)")
+    } else {
+        print("[info] media: optional, off (adds YouTube, Apple Music and other apps to the notch; see docs/NOTCH_ISLAND.md)")
     }
 
     return failures == 0 ? 0 : 1
@@ -500,6 +583,12 @@ case "-h", "--help", "help":
     exit(0)
 case "init":
     exit(runInit(args.count > 1 ? args[1] : nil))
+case "update":
+    exit(Updater.runCLI(arguments: Array(args.dropFirst())))
+case "update-themes":
+    exit(runUpdateThemes())
+case "skill":
+    exit(runSkill())
 case "config":
     print(resolveConfigDir())
     exit(0)

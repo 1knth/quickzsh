@@ -8,6 +8,7 @@ import type {
   AppearanceSnapshot,
   AudioSnapshot,
   BatterySnapshot,
+  ControlsSnapshot,
   DiskSnapshot,
   FrontAppSnapshot,
   HostMessage,
@@ -80,6 +81,7 @@ interface Instance {
   lastKey: string | number | undefined;
   lastInheritedText: Record<string, any> | null;
   lastWidgetScope: string | undefined;
+  lastAncestors: CssElementInfo[];
   lastCssVersion: number;
   lastForceEpoch: number;
   lastVNode: Child;
@@ -101,7 +103,10 @@ const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
 const hotkeyHandlers = new Map<string, () => void>();
 let lastSentHotkeys = "";
-let menuBar = { menuBarIcon: true, themes: [] as MenuBarTheme[] };
+let menuBar: { menuBarIcon: boolean; themes: MenuBarTheme[]; windowManagers?: MenuBarTheme[] } = {
+  menuBarIcon: true,
+  themes: [],
+};
 let lastSentMenuBar = "";
 let lastSentFullscreen = false;
 const componentIds = new WeakMap<ComponentFn, number>();
@@ -229,6 +234,17 @@ function shallowEqualRecord(a: Record<string, any> | null | undefined, b: Record
   return aCount === bCount;
 }
 
+function sameAncestors(previous: CssElementInfo[], next: CssElementInfo[]): boolean {
+  if (previous.length !== next.length) return false;
+  for (let i = 0; i < next.length; i++) {
+    const before = previous[i]!;
+    const after = next[i]!;
+    if (before.tag !== after.tag || before.id !== after.id) return false;
+    if (before.classes.join(" ") !== after.classes.join(" ")) return false;
+  }
+  return true;
+}
+
 function contextsChanged(inst: Instance): boolean {
   const list = inst.consumedContexts;
   for (let i = 0; i < list.length; i++) {
@@ -302,10 +318,11 @@ export function useCallback<T extends (...args: any[]) => unknown>(callback: T, 
   return useMemo(() => callback, deps);
 }
 
-export function useInterval(callback: () => void, intervalMs: number) {
+export function useInterval(callback: () => void, intervalMs: number | null) {
   const latest = useRef(callback);
   latest.current = callback;
   useEffect(() => {
+    if (intervalMs === null) return;
     const timer = setInterval(() => latest.current(), intervalMs);
     return () => clearInterval(timer);
   }, [intervalMs]);
@@ -313,7 +330,12 @@ export function useInterval(callback: () => void, intervalMs: number) {
 
 export function useClock(intervalMs = 1000) {
   const [now, setNow] = useState(() => new Date());
-  useInterval(() => setNow(new Date()), intervalMs);
+  useInterval(() => {
+    const next = new Date();
+    setNow((previous) =>
+      Math.floor(previous.getTime() / intervalMs) === Math.floor(next.getTime() / intervalMs) ? previous : next,
+    );
+  }, Math.min(intervalMs, 1000));
   return {
     now,
     get time() {
@@ -351,7 +373,10 @@ export function useCommand(command: string, intervalMs?: number) {
     ]);
     if (running.current !== child) return;
     running.current = null;
-    setResult({ stdout, stderr, exitCode, loading: false });
+    setResult((previous) => {
+      const next = { stdout, stderr, exitCode, loading: false };
+      return shallowEqualRecord(previous, next) ? previous : next;
+    });
   }, [command]);
 
   useEffect(() => {
@@ -396,6 +421,7 @@ export function useHotkeys(bindings: Record<string, () => void>) {
 
 export function setMenuBar(changes: Partial<typeof menuBar>) {
   menuBar = { ...menuBar, ...changes };
+  if (hasSentInitialCommit) syncMenuBar();
 }
 
 export function setWindowManagerFullscreen(fullscreen: boolean) {
@@ -406,10 +432,14 @@ export function setWindowManagerFullscreen(fullscreen: boolean) {
 
 function syncMenuBar() {
   if (!root) return;
-  const key = JSON.stringify(menuBar);
+  const payload =
+    menuBar.menuBarIcon && menuBar.windowManagers && menuBar.windowManagers.length > 0
+      ? { type: "menuBar" as const, menuBarIcon: true, themes: menuBar.themes, windowManagers: menuBar.windowManagers }
+      : { type: "menuBar" as const, menuBarIcon: menuBar.menuBarIcon, themes: menuBar.themes };
+  const key = JSON.stringify(payload);
   if (key === lastSentMenuBar) return;
   lastSentMenuBar = key;
-  root.send({ type: "menuBar", ...menuBar });
+  root.send(payload);
 }
 
 function syncHotkeys() {
@@ -606,6 +636,10 @@ export function useWindows(): WindowsSnapshot {
   return useSystemTopic("windows", { trusted: true, apps: [] });
 }
 
+export function useControls(): ControlsSnapshot | null {
+  return useSystemTopic<ControlsSnapshot | null>("controls", null);
+}
+
 export function sendMessage(message: RuntimeMessage) {
   (root?.send ?? sendToHost)(message);
 }
@@ -748,6 +782,7 @@ function renderChildInto(
         lastKey: undefined,
         lastInheritedText: null,
         lastWidgetScope: undefined,
+        lastAncestors: [],
         lastCssVersion: -1,
         lastForceEpoch: -1,
         lastVNode: null,
@@ -768,7 +803,7 @@ function renderChildInto(
       instance.lastCssVersion === commitCssVersion &&
       instance.lastKey === key &&
       instance.lastWidgetScope === widgetScope &&
-      !(cssActive && ancestorStack.length > 0) &&
+      (!cssActive || sameAncestors(instance.lastAncestors, ancestorStack)) &&
       shallowEqualRecord(instance.lastProps, props) &&
       shallowEqualRecord(instance.lastInheritedText, inheritedText) &&
       !contextsChanged(instance);
@@ -834,6 +869,7 @@ function renderChildInto(
     instance.lastKey = key;
     instance.lastInheritedText = inheritedText;
     instance.lastWidgetScope = widgetScope;
+    instance.lastAncestors = ancestorStack.slice();
     instance.lastCssVersion = commitCssVersion;
     instance.lastForceEpoch = forceEpoch;
     instance.lastVNode = output;

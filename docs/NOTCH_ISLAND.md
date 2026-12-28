@@ -4,8 +4,8 @@ The notch island wraps the MacBook display notch with expandable tabs for music,
 
 ## Availability and ownership
 
-- `NotchIsland` and its tabs come from `"quickzsh/parts"`. The default Home theme shows it when the display has a notch (`useScreen().hasNotch`).
-- To change its code, copy [`runtime/parts/NotchIsland.tsx`](../runtime/parts/NotchIsland.tsx) into your theme's folder and import it from there. Upgrades never touch your copy.
+- `NotchIsland` and its tabs live right in `~/.config/quickzsh/themes/home/components/NotchIsland.tsx`. The Home theme shows it when the display has a notch (`useScreen().hasNotch`).
+- Because each theme owns its folder, you can edit `components/NotchIsland.tsx` directly or copy it into another theme folder. Upgrades never touch your files.
 
 ## Interactions and CLI control
 
@@ -26,7 +26,7 @@ quickzsh ctl island status        # print current mode and expansion state
 
 ## Configuration
 
-Configure `<NotchIsland>` in `~/.config/quickzsh/themes/home.tsx` (or `shell.tsx` if you mount it directly):
+Configure `<NotchIsland>` in `~/.config/quickzsh/themes/home/index.tsx` (or `shell.tsx` if you mount it directly):
 
 ```tsx
 <NotchIsland
@@ -55,9 +55,36 @@ Configure `<NotchIsland>` in `~/.config/quickzsh/themes/home.tsx` (or `shell.tsx
 
 Delete a tab's JSX element to remove it, or remove the entire `<NotchIsland>` block if you don't want the island.
 
+## Media from any app (optional)
+
+The music tab can also show and control YouTube, Apple Music, podcasts and anything else macOS lists as playing. You don't need this for Spotify, weather or the timer.
+
+To turn it on, click the notch while nothing is playing, then choose **Set up** and **Turn on**. There is nothing to install or sign in to. **Not now** hides the offer.
+
+![Setup panel explaining what the helper does, with Turn on and Not now buttons](images/notch-media-setup.webp)
+
+![The notch controlling audio from Brave, with artwork, playback buttons, volume and a timeline](images/notch-media-playing.webp)
+
+You can change your mind at any time:
+
+```bash
+quickzsh ctl island media on
+quickzsh ctl island media off
+quickzsh ctl island media         # print the current state
+```
+
+- **What it is:** a small helper from [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter), the project behind the `media-control` command. It comes inside QuickZsh and doesn't run until you turn it on.
+- **What it reads:** the title, artist, artwork, position and app name of what is playing. This stays on your Mac.
+- **With Spotify connected too:** the notch follows whichever started last. When both have something, click the app name beside the tabs to switch.
+- **Volume:** the slider changes your Mac's volume, except for Spotify through its API.
+- **When two apps are playing:** the buttons control the one macOS treats as current.
+- **If macOS changes:** the helper relies on a private part of macOS, so an update could stop it working. The notch offers **Retry** if the helper can't start, but it may also just say "Nothing playing". Spotify through its API keeps working.
+
+To remove the feature completely, use `<MusicTab media={false} />`. It is in the DMG and in apps built with `./scripts/install.sh`, but not when running from source with `swift build`.
+
 ## Connecting Spotify (`MusicTab`)
 
-`MusicTab` uses the **Spotify Web API** rather than macOS MediaRemote, so it needs a Spotify Developer app and a one-time OAuth refresh token stored in `~/.config/quickzsh/.env` (see `.env.example` in the repo).
+Connecting Spotify uses the **Spotify Web API**, so it needs a Spotify Developer app and a one-time OAuth refresh token stored in `~/.config/quickzsh/.env` (see `.env.example` in the repo).
 
 ### 1. Create a Spotify app
 
@@ -116,7 +143,7 @@ Start playing a track in Spotify and hover or click the notch island. `NotchIsla
 ### Spotify and NotchIsland limitations
 
 - **No built-in OAuth login flow:** quickzsh does not open a browser or mint refresh tokens for you.
-- **Spotify Web API only:** Out of the box, `MusicTab` talks to Spotify's API (not Apple Music or browser media). Playback controls (play/pause, skip, seek) require Spotify Premium per Spotify's API. Access tokens are cached in `$TMPDIR` per user.
+- **Spotify Web API:** Until you turn on [media from any app](#media-from-any-app-optional), `MusicTab` shows only Spotify. Spotify's playback controls (play/pause, skip, seek) require Spotify Premium per Spotify's API. Access tokens are cached in `$TMPDIR` per user.
 - **Menu bar suppression:** `NotchIsland` uses `suppressMenuBar` (`SkyLight.framework`) while hovering near the notch so macOS menu items don't bleed through the expanded pill; if a future macOS version changes that private symbol, the island still renders normally without hiding the menu bar behind it.
 - **Hardware notch sizing:** Geometry is computed from `useScreen()`'s `notchWidth`, `notchHeight`, and `notchCenterX` on the built-in display.
 
@@ -126,7 +153,7 @@ Pass `<NotchTab>` inside `<NotchIsland>`:
 
 ```tsx
 import { Text, useSystemStats } from "quickzsh";
-import { NotchTab } from "quickzsh/parts";
+import { NotchTab } from "./components/NotchIsland";
 
 function CpuTab() {
   const { cpu, memoryPercent } = useSystemStats();

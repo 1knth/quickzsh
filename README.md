@@ -17,7 +17,7 @@ These are real quickzsh bars, drawn by the app from the TSX shown beside them. T
 - **Instant hot reload:** Saving `style.css` updates the screen without resetting anything. Saving a widget restarts only that widget, so its counters and open menus reset. Saving `shell.tsx`, a theme or a shared module restarts every widget. Window positions are kept.
 - **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
-- **Visual placement with snap guides:** Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag any widget into place with 7 pt snapping to screen edges, centers, neighbors, and its home position.
+- **Edit Layout:** Choose it from the menu bar icon to drag any widget into place. Widgets line up with screen edges, centers and each other, and lock back onto their default spot. Hold Option (⌥) to place one freely.
 - **CSS theming & live themes:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch whole layouts with `Alt+P` or `quickzsh theme`.
 - **Fault isolation:** If one widget has an error, the others keep running and a card in the bottom-right corner shows the problem. After a syntax error, the widget's last working version stays on screen too.
 - **Non-activating & fullscreen-aware:** Clicks, sliders, and scroll handlers never steal focus from your active app, and standard widgets hide automatically on native macOS full-screen Spaces.
@@ -34,10 +34,11 @@ cd quickzsh
 
 - **`./scripts/install.sh`** checks prerequisites, builds `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, scaffolds `~/.config/quickzsh/` on first install (never overwriting existing files), and registers a login LaunchAgent (`--no-service` skips login startup; `--no-init` skips config scaffolding).
 - **From a DMG:** Download it from the [latest release](https://github.com/1knth/quickzsh/releases/latest), then drag QuickZsh to Applications and open it. It creates your config, links the `quickzsh` command, adds a menu bar icon and starts at login. Bun is included; choose the `-without-bun` DMG for a much smaller download if you already have [Bun](https://bun.sh). See [Install from a DMG](docs/GETTING_STARTED.md#install-from-a-dmg) for the security prompt.
-- **Menu bar icon:** Switch themes, open your config folder, move windows, see the log or quit. Hide it with `<Shell menuBarIcon={false}>`.
-- **Verify setup anytime:** Run `quickzsh doctor` to check macOS, Bun, PATH, daemon status, signing, window manager detection, and Spotify `.env`.
+- **Menu bar icon:** Switch themes, open your config folder, move windows, see the log, check for updates or quit. Hide it with `<Shell menuBarIcon={false}>`. You can also update from the terminal with `quickzsh update` (`--check` to only check).
+- **Verify setup anytime:** Run `quickzsh doctor` to check macOS, Bun, PATH, daemon status, signing, window manager detection, Spotify `.env`, and whether media controls are on.
 - **First time using quickzsh?** A **Welcome** card appears after the first install and teaches the basics by having you do them. Skip it for a one-page summary, or read [Getting Started](docs/GETTING_STARTED.md).
 - **Code signing & permissions:** `QuickZsh.app` declares Bluetooth and Automation permissions for widgets. If a `QuickZsh Local Signing` certificate exists in your Keychain (or `QUICKZSH_SIGN_IDENTITY` is set), `install.sh` signs with it so macOS keeps permissions across rebuilds; otherwise it ad-hoc signs (`-`) and macOS re-prompts after rebuilds.
+- **YouTube and other apps in the notch island (optional):** The music tab can show and control what is playing in any app. It is off until you click **Set up** in the notch, and there is nothing to install. See [Media from any app](docs/NOTCH_ISLAND.md#media-from-any-app-optional).
 - **Spotify in the notch island:** Add `CLIENT_ID`, `CLIENT_SECRET`, and `REFRESH_TOKEN` to `~/.config/quickzsh/.env` and run `quickzsh reload`—see [Notch island — Connecting Spotify](docs/NOTCH_ISLAND.md#connecting-spotify-musictab).
 
 ## Make your first widget
@@ -52,7 +53,7 @@ Open `~/.config/quickzsh/widgets/hello.tsx`, replace its contents, and save—th
 import { Icon, Pill, useBattery, useClock } from "quickzsh";
 
 export default function Hello() {
-  const { time } = useClock();
+  const { time } = useClock(60_000);
   const { percent } = useBattery();
   return (
     <Pill at="top-right">
@@ -64,7 +65,7 @@ export default function Hello() {
 }
 ```
 
-Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it anywhere with snap guides, or delete the file to remove it.
+Choose **Edit Layout** from the menu bar icon to drag it anywhere, or delete the file to remove it.
 
 ## Themes
 
@@ -73,26 +74,19 @@ Choose **Edit Layout** from the menu bar icon or run `quickzsh edit` to drag it 
 - **Home:** Notch island and a teal bottom bar with a Control Center.
 - **Float:** Top bar split around the MacBook notch, with a live CPU graph.
 - **Taskbar:** App buttons, window menus and a tray along the bottom.
-- **Workspace dock:** Clickable cards for your workspaces and their windows. Listed only when [ring-wm](https://github.com/1knth/ring-wm) is installed.
+- **Winter 2017:** Notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop.
+- **Workspace dock:** Clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), [yabai](https://github.com/koekeishiya/yabai), or any linked window manager is available.
 
-A theme is one `.tsx` or `.jsx` file in `~/.config/quickzsh/themes/` that exports a component. Create the file, save it, and it is in the picker, named after the file. There is nothing to import or register. This is a complete theme:
+To get workspaces in your bar, [add a window manager](docs/GETTING_STARTED.md#add-a-window-manager). To get a theme without writing it, run `quickzsh skill`, then [ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
 
-```tsx
-// ~/.config/quickzsh/themes/mine.tsx
-import { Taskbar } from "quickzsh/parts";
-
-export default function Mine() {
-  return <Taskbar height={52} colors={{ bar: "#2b1d3a" }} />;
-}
-```
-
-`quickzsh/parts` has `Taskbar`, `HomeBar`, `FloatBar`, `WorkspaceDock` and `NotchIsland`. Use those, or draw your own:
+Each shipped theme owns its own folder in `~/.config/quickzsh/themes/` (`index.tsx` plus its `components/`), so you can read, edit, or duplicate any theme directly. A theme can also be a single `.tsx` or `.jsx` file in `themes/` that exports a component. Save it and it appears in the picker, named after the file or folder, with nothing to import or register:
 
 ```tsx
+// ~/.config/quickzsh/themes/minimal.tsx
 import { Row, Surface, Text, useClock } from "quickzsh";
 
 export default function Minimal() {
-  const { time } = useClock();
+  const { time } = useClock(60_000);
   return (
     <Surface id="minimal" anchor="bottom-left" marginX={0} marginY={0} width="100%" height={28} radius={0} background="#101216">
       <Row height={28} align="center" justify="center">
@@ -105,7 +99,7 @@ export default function Minimal() {
 
 **Placing it:** `anchor` picks an edge or corner, and `marginX`/`marginY` (default `16`) set the gap from it. For an exact spot use `x` and `y`, which count from the top-left of the screen. See [Choose where a window goes](docs/GETTING_STARTED.md#choose-where-a-window-goes).
 
-The shipped themes list every colour you can change. A theme can also export a `summary`, a `preview` (picture path or JSX) and `css`, all optional. To hide a theme when an app it needs is missing, export `available` as `false`. To split a theme into several files, make it a folder: `themes/mine/index.tsx`, with its other files beside it. Delete the file or folder to remove the theme.
+Each shipped theme lists its palette at the top of `index.tsx` and keeps its UI parts in `components/`. Theme picker thumbnails are captured automatically from your theme's own windows (no Screen Recording permission needed); exporting `preview` (picture path or JSX), `summary`, `css`, or `available` (`boolean | () => boolean`) is optional. Delete the file or folder to remove the theme.
 
 ```bash
 quickzsh theme              # open or close the picker
@@ -116,7 +110,7 @@ quickzsh theme list         # list themes
 Change or remove the shortcut in `~/.config/quickzsh/shell.tsx`. Restyle the picker in `style.css` with `#themes`, `#themes .card`, `#themes .ring`, `#themes .name`, `#themes .summary` and `#themes .check`.
 
 > [!NOTE]
-> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm)):** `quickzsh` natively connects to [ring-wm](https://github.com/1knth/ring-wm) (a separate macOS tiling window manager, **not bundled** with `quickzsh`) through its built-in `useWindowManager()` connector API. The themes, notch island, Control Center and theme picker work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and QuickZsh keeps windows above its bottom bars itself, which needs the Accessibility permission. When `ring-wm` is installed and running, workspaces, mode badges and fullscreen bar hiding activate automatically. Ring also keeps windows clear of a theme's bottom bar. Use Ring 0.2 or later: with Ring 0.1, the bar replaces the top and bottom gaps from your Ring config. Want another macOS window manager (AeroSpace, yabai, etc.)? Register one with `registerWindowManager()` or [open a PR to add a connector](CONTRIBUTING.md#adding-a-window-manager-connector).
+> **Optional window manager connectors (built-in [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), and [yabai](https://github.com/koekeishiya/yabai)):** `quickzsh` connects automatically to whichever supported macOS tiling window manager you have installed (none are bundled with `quickzsh`) through its `useWindowManager()` connector API. The themes, notch island, Control Center and theme picker work standalone on any Mac. Without a supported window manager running, workspace buttons and binding-mode badges stay hidden and QuickZsh keeps windows above its bottom bars itself, which needs the Accessibility permission. When a supported window manager is running, workspaces, mode badges and fullscreen bar hiding activate automatically, and Ring or yabai keeps windows clear of a theme's bottom bar (with Ring, use 0.2 or later so bars don't replace your Ring gaps). If you have more than one installed, or want no window manager at all, pick one from **Window Manager** in the menu bar icon or the Welcome guide. Want to connect another window manager? Use `connectWindowManager()` in `shell.tsx` or [open a PR to add a built-in connector](CONTRIBUTING.md#adding-a-window-manager-connector).
 
 ## How it works
 
@@ -141,7 +135,7 @@ These are the limits of quickzsh itself. For everyday surprises with files, bars
 ## Documentation
 
 - [Getting Started](docs/GETTING_STARTED.md) — First-time install, day-one commands, config layout, quick customizations, hotkeys, and troubleshooting.
-- [Widgets](docs/WIDGETS.md) — Authoring, layout, drag placement, live data, styling, animations, and troubleshooting.
+- [Widgets](docs/WIDGETS.md) — Authoring, layout, writing fast readable components, drag placement, live data, styling, animations, and troubleshooting.
 - [Notch island](docs/NOTCH_ISLAND.md) — Music, weather, and timer island, step-by-step Spotify setup, and custom tabs.
 - [Reference](docs/REFERENCE.md) — Full CLI (`quickzsh --help`), window/content props, hooks, WM connectors, CSS properties, builder API, and env vars.
 - [Architecture](docs/ARCHITECTURE.md) — Process model, module map, wire protocol, spring physics, and native host internals.
@@ -166,9 +160,9 @@ To uninstall: `quickzsh stop && quickzsh service uninstall && rm -r /Application
 This keeps your files. To remove those too, delete:
 
 - `~/.config/quickzsh/`: your themes, widgets and settings
-- `~/Library/Application Support/quickzsh/`: window positions, the chosen theme and taskbar pins
+- `~/Library/Application Support/quickzsh/`: window positions, the chosen theme, taskbar pins and the media controls choice
 - `~/Library/Logs/quickzsh.log`: the log
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The app also includes [mediaremote-adapter](https://github.com/ungive/mediaremote-adapter) by Jonas van den Berg and contributors (BSD 3-Clause), with its license in `Contents/Resources`.

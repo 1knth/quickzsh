@@ -24,6 +24,7 @@ const EVENT_MODE = 0x80000002;
 const EVENT_WINDOW = 0x80000003;
 const EVENT_BINDING = 0x80000005;
 const AGENT_WORKSPACE = "agent";
+const AGENT_SLOT_PREFIX = "agent-";
 
 const LAYOUT_NAMES: Record<WindowLayout, string> = {
   columns: "splith",
@@ -79,6 +80,10 @@ interface TreeNode {
 export interface RingConnectorOptions {
   binPath?: string;
   resolveSocketPath?: () => Promise<string | null>;
+}
+
+function escapeCommandArg(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
 }
 
 function encodeFrame(type: number, payload: string): Uint8Array {
@@ -210,6 +215,27 @@ function readFocusedWorkspace(root: TreeNode): Pick<WindowManagerState, "fullscr
     fullscreen: hasFullscreen(path[index]!),
     tabs: readTabs(pathInWorkspace),
     layout: readLayout(pathInWorkspace),
+  };
+}
+
+function readWorkspaceName(name: string, num?: number) {
+  if (name === AGENT_WORKSPACE) {
+    return { monitor: 1, number: 999, label: "@agent", agent: true };
+  }
+  if (name.startsWith(AGENT_SLOT_PREFIX)) {
+    const slot = name.slice(AGENT_SLOT_PREFIX.length);
+    return { monitor: 1, number: 999, label: slot ? `@${slot}` : "@agent", agent: true };
+  }
+  const onLaterMonitor = name.match(/^(\d+):(\d+)/);
+  if (onLaterMonitor && Number(onLaterMonitor[1]) >= 2) {
+    return { monitor: Number(onLaterMonitor[1]), number: Number(onLaterMonitor[2]), label: onLaterMonitor[0], agent: false };
+  }
+  const number = num ?? Number.parseInt(name, 10);
+  return {
+    monitor: 1,
+    number: number >= 0 ? number : 999,
+    label: name.split(":")[0]!,
+    agent: false,
   };
 }
 
@@ -374,24 +400,41 @@ class RingConnector implements WindowManagerConnector {
         this.sendSpace();
       }
     } else if (type === GET_WORKSPACES && Array.isArray(data)) {
-      const entries: { num: number; workspace: Workspace }[] = [];
+      const entries: { output: string; monitor: number; number: number; agent: boolean; workspace: Workspace }[] = [];
+      const firstMonitors = new Map<string, number>();
       for (const item of data) {
         if (!item || typeof item !== "object" || typeof item.name !== "string") continue;
-        const parsedNum = typeof item.num === "number" ? item.num : Number.parseInt(item.name, 10);
-        const label = item.name === AGENT_WORKSPACE ? "A" : item.name.split(":")[0];
+        const { monitor, number, label, agent } = readWorkspaceName(item.name, item.num);
+        const output = typeof item.output === "string" ? item.output : "";
+        if (!agent) {
+          firstMonitors.set(output, Math.min(monitor, firstMonitors.get(output) ?? monitor));
+        }
         entries.push({
-          num: parsedNum >= 0 ? parsedNum : 999,
+          output,
+          monitor,
+          number,
+          agent,
           workspace: {
             name: item.name,
             label,
             focused: Boolean(item.focused),
             visible: Boolean(item.visible),
             urgent: Boolean(item.urgent),
+            ...(output ? { output } : {}),
+            ...(agent ? { agent: true } : {}),
             windows: this.workspaceWindows.get(item.name),
           },
         });
       }
-      entries.sort((a, b) => a.num - b.num || a.workspace.name.localeCompare(b.workspace.name));
+      const outputs = [...firstMonitors.keys()].sort((a, b) => firstMonitors.get(a)! - firstMonitors.get(b)!);
+      entries.sort(
+        (a, b) =>
+          Number(a.agent) - Number(b.agent) ||
+          (a.agent ? 0 : outputs.indexOf(a.output) - outputs.indexOf(b.output)) ||
+          a.monitor - b.monitor ||
+          a.number - b.number ||
+          a.workspace.name.localeCompare(b.workspace.name),
+      );
       this.emit({ workspaces: entries.map((entry) => entry.workspace) });
     } else if (type === GET_BINDING_STATE && data && typeof data === "object" && "name" in data && typeof data.name === "string") {
       this.emit({ mode: data.name === "default" ? null : data.name });
@@ -499,8 +542,13 @@ class RingConnector implements WindowManagerConnector {
   }
 
   focusWorkspace(name: string) {
-    const escaped = name.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
-    this.send(RUN_COMMAND, `workspace "${escaped}"`);
+    const switchCommand = `workspace --no-auto-back-and-forth "${escapeCommandArg(name)}"`;
+    const target = this.state.workspaces.find((workspace) => workspace.name === name);
+    if (target && !target.agent && target.output) {
+      this.send(RUN_COMMAND, `focus output "${escapeCommandArg(target.output)}", ${switchCommand}`);
+      return;
+    }
+    this.send(RUN_COMMAND, switchCommand);
   }
 
   private acceptScroll(deltaY: number): boolean {
