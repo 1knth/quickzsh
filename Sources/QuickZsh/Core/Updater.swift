@@ -1045,6 +1045,9 @@ final class Updater {
             explicitEntry: explicitEntry
         )
         try spawnDetached(executable: "/bin/sh", arguments: arguments)
+        if useLaunchAgent {
+            _ = runProcess("/bin/launchctl", ["bootout", ServiceManager.serviceTarget])
+        }
     }
 
     private static func spawnDetached(executable: String, arguments: [String]) throws {

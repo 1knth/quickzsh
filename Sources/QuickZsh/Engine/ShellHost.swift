@@ -30,8 +30,9 @@ final class ShellHost {
     private var nextCtlID: Int = 1
 
     init(explicitEntry: String?) {
-        self.bridge = RuntimeBridge(explicitEntry: explicitEntry)
-        self.updater = Updater(explicitEntry: explicitEntry)
+        let bridge = RuntimeBridge(explicitEntry: explicitEntry)
+        self.bridge = bridge
+        self.updater = Updater(explicitEntry: (explicitEntry?.isEmpty == false) ? bridge.entryPath : nil)
     }
 
     func start() {
@@ -131,7 +132,7 @@ final class ShellHost {
             self.scheduleUpdateCheck()
         }
         updateCheckWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Updater.checkInterval, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Updater.checkInterval + 60, execute: work)
     }
 
     func shutdown() {
