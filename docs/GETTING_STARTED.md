@@ -4,14 +4,14 @@ This guide takes you from zero to a running desktop shell, custom widgets, and y
 
 ## 1. Prerequisites
 
-The [DMG](#install-from-a-dmg) needs only **macOS 14 or newer**. Building from source also needs:
+[Homebrew](#install-with-homebrew) and the [DMG](#install-from-a-dmg) need only **macOS 14 or newer**. Building from source also needs:
 
 - **Xcode Command Line Tools:** `xcode-select --install`
 - **[Bun](https://bun.sh):** `curl -fsSL https://bun.sh/install | bash`
 
 ## 2. Install
 
-Install from the [DMG](#install-from-a-dmg), or clone the repository and run the installer:
+Install with [Homebrew](#install-with-homebrew) or from the [DMG](#install-from-a-dmg), or clone the repository and run the installer:
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git
@@ -28,6 +28,15 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 ```
 
 Run `quickzsh doctor` anytime to confirm everything is healthy.
+
+### Install with Homebrew
+
+```bash
+brew tap 1knth/quickzsh https://github.com/1knth/quickzsh
+brew install --cask 1knth/quickzsh/quickzsh
+```
+
+This installs the same app as the DMG, with Bun included. Open QuickZsh from Applications, then follow the security step [below](#install-from-a-dmg). If you ever update with `brew upgrade` instead of from QuickZsh, open the app again afterwards so it starts at login.
 
 ### Install from a DMG
 

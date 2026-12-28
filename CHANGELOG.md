@@ -4,6 +4,11 @@ All notable user-facing changes to `quickzsh` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+- Install with Homebrew: `brew tap 1knth/quickzsh https://github.com/1knth/quickzsh`, then `brew install --cask 1knth/quickzsh/quickzsh`.
+
 ## 0.5.0 - 2026-12-28
 
 ### Added
