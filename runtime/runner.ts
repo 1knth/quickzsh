@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync, watch } from "node:fs";
 import { basename, dirname, extname, join, resolve } from "node:path";
+import { format } from "node:util";
 import { setStylesheet } from "./css";
 import type { HostMessage } from "./protocol";
 import { forceCommit, handleMessage, sendToHost, unmount } from "./reconciler";
@@ -25,7 +26,10 @@ const widgetsDir = join(entryDirectory, "widgets");
 const themesDir = join(entryDirectory, "themes");
 const cssPath = join(entryDirectory, "style.css");
 
-console.log = console.info = console.debug = console.error;
+function logWithTime(...values: unknown[]) {
+  process.stderr.write(`${new Date().toLocaleString("sv-SE")} ${format(...values)}\n`);
+}
+console.log = console.info = console.debug = console.warn = console.error = logWithTime;
 
 function describeError(error: any): string {
   const first = error?.errors?.[0] ?? error;
