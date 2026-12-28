@@ -177,5 +177,6 @@ test("window manager step lets the user pick AeroSpace, yabai, or No WM and pers
   await click("No WM");
   expect(shownText()).toContain("Switch anytime from Window Manager in the menu bar");
   expect(readFileSync(join(configDir, "active-wm"), "utf8").trim()).toBe("none");
+  expect(readFileSync(join(configDir, "active-theme"), "utf8").trim()).toBe("taskbar");
   expect(isDone("Window manager")).toBe(true);
 });

@@ -1,11 +1,12 @@
 /** @jsxImportSource quickzsh */
-import { existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, parse } from "node:path";
 import { Box, Button, Column, Icon, Image, Row, Spacer, Stack, Text } from "../primitives";
 import { useInterval, useState } from "../reconciler";
 import { chooseWindowManager, readWindowManagerPreference, useWindowManager } from "../wm";
 import { Card } from "./Kit";
+import { selectTheme } from "./Themes";
 
 const WIDGET_NAME = "myclock";
 const WIDGET_COLOR = 'color="#34d399"';
@@ -267,7 +268,7 @@ function windowManagerGuide(choice: WindowManagerChoice): { about: string; instr
   if (choice === "none") {
     return {
       about:
-        "QuickZsh works on its own with no window manager. Workspace buttons stay hidden, and you can enable one later from the menu bar icon.",
+        "QuickZsh works on its own with the Taskbar theme. Workspace buttons stay hidden, and you can enable a window manager later from the menu bar icon.",
       instructions: [
         {
           text: "Allow QuickZsh under Accessibility for bottom bars",
@@ -329,6 +330,14 @@ export function Welcome({
   const selectWm = (choice: WindowManagerChoice) => {
     setWmChoice(choice);
     chooseWindowManager(choice, wmStateFile);
+    if (choice === "none") {
+      const hasTaskbar =
+        existsSync(join(configDir, "themes", "taskbar")) || existsSync(join(configDir, "themes", "taskbar.tsx"));
+      if (hasTaskbar && !selectTheme("taskbar")) {
+        mkdirSync(stateDir, { recursive: true });
+        writeFileSync(join(stateDir, "active-theme"), "taskbar");
+      }
+    }
     setProgress((current) => ({ ...current, savedWm: choice }));
   };
   const wmGuide = windowManagerGuide(wmChoice);

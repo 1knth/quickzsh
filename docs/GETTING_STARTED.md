@@ -304,7 +304,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 `quickzsh doctor` shows whether Ring was found. Ring's own [first keys](https://github.com/1knth/ring-wm#first-keys) cover moving between windows and workspaces.
 
-**Using AeroSpace or yabai?** Both are built in and detected automatically when installed. You can also pick **Ring**, **AeroSpace**, **yabai**, or **No WM** during onboarding in the Welcome guide, from **Window Manager** in the menu bar icon, or via `quickzsh ctl wm use <id|auto|none>`. For instant updates on workspace changes instead of 1-second polling, add `quickzsh ctl wm refresh` to your WM config (see [Window manager connectors](REFERENCE.md#window-manager-connectors)).
+**Using AeroSpace or yabai?** Both are built in and detected automatically when installed. You can also pick **Ring**, **AeroSpace**, **yabai**, or **No WM** (which defaults to the **Taskbar** theme) during onboarding in the Welcome guide, from **Window Manager** in the menu bar icon, or via `quickzsh ctl wm use <id|auto|none>`. For instant updates on workspace changes instead of 1-second polling, add `quickzsh ctl wm refresh` to your WM config (see [Window manager connectors](REFERENCE.md#window-manager-connectors)).
 
 **Using another window manager?** Connect it in `shell.tsx` with `connectWindowManager(wm, read, actions)` (see [Window manager connectors](REFERENCE.md#window-manager-connectors)), or [open a PR to add a built-in connector](../CONTRIBUTING.md#adding-a-window-manager-connector).
 
