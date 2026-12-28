@@ -15,7 +15,7 @@ function Greeting() {
 }
 
 export default function Hello() {
-  const { time } = useClock();
+  const { time } = useClock(60_000);
   return (
     <Pill at="top-right">
       <Icon name="heart.fill" size={12} color="#f472b6" />
@@ -226,7 +226,7 @@ Pass `--ts` to `quickzsh new` to use the chainable builder API:
 ```ts
 import { icon, pill, useClock } from "quickzsh";
 
-export default () => pill(icon("sparkles").color("#34d399"), useClock().time).at("top-right");
+export default () => pill(icon("sparkles").color("#34d399"), useClock(60_000).time).at("top-right");
 ```
 
 ## Errors and troubleshooting

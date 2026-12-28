@@ -53,7 +53,7 @@ Open `~/.config/quickzsh/widgets/hello.tsx`, replace its contents, and save—th
 import { Icon, Pill, useBattery, useClock } from "quickzsh";
 
 export default function Hello() {
-  const { time } = useClock();
+  const { time } = useClock(60_000);
   const { percent } = useBattery();
   return (
     <Pill at="top-right">
@@ -86,7 +86,7 @@ Each shipped theme owns its own folder in `~/.config/quickzsh/themes/` (`index.t
 import { Row, Surface, Text, useClock } from "quickzsh";
 
 export default function Minimal() {
-  const { time } = useClock();
+  const { time } = useClock(60_000);
   return (
     <Surface id="minimal" anchor="bottom-left" marginX={0} marginY={0} width="100%" height={28} radius={0} background="#101216">
       <Row height={28} align="center" justify="center">

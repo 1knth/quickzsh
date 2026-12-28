@@ -142,7 +142,7 @@ The command links the skill into `~/.claude/skills` (Claude Code) and `~/.agents
    import { Row, Spacer, Surface, Text, useBattery, useClock, useFrontApp, useReservedBottom } from "quickzsh";
 
    export default function MyBar() {
-     const { time } = useClock();
+     const { time } = useClock(60_000);
      const battery = useBattery();
      const app = useFrontApp();
      const reserveSpace = useReservedBottom(32);
@@ -261,7 +261,7 @@ Edit `~/.config/quickzsh/widgets/hello.tsx` and save:
 import { Icon, Pill, useBattery, useClock } from "quickzsh";
 
 export default function Hello() {
-  const { time } = useClock();
+  const { time } = useClock(60_000);
   const { percent } = useBattery();
   return (
     <Pill at="top-right">
