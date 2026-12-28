@@ -203,7 +203,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 ### Window manager connectors
 
-`useWindowManager(id?)` connects bars and widgets to the active window manager without hardcoding one. By default it auto-detects the first available built-in connector—[ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)—and stays completely inert with zero background polling when none is installed.
+`useWindowManager(id?)` connects bars and widgets to the active window manager without hardcoding one. By default it auto-detects the first available built-in connector ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) and stays completely inert with zero background polling when none is installed.
 
 | Export | Purpose |
 | --- | --- |

@@ -194,8 +194,8 @@ export function useFullscreenSync(stateFile = ACTIVE_WM_FILE) {
       const activeId = connector?.id ?? "none";
       const rows = connectors
         .filter((item) => item.isAvailable())
-        .map((item) => `${item.id === activeId ? "*" : " "} ${item.id} — ${item.name}`);
-      rows.push(`${activeId === "none" ? "*" : " "} none — None`);
+        .map((item) => `${item.id === activeId ? "*" : " "} ${item.id}: ${item.name}`);
+      rows.push(`${activeId === "none" ? "*" : " "} none: None`);
       return rows.join("\n");
     }
     if (command === "use") {

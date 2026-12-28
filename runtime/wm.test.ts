@@ -596,8 +596,8 @@ echo "$*" >> "${logFile}"
         RuntimeMessage,
         { type: "ctlReply" }
       >;
-      expect(listReply.output).toContain("* wm-two — WM Two");
-      expect(listReply.output).toContain("  none — None");
+      expect(listReply.output).toContain("* wm-two: WM Two");
+      expect(listReply.output).toContain("  none: None");
       expect(messages).toContainEqual({ type: "ctlReply", requestId: "use-none", output: "none" });
       expect(messages).toContainEqual({ type: "ctlReply", requestId: "use-one", output: "wm-one" });
       expect(messages).toContainEqual({

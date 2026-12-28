@@ -252,7 +252,7 @@ function windowManagerGuide(
                 text: "Download AeroSpace from its install page",
                 button: { label: "Visit", run: () => openPath(AEROSPACE_INSTALL_URL) },
               },
-              { text: "Open AeroSpace — QuickZsh connects automatically" },
+              { text: "Open AeroSpace, and QuickZsh connects automatically" },
             ]),
         {
           text: "Optional: instant updates in ~/.aerospace.toml",
@@ -273,7 +273,7 @@ function windowManagerGuide(
                 text: "Follow the yabai install guide",
                 button: { label: "Visit", run: () => openPath(YABAI_INSTALL_URL) },
               },
-              { text: "Start yabai — QuickZsh connects automatically" },
+              { text: "Start yabai, and QuickZsh connects automatically" },
             ]),
         {
           text: "Optional: instant updates on space change",
