@@ -220,7 +220,7 @@ describe("window manager connectors", () => {
     ]);
   });
 
-  test("ring lists each monitor's workspaces together and labels them the way Ring does", async () => {
+  test("ring lists each monitor's workspaces together, keeps agent spaces at the end, and labels them the way Ring does", async () => {
     const dir = mkdtempSync(join(tmpdir(), "quickzsh-wm-test-"));
     const binPath = join(dir, "ring");
     const socketPath = join(dir, "ring.sock");
@@ -231,7 +231,10 @@ describe("window manager connectors", () => {
       unix: socketPath,
       socket: {
         open(socket) {
-          const workspaces = [...on("Dell", ["2:10", "2:2", "2:1:mail"]), ...on("Built-in", ["5", "1", "2", "3:4", "3:code"])];
+          const workspaces = [
+            ...on("Dell", ["2:10", "2:2", "2:1:mail", "agent-docs"]),
+            ...on("Built-in", ["5", "agent-ringtest", "1", "2", "3:4", "3:code", "agent"]),
+          ];
           socket.write(encodeFrame(GET_WORKSPACES, workspaces));
         },
         data() {},
@@ -242,7 +245,19 @@ describe("window manager connectors", () => {
     try {
       const deadline = Date.now() + 1000;
       while (Date.now() < deadline && connector.getState().workspaces.length === 0) await Bun.sleep(10);
-      expect(connector.getState().workspaces.map(({ label }) => label)).toEqual(["1", "2", "3", "5", "3:4", "2:1", "2:2", "2:10"]);
+      expect(connector.getState().workspaces.map(({ name, label, output, agent }) => [name, label, output, Boolean(agent)])).toEqual([
+        ["1", "1", "Built-in", false],
+        ["2", "2", "Built-in", false],
+        ["3:code", "3", "Built-in", false],
+        ["5", "5", "Built-in", false],
+        ["3:4", "3:4", "Built-in", false],
+        ["2:1:mail", "2:1", "Dell", false],
+        ["2:2", "2:2", "Dell", false],
+        ["2:10", "2:10", "Dell", false],
+        ["agent", "A", "Built-in", true],
+        ["agent-docs", "A", "Dell", true],
+        ["agent-ringtest", "A", "Built-in", true],
+      ]);
     } finally {
       unsubscribe();
       server.stop(true);

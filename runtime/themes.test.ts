@@ -499,6 +499,96 @@ describe("themes", () => {
     }
   });
 
+  test("bars divide monitors and agent workspaces, clip long dock labels, and keep HomeBar focus aligned", async () => {
+    const multiState: WindowManagerState = {
+      ...EMPTY_WINDOW_MANAGER_STATE,
+      connected: true,
+      workspaces: [
+        {
+          name: "1",
+          label: "1",
+          output: "Built-in",
+          focused: false,
+          visible: true,
+          urgent: false,
+          windows: [{ id: 1, app: "Rex", pid: 10, focused: false }],
+        },
+        {
+          name: "2:1",
+          label: "2:1",
+          output: "Dell",
+          focused: true,
+          visible: true,
+          urgent: false,
+          windows: [{ id: 2, app: "T3 Code", pid: 20, focused: true }],
+        },
+        {
+          name: "agent-ringtest",
+          label: "A",
+          output: "Built-in",
+          agent: true,
+          focused: false,
+          visible: false,
+          urgent: false,
+          windows: [{ id: 3, app: "Calculator", pid: 30, focused: false }],
+        },
+      ],
+    };
+    registerWindowManager({
+      id: "multi-wm",
+      name: "Ring",
+      isAvailable: () => true,
+      getState: () => multiState,
+      subscribe: (listener) => {
+        listener(multiState);
+        return () => {};
+      },
+      focusWorkspace: () => {},
+    });
+    setWindowManager("multi-wm");
+    try {
+      const dockMessages: RuntimeMessage[] = [];
+      render(jsx(WorkspaceDock, { colors: workspaceDock.colors }), (message) => dockMessages.push(message));
+      await flush();
+      const dockRow = lastCommit(dockMessages)!.surfaces[0]!.root!;
+      expect(dockRow.children?.length).toBe(6);
+      expect(dockRow.children?.[1]).toMatchObject({ type: "box", width: 1, height: 24 });
+      expect(dockRow.children?.[3]).toMatchObject({ type: "stack", width: 5 });
+      const agentCard = dockRow.children?.[4]!;
+      expect(agentCard.clip).toBe(true);
+      expect(hasText(agentCard, "A")).toBe(true);
+      expect(hasText(agentCard, "ringtest")).toBe(true);
+      const captionTexts = agentCard.children?.[1]?.children ?? [];
+      expect(captionTexts.every((node) => (node.maxWidth ?? 0) > 0)).toBe(true);
+      unmount();
+
+      const winterMessages: RuntimeMessage[] = [];
+      render(jsx(WinterBar, { colors: winter.colors }), (message) => winterMessages.push(message));
+      await flush();
+      const winterStrip = lastCommit(winterMessages)!.surfaces[0]!.root!.children![0]!;
+      expect(winterStrip.children?.length).toBe(5);
+      expect(hasText(winterStrip, "A:ringtest")).toBe(true);
+      unmount();
+
+      const homeMessages: RuntimeMessage[] = [];
+      render(jsx(HomeBar, { colors: home.colors }), (message) => homeMessages.push(message));
+      await flush();
+      const homeStrip = lastCommit(homeMessages)!.surfaces[0]!.root!.children![1]!.children![0]!;
+      expect(homeStrip.children?.[0]).toMatchObject({ type: "box", x: 36, width: 34 });
+      expect(homeStrip.children?.length).toBe(6);
+      unmount();
+
+      const floatMessages: RuntimeMessage[] = [];
+      render(jsx(FloatBar, { colors: float.colors }), (message) => floatMessages.push(message));
+      await flush();
+      const floatStrip = lastCommit(floatMessages)!.surfaces[0]!.root!.children![0]!.children![1]!;
+      expect(floatStrip.children?.length).toBe(5);
+    } finally {
+      unmount();
+      unregisterWindowManager("multi-wm");
+    }
+  });
+
   test("Winter bar shows the front app and real volume without a window manager", async () => {
     setWindowManager("none");
     const messages: RuntimeMessage[] = [];

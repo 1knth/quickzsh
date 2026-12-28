@@ -63,10 +63,13 @@ export function WorkspaceCard({
   onFocus: () => void;
   onFocusWindow: (id: number) => void;
 }) {
-  const { label, name, focused, urgent, windows } = workspace;
-  const customName = name.startsWith(`${label}:`) ? name.slice(label.length + 1) : undefined;
+  const { label, name, focused, urgent, windows, agent } = workspace;
+  const prefix = agent ? "agent-" : `${label}:`;
+  const customName = name.startsWith(prefix) ? name.slice(prefix.length) || undefined : undefined;
   const detail = customName ?? (windows === undefined ? undefined : windows[0]?.app ?? "Empty");
   const captionColor = urgent ? colors.warning : focused ? colors.text : colors.mutedText;
+  const labelMaxWidth = detail ? 34 : CARD_WIDTH - 12;
+  const detailMaxWidth = Math.max(24, CARD_WIDTH - 16 - Math.min(label.length * 7, 34));
 
   return (
     <Column
@@ -76,6 +79,7 @@ export function WorkspaceCard({
       justify="center"
       gap={5}
       radius={10}
+      clip
       background={focused ? colors.accent : "clear"}
       hover={{ background: focused ? colors.accent : colors.hover }}
       spring="snappy"
@@ -91,11 +95,11 @@ export function WorkspaceCard({
         />
       </Row>
       <Row align="center" gap={4}>
-        <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} tabular>
+        <Text size={11.5} weight="medium" color={captionColor} opacity={detail ? 0.5 : 1} maxWidth={labelMaxWidth} tabular>
           {label}
         </Text>
         {detail && (
-          <Text size={11.5} weight="medium" color={captionColor} maxWidth={CARD_WIDTH - 14 - label.length * 7}>
+          <Text size={11.5} weight="medium" color={captionColor} maxWidth={detailMaxWidth}>
             {detail}
           </Text>
         )}

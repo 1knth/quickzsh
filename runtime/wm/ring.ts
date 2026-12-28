@@ -214,15 +214,19 @@ function readFocusedWorkspace(root: TreeNode): Pick<WindowManagerState, "fullscr
 }
 
 function readWorkspaceName(name: string, num?: number) {
+  if (name === AGENT_WORKSPACE || name.startsWith(`${AGENT_WORKSPACE}-`)) {
+    return { monitor: 1, number: 999, label: "A", agent: true };
+  }
   const onLaterMonitor = name.match(/^(\d+):(\d+)/);
   if (onLaterMonitor && Number(onLaterMonitor[1]) >= 2) {
-    return { monitor: Number(onLaterMonitor[1]), number: Number(onLaterMonitor[2]), label: onLaterMonitor[0] };
+    return { monitor: Number(onLaterMonitor[1]), number: Number(onLaterMonitor[2]), label: onLaterMonitor[0], agent: false };
   }
   const number = num ?? Number.parseInt(name, 10);
   return {
     monitor: 1,
     number: number >= 0 ? number : 999,
-    label: name === AGENT_WORKSPACE ? "A" : name.split(":")[0]!,
+    label: name.split(":")[0]!,
+    agent: false,
   };
 }
 
@@ -387,23 +391,28 @@ class RingConnector implements WindowManagerConnector {
         this.sendSpace();
       }
     } else if (type === GET_WORKSPACES && Array.isArray(data)) {
-      const entries: { output: string; monitor: number; number: number; workspace: Workspace }[] = [];
+      const entries: { output: string; monitor: number; number: number; agent: boolean; workspace: Workspace }[] = [];
       const firstMonitors = new Map<string, number>();
       for (const item of data) {
         if (!item || typeof item !== "object" || typeof item.name !== "string") continue;
-        const { monitor, number, label } = readWorkspaceName(item.name, item.num);
-        const output = item.output ?? "";
-        firstMonitors.set(output, Math.min(monitor, firstMonitors.get(output) ?? monitor));
+        const { monitor, number, label, agent } = readWorkspaceName(item.name, item.num);
+        const output = typeof item.output === "string" ? item.output : "";
+        if (!agent) {
+          firstMonitors.set(output, Math.min(monitor, firstMonitors.get(output) ?? monitor));
+        }
         entries.push({
           output,
           monitor,
           number,
+          agent,
           workspace: {
             name: item.name,
             label,
             focused: Boolean(item.focused),
             visible: Boolean(item.visible),
             urgent: Boolean(item.urgent),
+            ...(output ? { output } : {}),
+            ...(agent ? { agent: true } : {}),
             windows: this.workspaceWindows.get(item.name),
           },
         });
@@ -411,7 +420,8 @@ class RingConnector implements WindowManagerConnector {
       const outputs = [...firstMonitors.keys()].sort((a, b) => firstMonitors.get(a)! - firstMonitors.get(b)!);
       entries.sort(
         (a, b) =>
-          outputs.indexOf(a.output) - outputs.indexOf(b.output) ||
+          Number(a.agent) - Number(b.agent) ||
+          (a.agent ? 0 : outputs.indexOf(a.output) - outputs.indexOf(b.output)) ||
           a.monitor - b.monitor ||
           a.number - b.number ||
           a.workspace.name.localeCompare(b.workspace.name),

@@ -15,12 +15,24 @@ import {
   useState,
   useSystemStats,
   useWindowManager,
+  type Workspace,
 } from "quickzsh";
 import type { HomeColors } from "..";
 import { batteryIcon, shortDate, shortTime, speakerIcon } from "../system";
 import { ControlCenter } from "./ControlCenter";
 
 const WORKSPACE_WIDTH = 26;
+const MONITOR_DIVIDER_WIDTH = 9;
+const AGENT_DIVIDER_WIDTH = 11;
+
+function dividerKind(previous: Workspace | undefined, current: Workspace): "agent" | "monitor" | null {
+  if (!previous) return null;
+  if (!previous.agent && current.agent) return "agent";
+  if (!previous.agent && !current.agent && previous.output && current.output && previous.output !== current.output) {
+    return "monitor";
+  }
+  return null;
+}
 
 export function HomeBar({ height = 30, colors }: { height?: number; colors: HomeColors }) {
   const keepWindowsClear = useReservedBottom(height);
@@ -33,7 +45,24 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
   const { now } = useClock(60_000);
   const [open, setOpen] = useState(false);
 
-  const focusedIndex = wm.workspaces.findIndex((workspace) => workspace.focused);
+  const workspaceItems: {
+    workspace: Workspace;
+    x: number;
+    width: number;
+    divider: "agent" | "monitor" | null;
+  }[] = [];
+  let cursor = 0;
+  let previous: Workspace | undefined;
+  for (const workspace of wm.workspaces) {
+    const divider = dividerKind(previous, workspace);
+    previous = workspace;
+    if (divider === "agent") cursor += AGENT_DIVIDER_WIDTH;
+    else if (divider === "monitor") cursor += MONITOR_DIVIDER_WIDTH;
+    const width = workspace.label.length <= 2 ? WORKSPACE_WIDTH : Math.min(72, workspace.label.length * 8 + 12);
+    workspaceItems.push({ workspace, x: cursor, width, divider });
+    cursor += width;
+  }
+  const focusedItem = workspaceItems.find((item) => item.workspace.focused);
   const lowBattery = battery.hasBattery && battery.percent <= 15 && !battery.charging;
 
   return (
@@ -57,42 +86,77 @@ export function HomeBar({ height = 30, colors }: { height?: number; colors: Home
           <Row height={height} align="center" gap={8} paddingLeft={8} paddingRight={6}>
             {wm.workspaces.length > 0 && (
               <Row height={height} onScroll={(deltaY) => wm.cycleWorkspace(deltaY)}>
-                {focusedIndex >= 0 && (
+                {focusedItem && (
                   <Box
                     position="absolute"
-                    x={focusedIndex * WORKSPACE_WIDTH + 1}
+                    x={focusedItem.x + 1}
                     y={4}
-                    width={24}
+                    width={focusedItem.width - 2}
                     height={22}
                     radius={7}
                     background={colors.selected}
                     spring="snappy"
                   />
                 )}
-                {wm.workspaces.map((workspace) => (
-                  <Row
-                    key={workspace.name}
-                    width={WORKSPACE_WIDTH}
-                    height={height}
-                    align="center"
-                    justify="center"
-                    opacity={workspace.focused || workspace.urgent ? 1 : 0.65}
-                    hover={{ opacity: 1 }}
-                    onClick={() => wm.focusWorkspace(workspace.name)}
-                  >
-                    <Text
-                      size={12.5}
-                      weight={workspace.focused ? "semibold" : "medium"}
-                      color={workspace.urgent ? colors.warning : colors.text}
-                      tabular
+                {workspaceItems.flatMap(({ workspace, width, divider }) => {
+                  const button = (
+                    <Row
+                      key={workspace.name}
+                      width={width}
+                      height={height}
+                      align="center"
+                      justify="center"
+                      opacity={workspace.focused || workspace.urgent ? 1 : 0.65}
+                      hover={{ opacity: 1 }}
+                      onClick={() => wm.focusWorkspace(workspace.name)}
                     >
-                      {workspace.label}
-                    </Text>
-                    {workspace.urgent && (
-                      <Box position="absolute" x={18} y={6} width={5} height={5} radius={2.5} background={colors.warning} />
-                    )}
-                  </Row>
-                ))}
+                      <Text
+                        size={12.5}
+                        weight={workspace.focused ? "semibold" : "medium"}
+                        color={workspace.urgent ? colors.warning : colors.text}
+                        maxWidth={width - 6}
+                        tabular
+                      >
+                        {workspace.label}
+                      </Text>
+                      {workspace.urgent && (
+                        <Box
+                          position="absolute"
+                          x={width - 8}
+                          y={6}
+                          width={5}
+                          height={5}
+                          radius={2.5}
+                          background={colors.warning}
+                        />
+                      )}
+                    </Row>
+                  );
+                  if (!divider) return [button];
+                  const separator =
+                    divider === "agent" ? (
+                      <Row
+                        key={`agent-divider-${workspace.name}`}
+                        width={AGENT_DIVIDER_WIDTH}
+                        height={height}
+                        align="center"
+                        justify="center"
+                      >
+                        <Box width={1} height={16} background={colors.text} opacity={0.28} />
+                      </Row>
+                    ) : (
+                      <Row
+                        key={`monitor-divider-${workspace.name}`}
+                        width={MONITOR_DIVIDER_WIDTH}
+                        height={height}
+                        align="center"
+                        justify="center"
+                      >
+                        <Box width={1} height={12} background={colors.lines} />
+                      </Row>
+                    );
+                  return [separator, button];
+                })}
               </Row>
             )}
             <Row height={22} align="center" gap={6} paddingX={9} radius={6} background={colors.hover}>

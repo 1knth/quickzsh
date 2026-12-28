@@ -35,6 +35,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A theme's `available` export can now be a function `() => boolean` that reacts to window manager registration changes.
 
 ### Fixed
+- Group Ring's agent workspaces (`agent` and `agent-<slot>`) after all monitor workspaces with vertical dividers between monitors and before agent spaces, and clip workspace dock card labels so slotted names like `agent-ringtest` never overlap adjacent cards.
 - The pointer turns into a hand over buttons, and over widgets you can move in Edit Layout.
 - With Ring's per-monitor workspaces, bars list all of one monitor's workspaces before the next monitor's, and show `2:1` for workspace 1 on monitor 2 instead of `2`.
 - The theme picker and other windows open smoothly. Their opening animation no longer waits for thumbnails to load.
