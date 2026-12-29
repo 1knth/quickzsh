@@ -132,7 +132,7 @@ These are the limits of quickzsh itself. For everyday surprises with files, bars
 - **Private `SkyLight.framework` symbols for two optional behaviors:** Fullscreen-Space hiding and `suppressMenuBar` resolve private symbols dynamically and degrade cleanly if Apple changes them.
 - **Minimal LaunchAgent `PATH`:** At login, `useCommand` only sees `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths (`.zshrc` is not sourced)—use full paths for anything else.
 - **Bar spacing needs Accessibility:** Without a window manager, bottom bars shorten windows that would sit under them only once QuickZsh has the Accessibility permission. A window is corrected about 1.5 seconds after it overlaps.
-- **Testing scope:** The TypeScript reconciler, CSS engine, builder, protocol serialization, themes, and window manager connectors are covered by `bun test`; native AppKit/Core Animation rendering is tested manually.
+- **Testing scope:** The TypeScript reconciler, CSS engine, builder, protocol serialization, themes, menus, and window manager connectors are covered by `bun test`; the updater, Accessibility window monitor, theme updates, edit-mode snapping, and system controls are covered by `swift test`; native AppKit/Core Animation rendering is tested manually.
 
 ## Documentation
 

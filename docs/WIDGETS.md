@@ -182,7 +182,7 @@ Widgets and bars run all day in the background. A few small habits keep idle CPU
 
 ### Mount heavy hooks only while visible, and isolate fast updates
 
-- **Keep polling and helper hooks inside the popover that uses them.** Polling monitors (`useControls`, `useSystemStats`, `useDisk`) and the `useWindows` Accessibility observer start lazily on mount and stop publishing once no mounted component uses them, while opt-in `useMedia()` spawns a streaming helper process per mounted call and stops it on unmount. Render popovers conditionally (`{open && <ControlCenter ... />}`) and call `useControls()` inside `<ControlCenter>`—not in the always-visible bar—so macOS settings polling only runs while the menu is open.
+- **Keep polling and helper hooks inside the popover that uses them.** Native polling monitors (`useControls`, `useSystemStats`, `useDisk`), the `useWindows` Accessibility observer, and shell-out/helper hooks (`useBluetooth`, `useBusyApps`, `useNetworkAddresses`, `useBatteryHealth`, and opt-in `useMedia`) start lazily on mount and stop when unmounted. Render popovers conditionally (`{open && <ControlCenter ... />}`) and call them inside the popover—not in the always-visible bar—so work only runs while the menu is open.
 - **Split out fast-updating pieces.** The reconciler skips re-rendering any child component whose props, inherited text, and CSS ancestors haven't changed (shallow equality). Put a 1-second timer, live CPU ring, or ticking clock in its own small component so its updates don't rebuild the rest of the bar.
 - **Give mapped items stable `key`s.** Use `key={workspace.name}` or `key={app.pid}` rather than array indexes so the reconciler preserves hook state and cached subtrees when items reorder.
 - **Use `hover` and `press` props instead of `useState` for hover styles.** Props like `hover={{ background: colors.hover }}` (and CSS `:hover` / `:active`) animate natively in the host without round-tripping through Bun or re-rendering your component.
@@ -190,7 +190,7 @@ Widgets and bars run all day in the background. A few small habits keep idle CPU
 ### Keep files easy to read
 
 - **Follow the shipped theme layout.** Put the color palette (`colors`), optional `summary`, and top-level component in `themes/<name>/index.tsx`, and split each surface or popover into its own file under `components/`. Skip writing a custom `preview` unless you want to override the auto-captured thumbnail.
-- **Name shared dimensions once.** Pull `HEIGHT`, `GAP`, and `PADDING` to the top of the file so the `Surface` height, inner `Row` height, `useReservedBottom(...)` (`HEIGHT` for flush bars, `HEIGHT + MARGIN` for floating bars), and popover offsets like `marginY={HEIGHT + GAP}` stay in sync.
+- **Name shared dimensions once.** Pull `HEIGHT`, `GAP`, and `PADDING` to the top of the file so the `Surface` height, inner `Row` height, `useReservedBottom(...)` / `useReservedSpace({ top, bottom, left, right })` (`HEIGHT` for flush bars, `HEIGHT + MARGIN` for floating bars), and popover offsets like `marginY={HEIGHT + GAP}` stay in sync.
 - **Keep JSX flat and numbers steady.** Extract repeated pieces (status items, dividers, pills) into small local components, use short derived booleans (`const lowBattery = ...`) and early returns (`if (!open) return null;`) over nested ternaries, and set `tabular` on `Text` that shows changing numbers so digits don't jitter horizontally.
 
 ```tsx

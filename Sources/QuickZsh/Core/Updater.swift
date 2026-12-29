@@ -141,11 +141,11 @@ final class Updater {
     static let lastCheckKey = "last-update-check"
 
     private static let redirectDelegate = TrustedRedirectDelegate()
-    static let defaultSession: URLSession = URLSession(
-        configuration: .ephemeral,
-        delegate: redirectDelegate,
-        delegateQueue: nil
-    )
+    static let defaultSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForResource = 600
+        return URLSession(configuration: config, delegate: redirectDelegate, delegateQueue: nil)
+    }()
 
     static func enclosingAppBundle(forExecutable executableURL: URL) -> URL? {
         let resolved = executableURL.resolvingSymlinksInPath()
@@ -306,9 +306,7 @@ final class Updater {
                         )
                         prepareQuit()
                         if useLaunchAgent {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
-                                if !ServiceManager.isServiceLoaded() { exit(0) }
-                            }
+                            Self.scheduleLaunchAgentExit()
                         } else {
                             exit(0)
                         }
@@ -327,6 +325,19 @@ final class Updater {
                     self.presentErrorAlert(title: "Update failed", message: message, releaseURL: release.releaseURL)
                 }
             }
+        }
+    }
+
+    private static func scheduleLaunchAgentExit(startedAt: Date = Date()) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) {
+            let elapsed = Date().timeIntervalSince(startedAt)
+            if elapsed >= 2.0, !ServiceManager.isServiceLoaded() {
+                exit(0)
+            }
+            if elapsed >= 9.0 {
+                exit(0)
+            }
+            scheduleLaunchAgentExit(startedAt: startedAt)
         }
     }
 
@@ -610,7 +621,7 @@ final class Updater {
 
     private static func relaunchInstalledApp(_ targetApp: URL, useLaunchAgent: Bool) {
         if useLaunchAgent, FileManager.default.fileExists(atPath: ServiceManager.plistPath) {
-            for _ in 0..<10 {
+            for _ in 0..<30 {
                 let result = runProcess("/bin/launchctl", ["bootstrap", ServiceManager.domainTarget, ServiceManager.plistPath])
                 if result.status == 0 { return }
                 usleep(100_000)
@@ -765,7 +776,7 @@ final class Updater {
         serviceTarget: String = ServiceManager.serviceTarget,
         plistPath: String = ServiceManager.plistPath,
         explicitEntry: String? = nil,
-        waitIterations: Int = 100,
+        waitIterations: Int = 160,
         launchctlPath: String = "/bin/launchctl",
         openPath: String = "/usr/bin/open"
     ) -> [String] {
@@ -789,7 +800,7 @@ final class Updater {
             relaunch() {
               if [ "$use_launch_agent" = "1" ] && [ -f "$plist" ]; then
                 j=0
-                while [ "$j" -lt 10 ]; do
+                while [ "$j" -lt 30 ]; do
                   if "$launchctl_bin" bootstrap "$domain_target" "$plist" 2>/dev/null; then
                     return 0
                   fi
@@ -987,7 +998,7 @@ final class Updater {
         try outcome.get()
     }
 
-    private static func extractFromDMG(_ dmgURL: URL, to stagedApp: URL, tempDir: URL) throws {
+    static func extractFromDMG(_ dmgURL: URL, to stagedApp: URL, tempDir: URL) throws {
         let mountDir = tempDir.appendingPathComponent("mount")
         try FileManager.default.createDirectory(at: mountDir, withIntermediateDirectories: true)
         let attach = runProcess("/usr/bin/hdiutil", ["attach", dmgURL.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountDir.path])

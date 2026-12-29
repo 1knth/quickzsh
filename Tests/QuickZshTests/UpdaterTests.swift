@@ -637,6 +637,136 @@ struct UpdaterTests {
         #expect(badRC == 1)
     }
 
+    @Test func swapScriptRetriesSlowLaunchctlBootstrap() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("quickzsh-retry-\(UUID().uuidString)")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let countFile = root.appendingPathComponent("bootstrap-count")
+        let logFile = root.appendingPathComponent("calls.log")
+        let fakeLaunchctl = root.appendingPathComponent("launchctl")
+        let launchctlScript = """
+        #!/bin/sh
+        echo "launchctl:$*" >> "\(logFile.path)"
+        if [ "$1" = "bootstrap" ]; then
+          c=0
+          [ -f "\(countFile.path)" ] && c=$(cat "\(countFile.path)")
+          c=$((c + 1))
+          echo "$c" > "\(countFile.path)"
+          [ "$c" -lt 12 ] && exit 5
+        fi
+        exit 0
+        """
+        try Data(launchctlScript.utf8).write(to: fakeLaunchctl)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeLaunchctl.path)
+
+        let fakeOpen = root.appendingPathComponent("open")
+        try Data("#!/bin/sh\necho \"open:$*\" >> \"\(logFile.path)\"\nexit 0\n".utf8).write(to: fakeOpen)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: fakeOpen.path)
+
+        let dead = Process()
+        dead.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try dead.run()
+        dead.waitUntilExit()
+
+        let target = root.appendingPathComponent("QuickZsh.app")
+        let temp = root.appendingPathComponent("stage")
+        let staged = temp.appendingPathComponent("QuickZsh.app")
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        try fm.createDirectory(at: staged, withIntermediateDirectories: true)
+        try Data("v1".utf8).write(to: target.appendingPathComponent("version.txt"))
+        try Data("v2".utf8).write(to: staged.appendingPathComponent("version.txt"))
+
+        let plist = root.appendingPathComponent("com.quickzsh.agent.plist")
+        try Data("plist".utf8).write(to: plist)
+
+        let swap = Process()
+        swap.executableURL = URL(fileURLWithPath: "/bin/sh")
+        swap.arguments = Updater.swapAndRelaunchArguments(
+            oldPID: dead.processIdentifier,
+            targetApp: target,
+            stagedApp: staged,
+            tempDir: temp,
+            useLaunchAgent: true,
+            domainTarget: "gui/501",
+            serviceTarget: "gui/501/com.quickzsh.agent",
+            plistPath: plist.path,
+            waitIterations: 2,
+            launchctlPath: fakeLaunchctl.path,
+            openPath: fakeOpen.path
+        )
+        try swap.run()
+        swap.waitUntilExit()
+
+        #expect(swap.terminationStatus == 0)
+        #expect(try String(contentsOf: target.appendingPathComponent("version.txt"), encoding: .utf8) == "v2")
+        let calls = try String(contentsOf: logFile, encoding: .utf8)
+        #expect(!calls.contains("open:"))
+        let count = try String(contentsOf: countFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
+        #expect(count == "12")
+    }
+
+    @Test func extractFromDMGExtractsSignedAppAndRejectsSymlinkedApp() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("quickzsh-dmg-test-\(UUID().uuidString)")
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+
+        let validSrc = root.appendingPathComponent("valid-src")
+        let validApp = validSrc.appendingPathComponent("QuickZsh.app")
+        let macOSDir = validApp.appendingPathComponent("Contents/MacOS")
+        try fm.createDirectory(at: macOSDir, withIntermediateDirectories: true)
+        let executable = macOSDir.appendingPathComponent("quickzsh")
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: executable)
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: executable.path)
+        let plist: NSDictionary = [
+            "CFBundleExecutable": "quickzsh",
+            "CFBundleIdentifier": Updater.bundleIdentifier,
+            "CFBundleShortVersionString": "0.5.1",
+        ]
+        plist.write(to: validApp.appendingPathComponent("Contents/Info.plist"), atomically: true)
+
+        let sign = Process()
+        sign.executableURL = URL(fileURLWithPath: "/usr/bin/codesign")
+        sign.arguments = ["--force", "--sign", "-", validApp.path]
+        try sign.run()
+        sign.waitUntilExit()
+        #expect(sign.terminationStatus == 0)
+
+        let validDMG = root.appendingPathComponent("valid.dmg")
+        let makeValid = Process()
+        makeValid.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        makeValid.arguments = ["create", "-quiet", "-ov", "-volname", "QuickZshTest", "-srcfolder", validSrc.path, "-format", "UDZO", validDMG.path]
+        try makeValid.run()
+        makeValid.waitUntilExit()
+        #expect(makeValid.terminationStatus == 0)
+
+        let extractTemp = root.appendingPathComponent("extract-valid")
+        try fm.createDirectory(at: extractTemp, withIntermediateDirectories: true)
+        let extractedApp = extractTemp.appendingPathComponent("QuickZsh.app")
+        try Updater.extractFromDMG(validDMG, to: extractedApp, tempDir: extractTemp)
+        try Updater.validateBundle(at: extractedApp, expectedVersion: ReleaseVersion("0.5.1"))
+
+        let symlinkSrc = root.appendingPathComponent("symlink-src")
+        try fm.createDirectory(at: symlinkSrc, withIntermediateDirectories: true)
+        try fm.createSymbolicLink(atPath: symlinkSrc.appendingPathComponent("QuickZsh.app").path, withDestinationPath: "/Applications")
+
+        let symlinkDMG = root.appendingPathComponent("symlink.dmg")
+        let makeSymlink = Process()
+        makeSymlink.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil")
+        makeSymlink.arguments = ["create", "-quiet", "-ov", "-volname", "QuickZshBad", "-srcfolder", symlinkSrc.path, "-format", "UDZO", symlinkDMG.path]
+        try makeSymlink.run()
+        makeSymlink.waitUntilExit()
+        #expect(makeSymlink.terminationStatus == 0)
+
+        let badTemp = root.appendingPathComponent("extract-bad")
+        try fm.createDirectory(at: badTemp, withIntermediateDirectories: true)
+        #expect(throws: UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")) {
+            try Updater.extractFromDMG(symlinkDMG, to: badTemp.appendingPathComponent("QuickZsh.app"), tempDir: badTemp)
+        }
+    }
+
     @MainActor
     @Test func alertRunLoopPresentationDoesNotStallMainQueue() async {
         var drainedWhileModal = false

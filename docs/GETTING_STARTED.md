@@ -248,6 +248,8 @@ Open your theme's `index.tsx`, such as `~/.config/quickzsh/themes/taskbar/index.
 weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
 ```
 
+For the **Windows 10** weather tile, edit the `weather` constant at the top of `~/.config/quickzsh/themes/windows-10/index.tsx`.
+
 ### Show YouTube and other apps in the notch island
 
 This is optional. Click the notch while nothing is playing, then choose **Set up** and **Turn on**. See [Media from any app](NOTCH_ISLAND.md#media-from-any-app-optional).
@@ -339,7 +341,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
-- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height. For a bar at the top or left, use `useReservedSpace`, which needs a window manager. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager that reserves bar space (such as Ring or yabai) is connected.
+- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height. For a bar on any edge (top, bottom, left, or right), use `useReservedSpace` (Ring supports all four edges; yabai supports top and bottom). Without a window manager that reserves space, bottom bars need QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**.
 - With Ring 0.1, a bottom bar replaces the top and bottom gaps from your Ring config. [Update to Ring 0.2 or later](https://github.com/1knth/ring-wm/releases/latest) to keep your gaps.
 - Windows hide and pass clicks through during both native macOS full-screen Spaces and window-manager full screen (such as Ring's). Add `showInFullscreen` to keep a window visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the display that has the menu bar in System Settings, or `screen="all"` to show it on every display.
@@ -352,6 +354,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 - **Your theme isn't the one showing:** If a theme fails to load, QuickZsh shows the `initial` theme from `shell.tsx` and a card naming the problem. Your theme returns once it is fixed.
 - **`Cannot find module 'quickzsh/parts'` after updating:** Your `tsconfig.json` is from an older version. Move it out of the config folder and run `quickzsh init` to make a new one.
 - **Widget threw an error:** QuickZsh keeps healthy widgets running and shows an error card in the bottom-right corner naming the widget and the problem. Syntax errors include the line.
+- **Taskbar doesn't list other apps' windows on macOS 27.3+:** In **System Settings → Privacy & Security → Accessibility**, grant QuickZsh **All Applications** access rather than per-app access. QuickZsh attaches to already-running apps automatically without needing a restart.
 - **macOS re-prompts for Bluetooth/Automation after rebuilds:** Create a self-signed code-signing certificate named `QuickZsh Local Signing` in Keychain Access (or set `QUICKZSH_SIGN_IDENTITY`) so `install.sh` preserves macOS permissions across rebuilds.
 
 ### Bring back the welcome guide

@@ -150,7 +150,11 @@ final class ShellHost {
         DispatchQueue.main.asyncAfter(deadline: .now() + Updater.checkInterval + 60, execute: work)
     }
 
+    private var didShutdown = false
+
     func shutdown() {
+        guard !didShutdown else { return }
+        didShutdown = true
         updateCheckWork?.cancel()
         updateCheckWork = nil
         for (_, cb) in pendingCtl {

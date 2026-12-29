@@ -36,7 +36,7 @@ To undo a new theme or widget, delete its file or folder.
 - Use `useClock(60_000)` when a clock only shows hours and minutes; use `useClock(1000)` only when showing seconds (or `useClock(showSeconds ? 1000 : 60_000)`).
 - Pause inactive timers with `useInterval(fn, active ? ms : null)` instead of returning early inside a running interval.
 - Keep polling or helper hooks (`useControls`, `useSystemStats`, `useDisk`, `useMedia`, `useBluetooth`, `useBusyApps`, `useNetworkAddresses`, `useBatteryHealth`) inside the popover or small child component that displays them, so native monitors and helper processes only run while mounted and fast updates don't re-render the whole bar.
-- Prefer built-in native hooks (`useControls`, `useAudio`, `useBattery`, `useNetwork`, `useFrontApp`, `useWindows`, `useMedia`) over shelling out with `useCommand`. When the user asks for extra macOS data not covered by a built-in hook, query the CLI tool directly with `useCommand` (omit `intervalMs` for one-shot commands or pick a slow cadence).
+- Prefer built-in native hooks (`useControls`, `useAudio`, `useBattery`, `useNetwork`, `useFrontApp`, `useWindows`, `useMedia`) and actions (`setSwitch`, `setLevel`, `setAudioOutput`, `power`) over shelling out with `useCommand`. When the user asks for extra macOS data not covered by a built-in hook, query the CLI tool directly with `useCommand` (omit `intervalMs` for one-shot commands or pick a slow cadence). Note that macOS gates Wi-Fi SSID behind Location Services, so `useNetwork` and `useControls` intentionally omit it.
 - Use `hover` and `press` props (or CSS `:hover` / `:active`) for visual hover styles instead of `useState`, so transitions animate natively with no JS re-render.
 
 ### Structure and readability

@@ -205,7 +205,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 ### Control
 
-`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space`, `tab` or `delete`. No macOS permission is needed.
+`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Multiple mounted components can register different keys at the same time. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space`, `tab`, `delete` or `forward-delete`. No macOS permission is needed.
 
 `useTextInput(text, onChange)` lets people type into a widget: `useTextInput(search, setSearch)`. It takes lowercase letters, digits, space and delete from the whole Mac while the component is mounted, so mount it only inside something open, such as a search popup.
 
