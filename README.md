@@ -4,6 +4,8 @@
 
 Write native macOS status bars, notch islands, and desktop widgets in React-style `.tsx` (or plain `.ts`) files. Save a file and your screen updates immediately.
 
+<a href="https://x.com/CloudCe1l"><img src="assets/x.svg" width="24" align="absmiddle" alt="X"></a> [@CloudCe1l](https://x.com/CloudCe1l)
+
 | Windows 10 taskbar | Windows 11 taskbar |
 | --- | --- |
 | ![Windows 10 style taskbar and Start menu on macOS](docs/images/windows-10.webp) | ![Windows 11 style centered taskbar and quick settings on macOS](docs/images/windows-11.webp) |
