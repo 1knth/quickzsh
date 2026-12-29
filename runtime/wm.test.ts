@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -31,13 +31,14 @@ import {
   unregisterWindowManager,
   useFullscreenSync,
   useReservedBottom,
+  useReservedSpace,
   useWindowManager,
   yabaiConnector,
   type RuntimeMessage,
   type WindowManagerConnector,
   type WindowManagerState,
 } from "./index";
-import { jsx } from "./jsx-runtime";
+import { Fragment, jsx } from "./jsx-runtime";
 
 const MAGIC = Buffer.from("i3-ipc");
 const RUN_COMMAND = 0;
@@ -417,7 +418,7 @@ describe("window manager connectors", () => {
       await Bun.sleep(20);
 
       const spaceCommands = commands.filter((command) => /^(reserve|gaps)/.test(command));
-      expect(spaceCommands).toEqual(["reserve top 0 bottom 30 left 0", "gaps top all set 0; gaps bottom all set 30"]);
+      expect(spaceCommands).toEqual(["reserve top 0 bottom 30 left 0 right 0", "gaps top all set 0; gaps bottom all set 30"]);
       expect(commands).toContain('workspace --no-auto-back-and-forth "dev \\"1\\""');
       expect(commands).toContain("workspace next_on_output");
       expect(commands).toContain('mode "default"');
@@ -519,9 +520,16 @@ echo "$*" >> "${logFile}"
       expect(connector.isAvailable()).toBe(true);
       expect(connector.leaveMode).toBeUndefined();
 
+      const waitFor = async (predicate: () => boolean, timeoutMs = 1000) => {
+        const deadline = Date.now() + timeoutMs;
+        while (!predicate() && Date.now() < deadline) {
+          await Bun.sleep(10);
+        }
+      };
+
       const emissions: WindowManagerState[] = [];
       const unsub = connector.subscribe((state) => emissions.push(state));
-      await Bun.sleep(40);
+      await waitFor(() => emissions.length >= 2);
 
       expect(emissions).toHaveLength(2);
       expect(emissions[1]).toEqual({
@@ -536,22 +544,22 @@ echo "$*" >> "${logFile}"
       });
 
       triggerWatch?.();
-      await Bun.sleep(30);
+      await waitFor(() => reads >= 2);
       expect(reads).toBe(2);
       expect(emissions).toHaveLength(2);
 
       connector.focusWorkspace("2");
-      await Bun.sleep(40);
+      await waitFor(() => connector.getState().workspaces.find((w) => w.name === "2")?.focused === true);
       connector.cycleWorkspace?.(-1);
       connector.cycleWorkspace?.(-1);
-      await Bun.sleep(60);
+      await waitFor(() => existsSync(logFile) && readFileSync(logFile, "utf8").trim().split("\n").length >= 2);
 
       expect(connector.getState().workspaces.find((w) => w.name === "2")?.focused).toBe(true);
       expect(readFileSync(logFile, "utf8").trim().split("\n")).toEqual(["workspace 2", "step next"]);
 
       failRead = true;
       connector.refresh?.();
-      await Bun.sleep(30);
+      await waitFor(() => !connector.getState().connected);
       expect(connector.getState()).toEqual(EMPTY_WINDOW_MANAGER_STATE);
 
       unsub();
@@ -924,5 +932,52 @@ echo "$*" >> "${logFile}"
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("useReservedSpace passes right edge, aggregates multiple bars, and only returns host fallback for bottom bars", () => {
+    const calls: number[][] = [];
+    const custom: WindowManagerConnector = {
+      id: "space-wm",
+      name: "SpaceWM",
+      isAvailable: () => true,
+      getState: () => ({ ...EMPTY_WINDOW_MANAGER_STATE, connected: true }),
+      subscribe(listener) {
+        listener(this.getState());
+        return () => {};
+      },
+      focusWorkspace() {},
+      setSpace(top, bottom, left = 0, right = 0) {
+        calls.push([top, bottom, left, right]);
+      },
+    };
+    registerWindowManager(custom);
+    setWindowManager("space-wm");
+    let rightFallback = true;
+    function LeftBar() {
+      useReservedSpace({ left: 68 });
+      return null;
+    }
+    function RightBar() {
+      rightFallback = useReservedSpace({ right: 84 });
+      return null;
+    }
+    render(jsx(Fragment, { children: [jsx(LeftBar, {}), jsx(RightBar, {})] }), () => {});
+    expect(rightFallback).toBe(false);
+    expect(calls.at(-1)).toEqual([0, 0, 68, 84]);
+    unmount();
+    expect(calls.at(-1)).toEqual([0, 0, 0, 0]);
+
+    setWindowManager("none");
+    let noWmRightFallback = true;
+    let noWmBottomFallback = false;
+    function NoWmBars() {
+      noWmRightFallback = useReservedSpace({ right: 84 });
+      noWmBottomFallback = useReservedSpace({ bottom: 44 });
+      return null;
+    }
+    render(jsx(NoWmBars, {}), () => {});
+    expect(noWmRightFallback).toBe(false);
+    expect(noWmBottomFallback).toBe(true);
+    unmount();
   });
 });

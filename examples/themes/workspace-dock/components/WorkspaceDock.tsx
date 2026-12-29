@@ -9,6 +9,7 @@ import {
   Text,
   useClock,
   useEffect,
+  usePopup,
   useReservedBottom,
   useScreen,
   useState,
@@ -89,11 +90,9 @@ export function WorkspaceDock({
   const { apps } = useWindows();
   const { displays, width: fallbackWidth } = useScreen();
   const { now } = useClock(60_000);
-  const [popup, setPopup] = useState<"arrange" | "controls" | null>(null);
-  const toggle = (next: "arrange" | "controls") => setPopup(popup === next ? null : next);
-  const close = () => setPopup(null);
+  const { open: popup, toggle, close } = usePopup<"arrange" | "controls">();
   const [gaveUp, setGaveUp] = useState(false);
-  useReservedBottom(DOCK_HEIGHT + MARGIN);
+  const keepWindowsClear = useReservedBottom(DOCK_HEIGHT + MARGIN);
 
   useEffect(() => {
     if (wm.connected) return;
@@ -126,7 +125,7 @@ export function WorkspaceDock({
   const clockCenter = arrangeCenter + arrangeWidth;
   const arrange = (action: () => void) => {
     action();
-    close();
+    close("arrange");
   };
 
   return (
@@ -145,6 +144,7 @@ export function WorkspaceDock({
         shadow
         rememberPosition={false}
         replacesDock={hideDock}
+        reserveSpace={keepWindowsClear}
       >
         {!wm.connected ? (
           <Notice
@@ -238,6 +238,7 @@ export function WorkspaceDock({
       {popup === "arrange" && canArrange && wm.connected && !mode && (
         <ArrangeMenu
           centerX={arrangeCenter}
+          screenWidth={screenWidth}
           marginY={DOCK_HEIGHT + MARGIN + 6}
           layout={wm.layout}
           shortcuts={wm.shortcuts}
@@ -246,11 +247,17 @@ export function WorkspaceDock({
           colors={colors}
           onSelectLayout={(layout) => arrange(() => wm.setLayout(layout))}
           onToggleFullscreen={() => arrange(wm.toggleFullscreen)}
-          onClose={close}
+          onClose={() => close("arrange")}
         />
       )}
       {popup === "controls" && wm.connected && !mode && (
-        <ControlCenter centerX={clockCenter} marginY={DOCK_HEIGHT + MARGIN + 6} colors={colors} onClose={close} />
+        <ControlCenter
+          centerX={clockCenter}
+          screenWidth={screenWidth}
+          marginY={DOCK_HEIGHT + MARGIN + 6}
+          colors={colors}
+          onClose={() => close("controls")}
+        />
       )}
     </>
   );

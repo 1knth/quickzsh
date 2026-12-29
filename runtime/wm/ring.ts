@@ -267,8 +267,9 @@ class RingConnector implements WindowManagerConnector {
   private started = false;
   private connectGen = 0;
   private lastScrollMs = 0;
-  private space: { top: number; bottom: number; left: number } | null = null;
+  private space: { top: number; bottom: number; left: number; right: number } | null = null;
   private canReserve = true;
+  private pendingReserveCommand = false;
   private sentSpaceCommand = "";
   private updateScheduled = false;
   private workspaceWindows = new Map<string, WorkspaceWindow[]>();
@@ -312,13 +313,18 @@ class RingConnector implements WindowManagerConnector {
 
   private sendSpace() {
     if (!this.socket || !this.space) return;
-    const { top, bottom, left } = this.space;
+    const { top, bottom, left, right } = this.space;
     const command = this.canReserve
-      ? `reserve top ${top} bottom ${bottom} left ${left}`
+      ? `reserve top ${top} bottom ${bottom} left ${left} right ${right}`
       : `gaps top all set ${top}; gaps bottom all set ${bottom}`;
     if (command === this.sentSpaceCommand) return;
     this.sentSpaceCommand = command;
+    this.pendingReserveCommand = this.canReserve;
     this.send(RUN_COMMAND, command);
+  }
+
+  flushSpace() {
+    this.sendSpace();
   }
 
   private resetConnection() {
@@ -331,11 +337,13 @@ class RingConnector implements WindowManagerConnector {
     this.buffer = Buffer.alloc(0);
     this.sentSpaceCommand = "";
     this.canReserve = true;
+    this.pendingReserveCommand = false;
     this.treePending = false;
     this.treeStale = false;
   }
 
   private disconnect() {
+    this.sendSpace();
     this.started = false;
     this.connectGen += 1;
     if (this.reconnectTimer) {
@@ -395,9 +403,12 @@ class RingConnector implements WindowManagerConnector {
       return;
     }
     if (type === RUN_COMMAND && Array.isArray(data)) {
-      if (this.canReserve && data[0]?.parse_error) {
-        this.canReserve = false;
-        this.sendSpace();
+      if (this.pendingReserveCommand) {
+        this.pendingReserveCommand = false;
+        if (this.canReserve && data[0]?.parse_error) {
+          this.canReserve = false;
+          this.sendSpace();
+        }
       }
     } else if (type === GET_WORKSPACES && Array.isArray(data)) {
       const entries: { output: string; monitor: number; number: number; agent: boolean; workspace: Workspace }[] = [];
@@ -484,7 +495,7 @@ class RingConnector implements WindowManagerConnector {
     if (this.state.connected) {
       this.emit(EMPTY_WINDOW_MANAGER_STATE);
     }
-    if (this.reconnectTimer || !this.isAvailable()) return;
+    if (!this.started || this.reconnectTimer || !this.isAvailable()) return;
     this.reconnectTimer = setTimeout(() => {
       this.reconnectTimer = undefined;
       void this.connect();
@@ -528,12 +539,12 @@ class RingConnector implements WindowManagerConnector {
       this.sendSpace();
       this.requestTree();
     } catch {
-      this.scheduleReconnect();
+      if (gen === this.connectGen) this.scheduleReconnect();
     }
   }
 
-  setSpace(top: number, bottom: number, left = 0) {
-    this.space = { top, bottom, left };
+  setSpace(top: number, bottom: number, left = 0, right = 0) {
+    this.space = { top, bottom, left, right };
     this.scheduleUpdate();
   }
 

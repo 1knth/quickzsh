@@ -340,6 +340,12 @@ function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>
         clearKeys(out, clears, ["padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft"]);
         out.paddingY = nums[0];
         out.paddingX = nums[1];
+      } else if (nums.length === 3) {
+        clearKeys(out, clears, ["padding", "paddingX", "paddingY"]);
+        out.paddingTop = nums[0];
+        out.paddingRight = nums[1];
+        out.paddingBottom = nums[2];
+        out.paddingLeft = nums[1];
       } else if (nums.length === 4) {
         clearKeys(out, clears, ["padding", "paddingX", "paddingY"]);
         out.paddingTop = nums[0];
@@ -506,10 +512,12 @@ function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>
         let stops = parts;
         if (parts[0] && /^(to\s+|\d+deg)/i.test(parts[0])) {
           const head = parts[0].toLowerCase();
-          if (head.includes("right") || head.includes("left") || head === "90deg") {
-            dir = "horizontal";
-          } else if (head.includes("45deg") || head.includes("135deg") || (head.includes("bottom") && head.includes("right"))) {
+          const hasHorizontal = head.includes("right") || head.includes("left");
+          const hasVertical = head.includes("bottom") || head.includes("top");
+          if (head.includes("45deg") || head.includes("135deg") || (hasVertical && hasHorizontal)) {
             dir = "diagonal";
+          } else if (hasHorizontal || head === "90deg") {
+            dir = "horizontal";
           } else {
             dir = "vertical";
           }

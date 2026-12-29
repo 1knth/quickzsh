@@ -243,9 +243,16 @@ private final class DisplayScheduler: NSObject {
             rebuildLink()
         }
 
-        deinit {
+        var isEmpty: Bool { clocks.isEmpty }
+
+        func invalidate() {
             stopLink()
             link?.invalidate()
+            link = nil
+        }
+
+        deinit {
+            invalidate()
         }
 
         func rebuildLink() {
@@ -345,8 +352,14 @@ private final class DisplayScheduler: NSObject {
             queue: .main
         ) { [weak self] _ in
             guard let self else { return }
-            for driver in self.drivers.values {
-                driver.rebuildLink()
+            let connected = Set(NSScreen.screens.map { NotchMetrics.displayID(for: $0) })
+            for (displayID, driver) in self.drivers {
+                if !connected.contains(displayID), driver.isEmpty {
+                    driver.invalidate()
+                    self.drivers.removeValue(forKey: displayID)
+                } else {
+                    driver.rebuildLink()
+                }
             }
         }
     }
@@ -361,7 +374,12 @@ private final class DisplayScheduler: NSObject {
     }
 
     func unregister(_ id: ObjectIdentifier, on displayID: CGDirectDisplayID) {
-        drivers[displayID]?.remove(id)
+        guard let driver = drivers[displayID] else { return }
+        driver.remove(id)
+        if driver.isEmpty, !NSScreen.screens.contains(where: { NotchMetrics.displayID(for: $0) == displayID }) {
+            driver.invalidate()
+            drivers.removeValue(forKey: displayID)
+        }
     }
 }
 

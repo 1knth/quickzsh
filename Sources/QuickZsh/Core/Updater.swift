@@ -298,14 +298,18 @@ final class Updater {
                 }
                 DispatchQueue.main.async {
                     do {
-                        try Self.spawnSwapAndRelaunch(
+                        let useLaunchAgent = try Self.spawnSwapAndRelaunch(
                             targetApp: targetApp,
                             stagedApp: staged.appURL,
                             tempDir: staged.tempDir,
                             explicitEntry: entry
                         )
                         prepareQuit()
-                        exit(0)
+                        if useLaunchAgent {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
+                        } else {
+                            exit(0)
+                        }
                     } catch {
                         Self.unregisterFromLaunchServices(staged.appURL)
                         try? FileManager.default.removeItem(at: staged.tempDir)
@@ -991,7 +995,8 @@ final class Updater {
         }
         defer { _ = runProcess("/usr/bin/hdiutil", ["detach", mountDir.path, "-force"]) }
         let sourceApp = mountDir.appendingPathComponent("QuickZsh.app")
-        guard FileManager.default.fileExists(atPath: sourceApp.path) else {
+        let sourceValues = try? sourceApp.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard sourceValues?.isDirectory == true, sourceValues?.isSymbolicLink != true else {
             Log.write("error", "DMG does not contain QuickZsh.app")
             throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
         }
@@ -1034,7 +1039,7 @@ final class Updater {
         stagedApp: URL,
         tempDir: URL,
         explicitEntry: String?
-    ) throws {
+    ) throws -> Bool {
         let useLaunchAgent = ServiceManager.isServiceLoaded() && launchAgentTargetsBundle(targetApp: targetApp)
         let arguments = swapAndRelaunchArguments(
             oldPID: getpid(),
@@ -1045,9 +1050,7 @@ final class Updater {
             explicitEntry: explicitEntry
         )
         try spawnDetached(executable: "/bin/sh", arguments: arguments)
-        if useLaunchAgent {
-            _ = runProcess("/bin/launchctl", ["bootout", ServiceManager.serviceTarget])
-        }
+        return useLaunchAgent
     }
 
     private static func spawnDetached(executable: String, arguments: [String]) throws {

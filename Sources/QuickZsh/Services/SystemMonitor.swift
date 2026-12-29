@@ -153,6 +153,7 @@ final class SystemMonitor {
     private func stopBattery() {
         if let source = powerSourceRunLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .defaultMode)
+            CFRunLoopSourceInvalidate(source)
             powerSourceRunLoopSource = nil
         }
         if let lowPowerObserver {
@@ -231,11 +232,13 @@ final class SystemMonitor {
     }
 
     private func readCPUTicks() -> (user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)? {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         var count = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info_data_t>.stride / MemoryLayout<integer_t>.stride)
         var info = host_cpu_load_info_data_t()
         let result = withUnsafeMutablePointer(to: &info) { ptr in
             ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics(mach_host_self(), HOST_CPU_LOAD_INFO, $0, &count)
+                host_statistics(host, HOST_CPU_LOAD_INFO, $0, &count)
             }
         }
         guard result == KERN_SUCCESS else { return nil }
@@ -262,13 +265,15 @@ final class SystemMonitor {
     }
 
     private func readMemory() -> (usedGB: Double, totalGB: Double, percent: Int) {
+        let host = mach_host_self()
+        defer { mach_port_deallocate(mach_task_self_, host) }
         let totalBytes = Double(ProcessInfo.processInfo.physicalMemory)
         let totalGB = totalBytes / 1_073_741_824.0
         var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.stride / MemoryLayout<integer_t>.stride)
         var vm = vm_statistics64_data_t()
         let res = withUnsafeMutablePointer(to: &vm) { ptr in
             ptr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
-                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+                host_statistics64(host, HOST_VM_INFO64, $0, &count)
             }
         }
         guard res == KERN_SUCCESS else {
@@ -533,7 +538,8 @@ final class SystemMonitor {
 
         let propBlock: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
             DispatchQueue.main.async {
-                self?.emitAudio(force: false)
+                guard let self, self.activeTopics.contains("audio") else { return }
+                self.emitAudio(force: false)
             }
         }
         audioPropListener = propBlock

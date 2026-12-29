@@ -103,7 +103,14 @@ export function ActionCenter(props: MenuProps) {
             props.onClose();
           }}
         />
-        <ActionTile icon="display" label="Screen off" onClick={() => power("screen-off")} />
+        <ActionTile
+          icon="display"
+          label="Screen off"
+          onClick={() => {
+            power("screen-off");
+            props.onClose();
+          }}
+        />
       </Row>
       {brightness !== undefined && (
         <MenuSlider

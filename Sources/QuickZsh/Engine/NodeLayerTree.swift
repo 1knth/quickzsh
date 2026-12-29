@@ -120,6 +120,8 @@ final class NodeLayerTree {
 
     func applyPatchDirect(ops: [NodePatch], newRoot: UINode, in bounds: CGRect, animated: Bool) -> Bool {
         guard let rootEntry, self.bounds == bounds else { return false }
+        var previousByOp: [UINode] = []
+        previousByOp.reserveCapacity(ops.count)
         for op in ops {
             if op.replace != nil { return false }
             var curEntry = rootEntry
@@ -134,23 +136,23 @@ final class NodeLayerTree {
             }
             let prevNode = curEntry.node
             guard prevNode.layoutPropsEqual(curNode) else { return false }
+            guard prevNode.children?.map(\.ownVersion) == curNode.children?.map(\.ownVersion) else { return false }
             let prevSize = FlexLayout.measureSize(node: prevNode, scale: scale)
             let nextSize = FlexLayout.measureSize(node: curNode, scale: scale)
             guard prevSize == nextSize else { return false }
             guard layerMatches(curEntry.layer, node: curNode) else { return false }
+            previousByOp.append(prevNode)
         }
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for op in ops {
+        for (op, prevLeaf) in zip(ops, previousByOp) {
             var curEntry = rootEntry
             var curNode = newRoot
-            var prevLeaf = curEntry.node
             curEntry.node = curNode
             for idx in op.path {
                 curEntry = curEntry.children[idx]
                 curNode = curNode.children![idx]
-                prevLeaf = curEntry.node
                 curEntry.node = curNode
             }
             applyDirectLeafUpdate(entry: curEntry, previousNode: prevLeaf, node: curNode, animated: animated)
@@ -202,6 +204,14 @@ final class NodeLayerTree {
                     if entry.rotationSpring == nil { entry.rotationSpring = SpringValue(CGFloat(previousNode.rotation ?? 0), config: pxConfig) }
                     entry.rotationSpring?.set(targetRotation, config: pxConfig)
                     if entry.rotationSpring?.isSettled == false { needsAnim = true }
+                }
+                if entry.offsetXSpring != nil {
+                    entry.offsetXSpring?.set(targetOX, config: pxConfig)
+                    if entry.offsetXSpring?.isSettled == false { needsAnim = true }
+                }
+                if entry.offsetYSpring != nil {
+                    entry.offsetYSpring?.set(targetOY, config: pxConfig)
+                    if entry.offsetYSpring?.isSettled == false { needsAnim = true }
                 }
             } else {
                 applyOpacity(Float(targetOpacity), to: entry, spring: opacityConfig)
@@ -1792,6 +1802,11 @@ final class NodeLayerTree {
         }
     }
 
+    private func imageCacheKey(for source: String) -> String {
+        guard source.hasSuffix(".app") else { return source }
+        return "\(source)#\(NSApp.effectiveAppearance.name.rawValue)"
+    }
+
     private func configureImage(_ entry: Entry, source: String?) {
         let previous = entry.desiredImageSource
         entry.desiredImageSource = source
@@ -1799,7 +1814,8 @@ final class NodeLayerTree {
             entry.layer.contents = nil
             return
         }
-        if let cached = imageCache[source] {
+        let cacheKey = imageCacheKey(for: source)
+        if let cached = imageCache[cacheKey] {
             entry.layer.contentsScale = scale
             entry.layer.contentsGravity = .resizeAspectFill
             entry.layer.contents = cached
@@ -1812,14 +1828,14 @@ final class NodeLayerTree {
             if previous != source { playGIF(source, in: entry) }
             return
         }
-        guard !inFlightImages.contains(source) else { return }
-        inFlightImages.insert(source)
+        guard !inFlightImages.contains(cacheKey) else { return }
+        inFlightImages.insert(cacheKey)
 
         if let parsed = URL(string: source), parsed.scheme == "http" || parsed.scheme == "https" {
             Self.imageSession.dataTask(with: parsed) { [weak self] data, _, _ in
                 let cgImage = data.flatMap { NSImage(data: $0)?.cgImage(forProposedRect: nil, context: nil, hints: nil) }
                 DispatchQueue.main.async {
-                    self?.finishImageLoad(cgImage, for: source)
+                    self?.finishImageLoad(cgImage, for: source, cacheKey: cacheKey)
                 }
             }.resume()
         } else {
@@ -1827,15 +1843,15 @@ final class NodeLayerTree {
                 ? FileManager.default.homeDirectoryForCurrentUser.path + String(source.dropFirst())
                 : source
             let fileURL = URL(fileURLWithPath: expanded)
-            if fileURL.pathExtension == "app" {
+            if fileURL.pathExtension.lowercased() == "app" {
                 DispatchQueue.main.async { [weak self] in
-                    self?.finishImageLoad(Self.rasterizeAppIcon(at: fileURL.path), for: source)
+                    self?.finishImageLoad(Self.rasterizeAppIcon(at: fileURL.path), for: source, cacheKey: cacheKey)
                 }
             } else {
                 DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                     let cgImage = Self.decodeImage(at: fileURL)
                     DispatchQueue.main.async {
-                        self?.finishImageLoad(cgImage, for: source)
+                        self?.finishImageLoad(cgImage, for: source, cacheKey: cacheKey)
                     }
                 }
             }
@@ -1875,7 +1891,9 @@ final class NodeLayerTree {
     }
 
     private static func rasterizeAppIcon(at path: String) -> CGImage? {
-        let pixels = 128
+        let points = 64
+        let iconScale = 2
+        let pixels = points * iconScale
         let icon = NSWorkspace.shared.icon(forFile: path)
         guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB),
               let ctx = CGContext(
@@ -1889,11 +1907,12 @@ final class NodeLayerTree {
               ) else {
             return nil
         }
+        ctx.scaleBy(x: CGFloat(iconScale), y: CGFloat(iconScale))
         NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
             icon.draw(
-                in: CGRect(x: 0, y: 0, width: pixels, height: pixels),
+                in: CGRect(x: 0, y: 0, width: points, height: points),
                 from: .zero,
                 operation: .sourceOver,
                 fraction: 1
@@ -1903,10 +1922,10 @@ final class NodeLayerTree {
         return ctx.makeImage()
     }
 
-    private func finishImageLoad(_ cgImage: CGImage?, for source: String) {
-        inFlightImages.remove(source)
+    private func finishImageLoad(_ cgImage: CGImage?, for source: String, cacheKey: String) {
+        inFlightImages.remove(cacheKey)
         guard let cgImage else { return }
-        cacheImage(cgImage, for: source)
+        cacheImage(cgImage, for: cacheKey)
         if let rootEntry {
             applyLoadedImage(cgImage, for: source, in: rootEntry)
         }

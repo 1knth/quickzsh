@@ -139,7 +139,7 @@ export function Taskbar({ apps, popup }: { apps: App[]; popup: Popup }) {
   const keepWindowsClear = useReservedBottom(TASKBAR_HEIGHT);
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
   const appsLeft = START_WIDTH + SEARCH_WIDTH;
-  const visibleApps = apps.slice(0, Math.floor((screenWidth - appsLeft - TRAY_WIDTH) / APP_WIDTH));
+  const visibleApps = apps.slice(0, Math.max(0, Math.floor((screenWidth - appsLeft - TRAY_WIDTH) / APP_WIDTH)));
   const startOpen = popup.open === "start";
   const menuIndex = visibleApps.findIndex(({ path }) => path === popup.open);
   const menuApp = visibleApps[menuIndex];

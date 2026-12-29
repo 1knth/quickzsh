@@ -177,31 +177,33 @@ export function HomePage({ controls, colors, onOpen, onClose }: HomePageProps) {
         </Row>
       </Card>
 
-      <Card colors={colors}>
-        <CardTitle
-          title="Display"
-          value={controls.brightness === undefined ? "" : `${controls.brightness}%`}
-          colors={colors}
-        />
-        <Column gap={6} align="stretch" paddingBottom={6}>
-          {controls.brightness !== undefined && (
-            <LevelSlider
-              icon="sun.max.fill"
-              percent={controls.brightness}
-              colors={colors}
-              onChange={(percent) => setLevel("brightness", percent)}
-            />
-          )}
-          {controls.keyboardBrightness !== undefined && (
-            <LevelSlider
-              icon="keyboard"
-              percent={controls.keyboardBrightness}
-              colors={colors}
-              onChange={(percent) => setLevel("keyboardBrightness", percent)}
-            />
-          )}
-        </Column>
-      </Card>
+      {(controls.brightness !== undefined || controls.keyboardBrightness !== undefined) && (
+        <Card colors={colors}>
+          <CardTitle
+            title="Display"
+            value={controls.brightness === undefined ? "" : `${controls.brightness}%`}
+            colors={colors}
+          />
+          <Column gap={6} align="stretch" paddingBottom={6}>
+            {controls.brightness !== undefined && (
+              <LevelSlider
+                icon="sun.max.fill"
+                percent={controls.brightness}
+                colors={colors}
+                onChange={(percent) => setLevel("brightness", percent)}
+              />
+            )}
+            {controls.keyboardBrightness !== undefined && (
+              <LevelSlider
+                icon="keyboard"
+                percent={controls.keyboardBrightness}
+                colors={colors}
+                onChange={(percent) => setLevel("keyboardBrightness", percent)}
+              />
+            )}
+          </Column>
+        </Card>
+      )}
 
       <Card colors={colors}>
         <CardTitle title="Sound" value={audio.muted ? "Muted" : `${audio.volume}%`} colors={colors} />
@@ -226,7 +228,15 @@ export function HomePage({ controls, colors, onOpen, onClose }: HomePageProps) {
 
       <Row justify="between">
         <FooterButton icon="camera.viewfinder" label="Screenshot" colors={colors} onClick={takeScreenshot} />
-        <FooterButton icon="moon.fill" label="Display off" colors={colors} onClick={() => power("screen-off")} />
+        <FooterButton
+          icon="moon.fill"
+          label="Display off"
+          colors={colors}
+          onClick={() => {
+            power("screen-off");
+            onClose();
+          }}
+        />
         <FooterButton icon="calendar" label="Calendar" colors={colors} onClick={() => onOpen("calendar")} />
       </Row>
     </Column>

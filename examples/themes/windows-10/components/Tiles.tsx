@@ -84,7 +84,7 @@ function DateTile({ onClick }: { onClick: () => void }) {
   );
 }
 
-function MusicTile() {
+function MusicTile({ onClose }: { onClose: () => void }) {
   const { status, track, turnOn, playPause } = useMedia();
   if (!track) {
     const canTurnOn = status === "ask" || status === "off";
@@ -94,7 +94,14 @@ function MusicTile() {
         width={WIDE}
         height={WIDE}
         background={colors.tile}
-        onClick={canTurnOn ? turnOn : () => openApp("Music")}
+        onClick={
+          canTurnOn
+            ? turnOn
+            : () => {
+                openApp("Music");
+                onClose();
+              }
+        }
       >
         <Icon name="music.note" size={64} color={colors.text} />
       </Tile>
@@ -199,21 +206,24 @@ export function Tiles({
   apps,
   onOpen,
   onPage,
+  onClose,
 }: {
   apps: App[];
   onOpen: (app: App) => void;
   onPage: (page: Page) => void;
+  onClose: () => void;
 }) {
+  const battery = useBattery();
   const [first, second, ...rest] = apps.slice(1, 7).map((app) => <AppTile key={app.path} app={app} onOpen={onOpen} />);
   return (
     <Column gap={GAP}>
       <Row gap={GAP}>
         <DateTile onClick={() => onPage("calendar")} />
-        <MusicTile />
+        <MusicTile onClose={onClose} />
       </Row>
       <Row gap={GAP}>
         <WeatherTile onClick={() => onPage("weather")} />
-        <BatteryTile onClick={() => onPage("battery")} />
+        {battery.hasBattery && <BatteryTile onClick={() => onPage("battery")} />}
         <MemoryTile onClick={() => onPage("system")} />
       </Row>
       <Row gap={GAP}>

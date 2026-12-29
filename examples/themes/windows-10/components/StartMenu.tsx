@@ -68,7 +68,7 @@ export function StartMenu({ apps, onClose }: { apps: App[]; onClose: () => void 
               <Text size={13} weight="semibold" color={colors.text}>
                 Right now
               </Text>
-              <Tiles apps={apps} onOpen={launch} onPage={setPage} />
+              <Tiles apps={apps} onOpen={launch} onPage={setPage} onClose={onClose} />
               <Spacer />
               <PowerMenu {...menu} width={TILES_WIDTH} />
             </>

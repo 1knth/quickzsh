@@ -159,8 +159,8 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
 | `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
 | `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
-| `useBatteryHealth()` | Once, when mounted | `null` until the first reading, then `percent` (of its capacity when new), `cycles` |
-| `useNetworkAddresses()` | 5 s timer | `router`, `dns` (empty when offline) |
+| `useBatteryHealth()` | Once, when mounted | `null` until the first reading (or on desktop Macs), then `percent` (of its capacity when new), `cycles` |
+| `useNetworkAddresses()` | On network change, then 15 s while online | `router`, `dns` (empty when offline) |
 | `useBluetooth()` | 5 s timer | `null` until the first reading, then `on`, `devices` (each with `name`, `kind`, `connected`, and `battery` such as `"80%"` when known) |
 | `useBusyApps()` | 3 s timer | Running apps, busiest first, each with `name`, `path`, `cpu` (`0..100`), `memoryMB`. Helper processes count towards their app |
 | `useInstalledApps()` | Once, when mounted | Every app on the Mac in A to Z order, each with `name`, `path`. `<Image src={path} />` shows its icon |
@@ -176,11 +176,11 @@ These functions change system settings without asking for a macOS permission:
 | `setLevel(name, percent)` | `brightness`, `keyboardBrightness`, `volume`, `inputVolume` (`0..100`) |
 | `setAudioOutput(id)` | The speaker, by its `id` in `useControls().outputs` |
 
-`power(action)` takes `"screen-off"`, `"sleep"`, `"log-out"`, `"restart"` or `"shut-down"`. macOS asks before the last three.
+`power(action)` takes `"screen-off"`, `"sleep"`, `"log-out"`, `"restart"` or `"shut-down"`. The last three send an Apple Event to `loginwindow`, so macOS prompts for Automation permission the first time and asks to confirm.
 
-A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off or QuickZsh quits.
+A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off, unmount every `useControls()` caller, or quit QuickZsh.
 
-`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you give QuickZsh the Accessibility permission, `trusted` is `false` and every `windows` list is empty.
+`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you grant QuickZsh full Accessibility permission (on macOS 27.3+, **All Applications**), `trusted` is `false` (under a per-app grant, only granted apps populate `windows`).
 
 These functions control other apps and their windows. `windowId` is a window's `id`, and `pid` is an app's `pid`:
 
@@ -221,7 +221,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 | --- | --- |
 | `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, tabs, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode, focusTab, cycleTab, focusWindow, setLayout, toggleFullscreen }`, plus `layout`, `shortcuts` and each workspace's `windows` when the window manager reports them. Optional actions safely no-op if unsupported. |
 | `useReservedBottom(height)` | Keeps windows clear of a bottom bar. Asks the connected window manager for a gap; with none connected returns `true`, to pass as the window's `reserveSpace` |
-| `useReservedSpace({ top, bottom, left })` | The same for bars on other edges. Ring makes room on all three, yabai at the top and bottom. With none connected, only a bottom bar can keep windows clear |
+| `useReservedSpace({ top, bottom, left, right })` | The same for bars on any edge. Ring makes room on all four sides, yabai at the top and bottom. Returns `true` only when `bottom > 0` and no connected WM reserves space, to pass as `reserveSpace` on a bottom bar |
 | `connectWindowManager(wm, read, actions)` | Build and register a connector from three separate pieces: `wm` (`{ name, id?, binary?, pollMs?, watch? }`), `read()` returning workspaces/state, and `actions`. `id` defaults from `name` and `binary` defaults from `id`. |
 | `createWindowManager(wm, read, actions)` | Same as `connectWindowManager`, without registering it immediately. |
 | `run(binary, ...args)` / `json(binary, ...args)` | Run a WM CLI command (resolving across `PATH`, `/opt/homebrew/bin`, and `/usr/local/bin`) and return trimmed stdout or parsed JSON. |

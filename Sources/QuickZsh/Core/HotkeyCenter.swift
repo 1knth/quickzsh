@@ -8,7 +8,7 @@ final class HotkeyCenter {
     private static let namedKeys = [
         "left": kVK_LeftArrow, "right": kVK_RightArrow, "up": kVK_UpArrow, "down": kVK_DownArrow,
         "return": kVK_Return, "escape": kVK_Escape, "space": kVK_Space, "tab": kVK_Tab,
-        "delete": kVK_Delete,
+        "delete": kVK_Delete, "forward-delete": kVK_ForwardDelete,
     ]
 
     private struct Registration {
@@ -19,6 +19,16 @@ final class HotkeyCenter {
     private var registrations: [String: Registration] = [:]
     private var nextID: UInt32 = 1
     private var eventHandler: EventHandlerRef?
+
+    deinit {
+        for registration in registrations.values {
+            UnregisterEventHotKey(registration.ref)
+        }
+        registrations.removeAll()
+        if let eventHandler {
+            RemoveEventHandler(eventHandler)
+        }
+    }
 
     func update(_ hotkeys: Set<String>) -> [String] {
         installEventHandler()
@@ -68,11 +78,14 @@ final class HotkeyCenter {
 
     private static func keyCode(for key: String) -> Int? {
         if let named = namedKeys[key] { return named }
-        let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource().takeRetainedValue()
-        let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
-        let layoutData = Unmanaged<CFData>.fromOpaque(property!).takeUnretainedValue()
-        let layout = UnsafeRawPointer(CFDataGetBytePtr(layoutData)!).assumingMemoryBound(to: UCKeyboardLayout.self)
-        for keyCode in 0...kVK_ANSI_Period {
+        guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else {
+            return nil
+        }
+        let layoutData = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue()
+        guard let bytes = CFDataGetBytePtr(layoutData) else { return nil }
+        let layout = UnsafeRawPointer(bytes).assumingMemoryBound(to: UCKeyboardLayout.self)
+        for keyCode in Array(0...kVK_ANSI_Period) + [kVK_ANSI_Grave] {
             var deadKeys: UInt32 = 0
             var length = 0
             var characters = [UniChar](repeating: 0, count: 4)

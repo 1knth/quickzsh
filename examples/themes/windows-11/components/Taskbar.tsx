@@ -128,7 +128,7 @@ export function Taskbar({ popup }: { popup: Popup }) {
   const keepWindowsClear = useReservedBottom(TASKBAR_HEIGHT);
   const screenWidth = displays.find(({ x, y }) => x === 0 && y === 0)?.width ?? fallbackWidth;
   const appsWidth = screenWidth - TRAY_WIDTH * 2 - SEARCH_WIDTH - BUTTON_WIDTH;
-  const visibleApps = apps.slice(0, Math.floor(appsWidth / (BUTTON_WIDTH + GAP)));
+  const visibleApps = apps.slice(0, Math.max(0, Math.floor(appsWidth / (BUTTON_WIDTH + GAP))));
   const startOpen = popup.open === "start";
   const menuIndex = visibleApps.findIndex(({ path }) => path === popup.open);
   const menuApp = visibleApps[menuIndex];
@@ -197,7 +197,12 @@ export function Taskbar({ popup }: { popup: Popup }) {
         </Stack>
       </Surface>
       {menuApp && (
-        <Flyout name="app" anchor="bottom-left" x={menuCenter - FLYOUT_WIDTH / 2} onClose={closeMenu}>
+        <Flyout
+          name="app"
+          anchor="bottom-left"
+          x={Math.round(Math.max(8, Math.min(screenWidth - FLYOUT_WIDTH - 8, menuCenter - FLYOUT_WIDTH / 2)))}
+          onClose={closeMenu}
+        >
           <AppMenu path={menuApp.path} name={menuApp.name} style={menuStyle} width={CONTENT_WIDTH} onClose={closeMenu} />
         </Flyout>
       )}

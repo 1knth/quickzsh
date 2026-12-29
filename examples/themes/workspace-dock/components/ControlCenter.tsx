@@ -12,11 +12,13 @@ const PAGES = { wifi: WifiMenu, bluetooth: BluetoothMenu, sound: SoundMenu, batt
 
 export function ControlCenter({
   centerX,
+  screenWidth,
   marginY,
   colors,
   onClose,
 }: {
   centerX: number;
+  screenWidth: number;
   marginY: number;
   colors: DockColors;
   onClose: () => void;
@@ -25,13 +27,14 @@ export function ControlCenter({
   const controls = useControls();
   if (!controls) return null;
   const PageMenu = page && PAGES[page];
+  const x = Math.round(Math.max(8, Math.min(screenWidth - PANEL_WIDTH - 8, centerX - PANEL_WIDTH / 2)));
 
   return (
     <Surface
       id="workspace-dock-controls"
       anchor="bottom-left"
       screen="primary"
-      x={Math.round(centerX - PANEL_WIDTH / 2)}
+      x={x}
       marginY={marginY}
       width={PANEL_WIDTH}
       radius={16}

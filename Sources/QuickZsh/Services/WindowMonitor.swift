@@ -114,10 +114,15 @@ final class WindowMonitor {
     private var lastSnapshot: WindowsSnapshot?
     private var lastActiveRegularPid: pid_t?
     private var lastHadAnyAccess = false
+    private var lastHadFullAccess = false
 
     private let accessibilityQueue = DispatchQueue(label: "com.quickzsh.windows", qos: .userInitiated)
     private var trackedApps: [pid_t: TrackedApp] = [:]
     private var nextWindowID = 1
+
+    deinit {
+        stop()
+    }
 
     private func startOrStop() {
         let needed = publishesUpdates || reservedBottom != ReservedBottom()
@@ -158,7 +163,11 @@ final class WindowMonitor {
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.refreshAll() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                guard let self else { return }
+                self.resetObserverRetries()
+                self.refreshAll()
+            }
         }
         refreshAll()
     }
@@ -167,6 +176,7 @@ final class WindowMonitor {
         active = false
         lastActiveRegularPid = nil
         lastHadAnyAccess = false
+        lastHadFullAccess = false
         for observer in workspaceObservers {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
         }
@@ -259,7 +269,7 @@ final class WindowMonitor {
                 Self.logAXError("fullscreen", pid: pid, windowId: window.snapshot.id, error: status)
             }
         case "place":
-            guard let fractions = command.frame, fractions.count == 4, let current = frame(of: element) else { return }
+            guard !layout.usableAreas.isEmpty, let fractions = command.frame, fractions.count == 4, let current = frame(of: element) else { return }
             bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
             let area = layout.usableAreas[layout.areaIndex(containing: current)]
             move(element, to: CGRect(
@@ -269,11 +279,12 @@ final class WindowMonitor {
                 height: area.height * fractions[3]
             ))
         case "next-display":
-            guard let current = frame(of: element) else { return }
+            guard !layout.usableAreas.isEmpty, let current = frame(of: element) else { return }
             bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
             let index = layout.areaIndex(containing: current)
             let from = layout.usableAreas[index]
             let to = layout.usableAreas[(index + 1) % layout.usableAreas.count]
+            guard from.width > 0, from.height > 0 else { return }
             move(element, to: CGRect(
                 x: to.minX + (current.minX - from.minX) / from.width * to.width,
                 y: to.minY + (current.minY - from.minY) / from.height * to.height,
@@ -506,10 +517,12 @@ final class WindowMonitor {
             checkAllApps: { Self.checkTrustedForAllApplications(prompt: false) },
             checkBasic: { AXIsProcessTrusted() }
         )
-        if access.anyAccess && !lastHadAnyAccess {
+        if (access.anyAccess && !lastHadAnyAccess) || (access.fullAccess && !lastHadFullAccess) {
             everythingDirty = true
+            resetObserverRetries()
         }
         lastHadAnyAccess = access.anyAccess
+        lastHadFullAccess = access.fullAccess
 
         let changedPids = everythingDirty ? nil : dirtyPids
         everythingDirty = false
@@ -587,9 +600,10 @@ final class WindowMonitor {
             elementsEqual: { CFEqual($0, $1) }
         )
 
+        let previousWindows = app.windows
         app.windows = reconciled.map { entry in
             let element = entry.element
-            let known = entry.cachedID.flatMap { id in app.windows.first(where: { $0.snapshot.id == id }) }
+            let known = entry.cachedID.flatMap { id in previousWindows.first(where: { $0.snapshot.id == id }) }
             let id: Int
             if let cachedID = entry.cachedID {
                 id = cachedID
@@ -619,6 +633,16 @@ final class WindowMonitor {
             let canOverlap = !window.minimized && !window.fullscreen
             let overlap = canOverlap ? clearReservedSpace(element, pid: pid, previous: known?.overlap, layout: layout) : nil
             return TrackedWindow(element: element, snapshot: window, overlap: overlap, observedWindow: observedWindow)
+        }
+        if let observer = app.observer {
+            for old in previousWindows where old.observedWindow {
+                let retained = app.windows.contains { CFEqual($0.element, old.element) }
+                if !retained {
+                    for notification in Self.windowNotifications {
+                        AXObserverRemoveNotification(observer, old.element, notification as CFString)
+                    }
+                }
+            }
         }
         trackedApps[pid] = app
     }
@@ -659,7 +683,7 @@ final class WindowMonitor {
         previous: Overlap?,
         layout: DesktopLayout
     ) -> Overlap? {
-        guard let current = frame(of: element) else { return nil }
+        guard !layout.usableAreas.isEmpty, let current = frame(of: element) else { return nil }
         let index = layout.areaIndex(containing: current)
         let limit = layout.usableAreas[index].maxY
         let endsInReservedSpace = current.maxY > limit + 1 && current.maxY <= layout.displayBottoms[index] + 1
@@ -731,8 +755,22 @@ final class WindowMonitor {
         return AXObserverAddNotification(observer, element, notification as CFString, context) == .success
     }
 
+    private func resetObserverRetries() {
+        accessibilityQueue.async { [self] in
+            for pid in trackedApps.keys where trackedApps[pid]?.observer == nil {
+                trackedApps[pid]?.attachAttempts = 0
+            }
+        }
+    }
+
     private func untrack(_ pid: pid_t) {
-        if let observer = trackedApps.removeValue(forKey: pid)?.observer {
+        guard let app = trackedApps.removeValue(forKey: pid) else { return }
+        if let observer = app.observer {
+            for window in app.windows where window.observedWindow {
+                for notification in Self.windowNotifications {
+                    AXObserverRemoveNotification(observer, window.element, notification as CFString)
+                }
+            }
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
     }
@@ -750,22 +788,27 @@ final class WindowMonitor {
 
     private func frame(of element: AXUIElement) -> CGRect? {
         guard let positionValue = copyValue(element, kAXPositionAttribute),
-              let sizeValue = copyValue(element, kAXSizeAttribute) else { return nil }
+              CFGetTypeID(positionValue) == AXValueGetTypeID(),
+              let sizeValue = copyValue(element, kAXSizeAttribute),
+              CFGetTypeID(sizeValue) == AXValueGetTypeID() else { return nil }
         var frame = CGRect.zero
-        AXValueGetValue(positionValue as! AXValue, .cgPoint, &frame.origin)
-        AXValueGetValue(sizeValue as! AXValue, .cgSize, &frame.size)
+        guard AXValueGetValue(positionValue as! AXValue, .cgPoint, &frame.origin),
+              AXValueGetValue(sizeValue as! AXValue, .cgSize, &frame.size) else { return nil }
         return frame
     }
 
     private func setSize(_ element: AXUIElement, _ size: CGSize) {
         var size = size
-        set(element, kAXSizeAttribute, AXValueCreate(.cgSize, &size)!)
+        guard let value = AXValueCreate(.cgSize, &size) else { return }
+        set(element, kAXSizeAttribute, value)
     }
 
     private func move(_ element: AXUIElement, to frame: CGRect) {
         var origin = frame.origin
         setSize(element, frame.size)
-        set(element, kAXPositionAttribute, AXValueCreate(.cgPoint, &origin)!)
+        if let value = AXValueCreate(.cgPoint, &origin) {
+            set(element, kAXPositionAttribute, value)
+        }
         setSize(element, frame.size)
     }
 }

@@ -77,7 +77,7 @@ Click the QuickZsh icon in the menu bar to:
 - **Check for Updates...** to download and install new releases
 - **Quit QuickZsh**. It starts again when you open the app or next log in.
 
-Can't see it? If the menu bar hides itself, move the pointer to the top of the screen. A bar across the top, such as Rosé Pine's, can cover the icon, and macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
+Can't see it? If the menu bar hides itself, move the pointer to the top of the screen, and remember macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
 
 To hide the icon, set `menuBarIcon` in `shell.tsx`:
 

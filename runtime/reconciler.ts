@@ -101,7 +101,7 @@ const controls = new Map<string, { current: ControlHandler }>();
 const systemListeners = new Map<string, Set<(value: any) => void>>();
 const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
-const hotkeyHandlers = new Map<string, () => void>();
+const hotkeyHandlers = new Map<string, { owner: object; fn: () => void }[]>();
 let lastSentHotkeys = "";
 let menuBar: { menuBarIcon: boolean; themes: MenuBarTheme[]; windowManagers?: MenuBarTheme[] } = {
   menuBarIcon: true,
@@ -364,19 +364,29 @@ export function useCommand(command: string, intervalMs?: number) {
 
   const refresh = useCallback(async () => {
     running.current?.kill();
-    const child = Bun.spawn(["/bin/sh", "-c", command], { stdout: "pipe", stderr: "pipe" });
+    let child: ReturnType<typeof Bun.spawn>;
+    try {
+      child = Bun.spawn(["/bin/sh", "-c", command], { stdout: "pipe", stderr: "pipe" });
+    } catch {
+      running.current = null;
+      return;
+    }
     running.current = child;
-    const [stdout, stderr, exitCode] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    if (running.current !== child) return;
-    running.current = null;
-    setResult((previous) => {
-      const next = { stdout, stderr, exitCode, loading: false };
-      return shallowEqualRecord(previous, next) ? previous : next;
-    });
+    try {
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(child.stdout).text(),
+        new Response(child.stderr).text(),
+        child.exited,
+      ]);
+      if (running.current !== child) return;
+      running.current = null;
+      setResult((previous) => {
+        const next = { stdout, stderr, exitCode, loading: false };
+        return shallowEqualRecord(previous, next) ? previous : next;
+      });
+    } catch {
+      if (running.current === child) running.current = null;
+    }
   }, [command]);
 
   useEffect(() => {
@@ -412,9 +422,19 @@ export function useHotkeys(bindings: Record<string, () => void>) {
   latest.current = bindings;
   const hotkeys = Object.keys(bindings);
   useEffect(() => {
-    for (const hotkey of hotkeys) hotkeyHandlers.set(hotkey, () => latest.current[hotkey]?.());
+    for (const hotkey of hotkeys) {
+      const stack = hotkeyHandlers.get(hotkey) ?? [];
+      stack.push({ owner: latest, fn: () => latest.current[hotkey]?.() });
+      hotkeyHandlers.set(hotkey, stack);
+    }
     return () => {
-      for (const hotkey of hotkeys) hotkeyHandlers.delete(hotkey);
+      for (const hotkey of hotkeys) {
+        const stack = hotkeyHandlers.get(hotkey);
+        if (!stack) continue;
+        const remaining = stack.filter((entry) => entry.owner !== latest);
+        if (remaining.length > 0) hotkeyHandlers.set(hotkey, remaining);
+        else hotkeyHandlers.delete(hotkey);
+      }
     };
   }, [hotkeys.join(" ")]);
 }
@@ -1306,17 +1326,34 @@ function commit() {
         if (hook.pending) effects.push(hook);
       }
     } else {
-      for (let i = 0; i < instance.effects.length; i++) instance.effects[i]!.cleanup?.();
+      for (let i = 0; i < instance.effects.length; i++) {
+        try {
+          instance.effects[i]!.cleanup?.();
+        } catch (error) {
+          console.error(error);
+        }
+      }
       instances.delete(path);
     }
   }
-  for (let i = 0; i < effects.length; i++) effects[i]!.cleanup?.();
+  for (let i = 0; i < effects.length; i++) {
+    try {
+      effects[i]!.cleanup?.();
+    } catch (error) {
+      console.error(error);
+    }
+  }
   for (let i = 0; i < effects.length; i++) {
     const hook = effects[i]!;
     const { effect, deps } = hook.pending!;
     hook.pending = undefined;
     hook.deps = deps;
-    hook.cleanup = effect();
+    try {
+      hook.cleanup = effect();
+    } catch (error) {
+      hook.cleanup = undefined;
+      console.error(error);
+    }
   }
   syncSubscriptions();
   syncHotkeys();
@@ -1399,7 +1436,7 @@ export async function handleMessage(message: HostMessage) {
     handlers.get(message.handlerId!)?.(message.value);
   }
   if (message.type === "hotkey") {
-    hotkeyHandlers.get(message.hotkey!)?.();
+    hotkeyHandlers.get(message.hotkey!)?.at(-1)?.fn();
   }
   if (message.type === "system" && message.topic && message.data) {
     const payload = (message.data as Record<string, any>)[message.topic];

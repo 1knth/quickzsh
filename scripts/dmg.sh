@@ -12,7 +12,8 @@ mkdir -p "$BUN_DIR"
 download() {
   local url="$1" file="$2" checksum="$3"
   if [[ ! -f "$file" ]]; then
-    curl -fL --progress-bar -o "$file" "$url"
+    curl -fL --progress-bar -o "${file}.tmp" "$url"
+    mv "${file}.tmp" "$file"
   fi
   echo "${checksum}  ${file}" | shasum -a 256 -c -
 }

@@ -10,8 +10,8 @@ import {
   useClock,
   useFrontApp,
   useNetwork,
+  usePopup,
   useReservedBottom,
-  useState,
   useWindowManager,
   type Workspace,
 } from "quickzsh";
@@ -82,9 +82,7 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
   const audio = useAudio();
   const network = useNetwork();
   const { now } = useClock(60_000);
-  const [popup, setPopup] = useState<"arrange" | "controls" | null>(null);
-  const toggle = (next: "arrange" | "controls") => setPopup(popup === next ? null : next);
-  const close = () => setPopup(null);
+  const { open: popup, toggle, close } = usePopup<"arrange" | "controls">();
 
   const connector = wm.id ? getWindowManager(wm.id) : null;
   const canSetLayout = Boolean(connector?.setLayout);
@@ -231,9 +229,9 @@ export function WinterBar({ colors }: { colors: WinterColors }) {
         </Row>
       </Surface>
       {popup === "arrange" && canSetLayout && (
-        <ArrangeMenu marginY={HEIGHT + GAP * 2} colors={colors} onClose={close} />
+        <ArrangeMenu marginY={HEIGHT + GAP * 2} colors={colors} onClose={() => close("arrange")} />
       )}
-      {popup === "controls" && <ControlCenter marginY={HEIGHT + GAP * 2} colors={colors} onClose={close} />}
+      {popup === "controls" && <ControlCenter marginY={HEIGHT + GAP * 2} colors={colors} onClose={() => close("controls")} />}
     </>
   );
 }

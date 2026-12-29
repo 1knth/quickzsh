@@ -12,7 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Buttons in the shipped themes open their own menus instead of System Settings: apps with search, Wi-Fi, sound, battery, system, calendar, Bluetooth and power. Right-click an app in the Windows themes for its windows, hide and quit.
 - More values for your own widgets: `useInstalledApps`, `useBusyApps`, `useBluetooth`, `useBatteryHealth` and `useNetworkAddresses`. `useTextInput` lets people type into a widget, `usePopup` keeps track of which popup is open, and `power()` sleeps, restarts or shuts down. See [Hooks](docs/REFERENCE.md#hooks).
 - The menus are plain files in each theme's `components/menus/` folder, ready to edit or copy.
-- `useReservedSpace({ top, bottom, left })` keeps windows clear of bars on other edges. With Ring, windows now leave room for the Gruvbox bar.
+- `useReservedSpace({ top, bottom, left, right })` keeps windows clear of bars on any edge. With Ring, windows now leave room for the Gruvbox bar.
 - `useHotkeys` accepts `delete`.
 
 ### Changed
@@ -21,6 +21,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 - **Home** and **Float** no longer come with quickzsh. If you already have them, they stay in your `themes/` folder and keep working. Delete `themes/home` and `themes/float` to remove them from the picker.
+
+### Fixed
+- In-app updates from the menu bar no longer stall during LaunchAgent shutdown before swapping `/Applications/QuickZsh.app`.
+- Quitting QuickZsh now flushes window manager space cleanup so Ring and yabai no longer leave an empty bar gap behind.
+- Upgrading from per-app to All Applications Accessibility on macOS 27.3+ now attaches window observers to already-running apps without restarting QuickZsh.
+- Dragging or resizing a widget on a multi-display setup stays on its own display instead of jumping to the display with the focused app.
+- Battery health reads macOS 27.3+ inline `BatteryData` entries cleanly instead of showing `NaN%`, and desktop Macs no longer see a battery tile in Windows 10 or an empty Display card in Control Center.
+- Broken `.app` symlinks no longer crash app search, fast typing and overlapping popups keep their hotkeys intact, and 1-click menu switching works in Winter 2017 and Workspace dock.
 
 ## 0.5.0 - 2026-12-28
 

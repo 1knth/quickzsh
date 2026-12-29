@@ -11,10 +11,19 @@ export interface App {
   active: boolean;
 }
 
+function decodePath(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+}
+
 function readDockApps(): string[] {
   const dock = Bun.spawnSync(["defaults", "read", "com.apple.dock", "persistent-apps"]).stdout.toString();
   const urls = [...dock.matchAll(/"_CFURLString" = "file:\/\/([^"]+?)\/?";/g)];
-  return [FINDER, ...urls.map(([, path]) => decodeURIComponent(path!))].filter((path) => existsSync(path));
+  const decoded = urls.map(([, path]) => decodePath(path!)).filter((path): path is string => path !== null);
+  return [...new Set([FINDER, ...decoded])].filter((path) => existsSync(path));
 }
 
 export function useApps(): App[] {

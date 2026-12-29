@@ -51,7 +51,7 @@ function Progress({ track, onSeek }: { track: MediaTrack; onSeek: (positionMs: n
           key={index}
           width={WAVE_STEP}
           height={WAVE_HEIGHT}
-          onClick={() => onSeek((index / WAVE.length) * track.durationMs)}
+          onClick={track.durationMs > 0 ? () => onSeek((index / WAVE.length) * track.durationMs) : undefined}
         >
           <Box
             width={3}

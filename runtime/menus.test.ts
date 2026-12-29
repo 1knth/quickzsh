@@ -1,9 +1,12 @@
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, expect, spyOn, test } from "bun:test";
 import { AppsMenu, searchApps } from "../examples/themes/gruvbox/components/menus/AppsMenu";
 import { CalendarMenu } from "../examples/themes/gruvbox/components/menus/CalendarMenu";
 import type { MenuStyle } from "../examples/themes/gruvbox/components/menus/Menu";
-import { readBluetooth, readBusyApps } from "./hooks";
-import { handleMessage, render, Surface, unmount, type RuntimeMessage, type UINode } from "./index";
+import { readBatteryHealth, readBluetooth, readBusyApps, readInstalledApps } from "./hooks";
+import { handleMessage, render, Surface, unmount, useHotkeys, useState, useTextInput, type RuntimeMessage, type UINode } from "./index";
 import { jsx, type ComponentFn } from "./jsx-runtime";
 
 const style: MenuStyle = {
@@ -136,4 +139,88 @@ test("the calendar moves between months and back to today", async () => {
   expect(title()).not.toBe(today);
   await click((child) => child.text === "Today");
   expect(title()).toBe(today);
+});
+
+test("battery health parses macOS 27.3 inline BatteryData and returns null when incomplete", () => {
+  const inline = `"CycleCount" = 512\n"BatteryData" = {"AppleRawMaxCapacity"=5149,"DesignCapacity"=6075}`;
+  expect(readBatteryHealth(inline)).toEqual({ percent: 85, cycles: 512 });
+  expect(readBatteryHealth(`"CycleCount" = 10`)).toBeNull();
+  expect(readBatteryHealth(`"CycleCount" = 10\n"AppleRawMaxCapacity" = 500\n"DesignCapacity" = 0`)).toBeNull();
+});
+
+test("bluetooth handles invalid output and right-earbud battery", () => {
+  expect(readBluetooth("not json")).toBeNull();
+  expect(readBluetooth("{}")).toBeNull();
+  const report = {
+    SPBluetoothDataType: [
+      {
+        controller_properties: { controller_state: "attrib_on" },
+        device_connected: [{ Pods: { device_minorType: "Headphones", device_batteryLevelRight: "75%" } }],
+      },
+    ],
+  };
+  expect(readBluetooth(JSON.stringify(report))).toEqual({
+    on: true,
+    devices: [{ name: "Pods", kind: "Headphones", connected: true, battery: "75%" }],
+  });
+});
+
+test("installed apps skips broken symlinks and deduplicates resolved bundles", () => {
+  const dir = mkdtempSync(join(tmpdir(), "quickzsh-apps-"));
+  try {
+    const realApp = join(dir, "Real.app");
+    mkdirSync(realApp);
+    symlinkSync(realApp, join(dir, "Alias.app"));
+    symlinkSync(join(dir, "Missing.app"), join(dir, "Broken.app"));
+    const apps = readInstalledApps([dir]).filter((app) => app.name !== "Finder");
+    expect(apps).toHaveLength(1);
+    expect(apps[0]!.path).toEndWith("/Real.app");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("batched keystrokes do not drop characters in useTextInput", async () => {
+  let latest = "";
+  function Input() {
+    const [text, setText] = useState("");
+    latest = text;
+    useTextInput(text, setText);
+    return jsx(Surface, { id: "input" });
+  }
+  render(jsx(Input, {}), () => {});
+  await flush();
+  await handleMessage({ type: "hotkey", hotkey: "a" });
+  await handleMessage({ type: "hotkey", hotkey: "b" });
+  await handleMessage({ type: "hotkey", hotkey: "c" });
+  await flush();
+  expect(latest).toBe("abc");
+});
+
+test("closing an overlay restores underlying useHotkeys handlers", async () => {
+  let baseHits = 0;
+  let overlayHits = 0;
+  let setOpen!: (next: boolean) => void;
+  function Overlay() {
+    useHotkeys({ escape: () => overlayHits++ });
+    return null;
+  }
+  function Root() {
+    const [open, updateOpen] = useState(false);
+    setOpen = updateOpen;
+    useHotkeys({ escape: () => baseHits++ });
+    return jsx(Surface, { id: "root", children: open ? jsx(Overlay, {}) : null });
+  }
+  render(jsx(Root, {}), () => {});
+  await flush();
+  await press("escape");
+  expect([baseHits, overlayHits]).toEqual([1, 0]);
+  setOpen(true);
+  await flush();
+  await press("escape");
+  expect([baseHits, overlayHits]).toEqual([1, 1]);
+  setOpen(false);
+  await flush();
+  await press("escape");
+  expect([baseHits, overlayHits]).toEqual([2, 1]);
 });

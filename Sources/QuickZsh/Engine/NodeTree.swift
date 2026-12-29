@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import os
 
 enum NodeType: String, Codable {
     case box
@@ -221,7 +222,7 @@ final class UINode: Equatable {
 
     var children: [UINode]?
 
-    private static var nextOwnVersion: UInt64 = 1
+    private static let versionLock = OSAllocatedUnfairLock(initialState: UInt64(1))
 
     var ownVersion: UInt64
     var cachedMeasureScale: CGFloat = 0
@@ -235,8 +236,11 @@ final class UINode: Equatable {
         if let ownVersion {
             self.ownVersion = ownVersion
         } else {
-            self.ownVersion = Self.nextOwnVersion
-            Self.nextOwnVersion &+= 1
+            self.ownVersion = Self.versionLock.withLock { next in
+                let value = next
+                next &+= 1
+                return value
+            }
         }
     }
 
@@ -1022,7 +1026,12 @@ struct FastRuntimeDecoder {
     }
 
     private mutating func parseInt() throws -> Int {
-        Int(try parseDouble())
+        let start = idx
+        let value = try parseDouble()
+        guard value.isFinite, value >= Double(Int.min), value < Double(Int.max) else {
+            throw FastJSONError.invalidNumber(start)
+        }
+        return Int(value)
     }
 
     private mutating func skipValue() throws {
@@ -1677,7 +1686,11 @@ struct FastRuntimeDecoder {
             else if sliceEquals(key, "windowManagers") { windowManagers = try parseMenuBarThemes() }
             else if sliceEquals(key, "fullscreen") { fullscreen = try parseBool() }
             else if sliceEquals(key, "action") { action = try parseString() }
-            else if sliceEquals(key, "pid") { pid = pid_t(try parseInt()) }
+            else if sliceEquals(key, "pid") {
+                let raw = try parseInt()
+                guard let parsed = pid_t(exactly: raw) else { throw FastJSONError.invalidNumber(idx) }
+                pid = parsed
+            }
             else if sliceEquals(key, "windowId") { windowId = try parseInt() }
             else if sliceEquals(key, "frame") { frame = try parseDoubleArray() }
             else if sliceEquals(key, "control") { control = try parseString() }

@@ -29,7 +29,12 @@ final class SystemControls {
     private var lastSnapshot: ControlsSnapshot?
     private var awakeAssertion: IOPMAssertionID?
 
+    deinit {
+        stop()
+    }
+
     func start() {
+        timer?.cancel()
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now(), repeating: 2)
         timer.setEventHandler { [weak self] in self?.refresh() }
@@ -40,7 +45,12 @@ final class SystemControls {
     func stop() {
         timer?.cancel()
         timer = nil
-        queue.async { self.lastSnapshot = nil }
+        queue.async { [self] in
+            pendingRefresh?.cancel()
+            pendingRefresh = nil
+            lastSnapshot = nil
+            setKeepAwake(false)
+        }
     }
 
     func perform(_ command: ControlCommand) {
@@ -94,6 +104,7 @@ final class SystemControls {
         case "keyboardBrightness":
             guard let keyboard, let id = keyboardId() else { return }
             let selector = NSSelectorFromString("setBrightness:forKeyboard:")
+            guard keyboard.responds(to: selector) else { return }
             _ = unsafeBitCast(keyboard.method(for: selector), to: WriteKeyboard.self)(keyboard, selector, fraction, id)
         case "nightShift":
             if let nightShift { writeFlag(nightShift, on) }
@@ -110,6 +121,7 @@ final class SystemControls {
         case "inputVolume":
             AudioDevices.setVolume(fraction, of: AudioDevices.current(.input), scope: .input)
         case "output":
+            guard command.value.isFinite, command.value >= 0, command.value <= Double(UInt32.max) else { return }
             AudioDevices.selectOutput(AudioDeviceID(command.value))
         default:
             break
@@ -139,6 +151,7 @@ final class SystemControls {
     private func readKeyboardBrightness() -> Int? {
         guard let keyboard, let id = keyboardId() else { return nil }
         let selector = NSSelectorFromString("brightnessForKeyboard:")
+        guard keyboard.responds(to: selector) else { return nil }
         let value = unsafeBitCast(keyboard.method(for: selector), to: ReadKeyboard.self)(keyboard, selector, id)
         return Int((value * 100).rounded())
     }
@@ -146,7 +159,7 @@ final class SystemControls {
     private func readNightShift() -> Bool? {
         let selector = NSSelectorFromString("getBlueLightStatus:")
         guard let nightShift, nightShift.responds(to: selector) else { return nil }
-        var status = [UInt8](repeating: 0, count: 64)
+        var status = [UInt8](repeating: 0, count: 256)
         let read = unsafeBitCast(nightShift.method(for: selector), to: ReadStatus.self)
         guard read(nightShift, selector, &status) else { return nil }
         let enabledOffset = 1

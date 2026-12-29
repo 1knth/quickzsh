@@ -75,6 +75,9 @@ if [[ -z "$SIGN_IDENTITY" ]]; then
 fi
 
 xattr -cr "$APP_STAGE" 2>/dev/null || true
+if [[ -f "${APP_STAGE}/Contents/MacOS/bun" ]]; then
+  codesign --force --sign "$SIGN_IDENTITY" "${APP_STAGE}/Contents/MacOS/bun"
+fi
 codesign --force --sign "$SIGN_IDENTITY" "${APP_STAGE}/Contents/Frameworks/MediaRemoteAdapter.framework"
 codesign --force --sign "$SIGN_IDENTITY" "$APP_STAGE"
 codesign --verify --deep --strict "$APP_STAGE"

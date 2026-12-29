@@ -68,7 +68,7 @@
 | [`Sources/QuickZsh/Engine/RuntimeBridge.swift`](../Sources/QuickZsh/Engine/RuntimeBridge.swift) | Spawns and supervises the Bun worker (`--tsconfig-override`, exponential backoff restart up to 5 s, resets subscriptions on reload) and streams NDJSON messages. |
 | [`Sources/QuickZsh/Engine/ShellHost.swift`](../Sources/QuickZsh/Engine/ShellHost.swift) | Reconciles mounted surfaces across commits/patches, manages Edit Layout and error toasts, and routes `quickzsh ctl` commands with a 1.5 s reply timeout. |
 | [`Sources/QuickZsh/Services/SystemMonitor.swift`](../Sources/QuickZsh/Services/SystemMonitor.swift) | Lazy native OS/hardware monitors (`frontApp`, `battery`, `system`, `screen`, `disk`, `network`, `audio`, `appearance`, `windows`, `controls`). |
-| [`Sources/QuickZsh/Services/SystemControls.swift`](../Sources/QuickZsh/Services/SystemControls.swift) | Reads and changes display, Wi-Fi, sound and power settings for `useControls()`, without needing a macOS permission. |
+| [`Sources/QuickZsh/Services/SystemControls.swift`](../Sources/QuickZsh/Services/SystemControls.swift) | Reads and changes display, Wi-Fi, sound and keep-awake settings for `useControls()`, without needing a macOS permission. |
 | [`Sources/QuickZsh/Services/WindowMonitor.swift`](../Sources/QuickZsh/Services/WindowMonitor.swift) | Other apps' windows through Accessibility: the list for `useWindows()`, window and app actions, and keeping windows clear of `reserveSpace` bars. |
 
 ## Wire Protocol
