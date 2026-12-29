@@ -178,7 +178,7 @@ These functions change system settings without asking for a macOS permission:
 
 `power(action)` takes `"screen-off"`, `"sleep"`, `"log-out"`, `"restart"` or `"shut-down"`. The last three send an Apple Event to `loginwindow`, so macOS prompts for Automation permission the first time and asks to confirm.
 
-A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off, unmount every `useControls()` caller, or quit QuickZsh.
+A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off or QuickZsh quits.
 
 `useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you grant QuickZsh full Accessibility permission (on macOS 27.3+, **All Applications**), `trusted` is `false` (under a per-app grant, only granted apps populate `windows`).
 

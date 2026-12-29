@@ -30,7 +30,11 @@ final class SystemControls {
     private var awakeAssertion: IOPMAssertionID?
 
     deinit {
-        stop()
+        timer?.cancel()
+        pendingRefresh?.cancel()
+        if let awakeAssertion {
+            IOPMAssertionRelease(awakeAssertion)
+        }
     }
 
     func start() {
@@ -45,11 +49,23 @@ final class SystemControls {
     func stop() {
         timer?.cancel()
         timer = nil
-        queue.async { [self] in
-            pendingRefresh?.cancel()
-            pendingRefresh = nil
-            lastSnapshot = nil
-            setKeepAwake(false)
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.pendingRefresh?.cancel()
+            self.pendingRefresh = nil
+            self.lastSnapshot = nil
+        }
+    }
+
+    func shutdown() {
+        timer?.cancel()
+        timer = nil
+        queue.async { [weak self] in
+            guard let self else { return }
+            self.pendingRefresh?.cancel()
+            self.pendingRefresh = nil
+            self.lastSnapshot = nil
+            self.setKeepAwake(false)
         }
     }
 

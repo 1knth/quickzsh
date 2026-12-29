@@ -269,7 +269,7 @@ class RingConnector implements WindowManagerConnector {
   private lastScrollMs = 0;
   private space: { top: number; bottom: number; left: number; right: number } | null = null;
   private canReserve = true;
-  private pendingReserveCommand = false;
+  private pendingRunCommands: boolean[] = [];
   private sentSpaceCommand = "";
   private updateScheduled = false;
   private workspaceWindows = new Map<string, WorkspaceWindow[]>();
@@ -319,7 +319,6 @@ class RingConnector implements WindowManagerConnector {
       : `gaps top all set ${top}; gaps bottom all set ${bottom}`;
     if (command === this.sentSpaceCommand) return;
     this.sentSpaceCommand = command;
-    this.pendingReserveCommand = this.canReserve;
     this.send(RUN_COMMAND, command);
   }
 
@@ -337,7 +336,7 @@ class RingConnector implements WindowManagerConnector {
     this.buffer = Buffer.alloc(0);
     this.sentSpaceCommand = "";
     this.canReserve = true;
-    this.pendingReserveCommand = false;
+    this.pendingRunCommands = [];
     this.treePending = false;
     this.treeStale = false;
   }
@@ -365,6 +364,7 @@ class RingConnector implements WindowManagerConnector {
     if (!this.socket) return;
     try {
       this.socket.write(encodeFrame(type, payload));
+      if (type === RUN_COMMAND) this.pendingRunCommands.push(payload.startsWith("reserve "));
     } catch {
       this.scheduleReconnect();
     }
@@ -403,12 +403,10 @@ class RingConnector implements WindowManagerConnector {
       return;
     }
     if (type === RUN_COMMAND && Array.isArray(data)) {
-      if (this.pendingReserveCommand) {
-        this.pendingReserveCommand = false;
-        if (this.canReserve && data[0]?.parse_error) {
-          this.canReserve = false;
-          this.sendSpace();
-        }
+      const wasReserve = this.pendingRunCommands.shift() ?? false;
+      if (wasReserve && this.canReserve && data[0]?.parse_error) {
+        this.canReserve = false;
+        this.sendSpace();
       }
     } else if (type === GET_WORKSPACES && Array.isArray(data)) {
       const entries: { output: string; monitor: number; number: number; agent: boolean; workspace: Workspace }[] = [];

@@ -92,7 +92,7 @@ final class SystemMonitor {
         stopNetwork()
         stopAudio()
         stopAppearance()
-        controls.stop()
+        controls.shutdown()
         windowMonitor.publishesUpdates = false
         windowMonitor.reservedBottom = ReservedBottom()
     }

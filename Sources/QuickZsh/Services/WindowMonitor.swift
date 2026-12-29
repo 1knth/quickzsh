@@ -121,7 +121,15 @@ final class WindowMonitor {
     private var nextWindowID = 1
 
     deinit {
-        stop()
+        for observer in workspaceObservers {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+        }
+        if let accessObserver {
+            DistributedNotificationCenter.default().removeObserver(accessObserver)
+        }
+        for pid in Array(trackedApps.keys) {
+            untrack(pid)
+        }
     }
 
     private func startOrStop() {

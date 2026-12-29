@@ -339,7 +339,7 @@ export function useReservedSpace({
       const remaining = aggregateReservedSpace();
       wm.setSpace(remaining.top, remaining.bottom, remaining.left, remaining.right);
     };
-  }, [top, bottom, left, right, wm.id, wm.connected]);
+  }, [top, bottom, left, right, wm.id]);
   return bottom > 0 && !(wm.connected && Boolean(connector?.setSpace));
 }
 

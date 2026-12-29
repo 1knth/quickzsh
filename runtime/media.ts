@@ -177,7 +177,7 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
         setFailed(true);
         return;
       }
-      restarts = Date.now() - startedAt > 10_000 ? 0 : restarts + 1;
+      restarts = Date.now() - startedAt > 10_000 ? 1 : restarts + 1;
       if (restarts > 5) {
         setFailed(true);
         return;

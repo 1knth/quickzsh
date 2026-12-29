@@ -70,8 +70,7 @@ final class RuntimeBridge {
         stdoutPipe = nil
 
         if let proc, proc.isRunning {
-            let encoder = JSONEncoder()
-            DispatchQueue.global(qos: .userInitiated).async {
+            writeQueue.async { [encoder] in
                 if var data = try? encoder.encode(HostMessage(type: "shutdown")) {
                     data.append(0x0A)
                     try? inPipe?.fileHandleForWriting.write(contentsOf: data)
@@ -111,17 +110,14 @@ final class RuntimeBridge {
         onFullscreen?(false)
 
         if let oldProc, oldProc.isRunning {
-            DispatchQueue.global(qos: .utility).async {
-                let encoder = JSONEncoder()
+            writeQueue.async { [encoder] in
                 if var data = try? encoder.encode(HostMessage(type: "shutdown")) {
                     data.append(0x0A)
                     try? oldInPipe?.fileHandleForWriting.write(contentsOf: data)
                 }
                 try? oldInPipe?.fileHandleForWriting.close()
-                let deadline = Date().addingTimeInterval(0.3)
-                while oldProc.isRunning && Date() < deadline {
-                    usleep(5_000)
-                }
+            }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.3) {
                 if oldProc.isRunning {
                     oldProc.terminate()
                 }

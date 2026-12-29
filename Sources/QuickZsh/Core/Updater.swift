@@ -306,7 +306,9 @@ final class Updater {
                         )
                         prepareQuit()
                         if useLaunchAgent {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { exit(0) }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+                                if !ServiceManager.isServiceLoaded() { exit(0) }
+                            }
                         } else {
                             exit(0)
                         }
