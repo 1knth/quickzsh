@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { MenuBarTheme } from "../protocol";
-import { setMenuBar, setWindowManagerFullscreen, useControl, useEffect, useState } from "../reconciler";
+import { setMenuBar, setWindowManagerFullscreen, useControl, useEffect, useRef, useState } from "../reconciler";
 import { aerospaceConnector } from "./aerospace";
 import {
   createWindowManager,
@@ -276,7 +276,7 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
     name: connector?.name ?? null,
     focusWorkspace: (name) => connector?.focusWorkspace(name),
     cycleWorkspace: (deltaY) => connector?.cycleWorkspace?.(deltaY),
-    setSpace: (top, bottom) => connector?.setSpace?.(top, bottom),
+    setSpace: (top, bottom, left, right) => connector?.setSpace?.(top, bottom, left, right),
     leaveMode: () => connector?.leaveMode?.(),
     focusTab: (tabId) => connector?.focusTab?.(tabId),
     cycleTab: (deltaY) => connector?.cycleTab?.(deltaY),
@@ -286,14 +286,61 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
   };
 }
 
+const reservedSpaces = new Map<object, { top: number; bottom: number; left: number; right: number }>();
+
+function aggregateReservedSpace() {
+  let top = 0;
+  let bottom = 0;
+  let left = 0;
+  let right = 0;
+  for (const space of reservedSpaces.values()) {
+    top = Math.max(top, space.top);
+    bottom = Math.max(bottom, space.bottom);
+    left = Math.max(left, space.left);
+    right = Math.max(right, space.right);
+  }
+  return { top, bottom, left, right };
+}
+
+export async function flushWindowManagerSpaces(timeoutMs = 400): Promise<void> {
+  const flushes: Promise<void>[] = [];
+  for (const connector of listWindowManagers()) {
+    const result = connector.flushSpace?.();
+    if (result) flushes.push(result.catch(() => {}));
+  }
+  if (flushes.length === 0) return;
+  await Promise.race([Promise.all(flushes), Bun.sleep(timeoutMs)]);
+}
+
 export function useReservedBottom(height: number): boolean {
+  return useReservedSpace({ bottom: height });
+}
+
+export function useReservedSpace({
+  top = 0,
+  bottom = 0,
+  left = 0,
+  right = 0,
+}: {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+}) {
   const wm = useWindowManager();
   const connector = getWindowManager();
+  const owner = useRef({});
   useEffect(() => {
-    wm.setSpace(0, height);
-    return () => wm.setSpace(0, 0);
-  }, [height, wm.id]);
-  return !(wm.connected && Boolean(connector?.setSpace));
+    reservedSpaces.set(owner.current, { top, bottom, left, right });
+    const next = aggregateReservedSpace();
+    wm.setSpace(next.top, next.bottom, next.left, next.right);
+    return () => {
+      reservedSpaces.delete(owner.current);
+      const remaining = aggregateReservedSpace();
+      wm.setSpace(remaining.top, remaining.bottom, remaining.left, remaining.right);
+    };
+  }, [top, bottom, left, right, wm.id]);
+  return bottom > 0 && !(wm.connected && Boolean(connector?.setSpace));
 }
 
 export { aerospaceConnector, createAeroSpaceConnector, type AeroSpaceConnectorOptions } from "./aerospace";

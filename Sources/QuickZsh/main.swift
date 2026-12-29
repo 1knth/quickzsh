@@ -560,9 +560,6 @@ func runServiceCommand(_ subArgs: [String]) -> Int32 {
 func runDaemon(explicitEntry: String?) -> Never {
     signal(SIGPIPE, SIG_IGN)
     signal(SIGHUP, SIG_IGN)
-    for fd: Int32 in 3..<64 {
-        close(fd)
-    }
     guard let lockFD = ControlServer.acquireInstanceLock() else {
         fputs("quickzsh is already running. Use 'quickzsh restart' or 'quickzsh stop'.\n", stderr)
         exit(1)

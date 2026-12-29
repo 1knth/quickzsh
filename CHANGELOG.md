@@ -4,6 +4,30 @@ All notable user-facing changes to `quickzsh` are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+- Four themes: **Windows 10** (Start menu with live tiles), **Windows 11** (frosted taskbar with quick settings), **Gruvbox** (vertical bar with gauges and a music card) and **Rosé Pine** (glass pills and a dashboard). Open or close each one's panel with `quickzsh ctl windows-10`, `windows-11`, `gruvbox` or `rose-pine`. The weather tile shows San Francisco until you change `weather` in `themes/windows-10/index.tsx`.
+- The notch island now comes with **Taskbar** and **Workspace dock** too.
+- Buttons in the shipped themes open their own menus instead of System Settings: apps with search, Wi-Fi, sound, battery, system, calendar, Bluetooth and power. Right-click an app in the Windows themes for its windows, hide and quit.
+- More values and actions for your own widgets: `useInstalledApps`, `useBusyApps`, `useBluetooth`, `useBatteryHealth` and `useNetworkAddresses`, plus `useTextInput` for typing into popups, `usePopup` for tracking the open popup, and `power()` for screen-off, sleep, log-out, restart and shut-down. See [Hooks](docs/REFERENCE.md#hooks).
+- Theme menus live as plain files in each theme's `components/menus/` folder, ready to edit or copy.
+- `useReservedSpace({ top, bottom, left, right })` keeps windows clear of bars on any edge (all four sides with Ring; top and bottom with yabai). With Ring, windows now leave room for the Gruvbox vertical bar.
+- `useHotkeys` accepts `delete` and `forward-delete`, and multiple mounted components can register different shortcuts at the same time.
+
+### Changed
+- New installs start on **Taskbar** instead of Home, and the welcome guide recordings match the current seven themes.
+- With one menu open, clicking another button switches to it in one click across all shipped themes.
+
+### Removed
+- **Home** and **Float** no longer come with quickzsh. If you already have them, they stay in your `themes/` folder and keep working. Delete `themes/home` and `themes/float` to remove them from the picker.
+
+### Fixed
+- **In-app and CLI updater stability:** Menu bar updates no longer deadlock during LaunchAgent shutdown, wait safely for `launchd` unload/re-bootstrap (with 3 s bootstrap retries and clean single-pass shutdown), reject symlinked `.app` bundles inside DMGs, and sign the bundled `bun` binary so `codesign --verify --strict --deep` succeeds on release DMGs.
+- **macOS 27.3+ compatibility:** Upgrading from per-app to All Applications Accessibility attaches window observers to already-running apps without restarting QuickZsh; `MenuBarGuard` recognizes `MenuBarAgent` alongside Control Center; and `useBatteryHealth` parses inline `BatteryData` cleanly instead of showing `NaN%`.
+- **Window manager & display stability:** Quitting QuickZsh flushes window manager space cleanup so Ring and yabai no longer leave an empty bar gap; dragging or resizing a widget on a multi-display setup stays on its own display; and multiple bars reserving space aggregate cleanly.
+- **Host & runtime reliability:** Fixed pipe read blocking and shutdown races in `RuntimeBridge`, `Keep Awake` stays active after closing its popup, `useBluetooth` parses right-earbud battery and invalid JSON safely, broken `.app` symlinks no longer crash app search, fast typing preserves keystrokes, and desktop Macs no longer see a battery tile in Windows 10 or an empty Display card in Control Center.
+
 ## 0.5.0 - 2026-12-28
 
 ### Added

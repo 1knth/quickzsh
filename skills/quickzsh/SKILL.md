@@ -35,13 +35,14 @@ To undo a new theme or widget, delete its file or folder.
 ### Performance
 - Use `useClock(60_000)` when a clock only shows hours and minutes; use `useClock(1000)` only when showing seconds (or `useClock(showSeconds ? 1000 : 60_000)`).
 - Pause inactive timers with `useInterval(fn, active ? ms : null)` instead of returning early inside a running interval.
-- Keep polling or helper hooks (`useControls`, `useSystemStats`, `useDisk`, `useMedia`) inside the popover or small child component that displays them, so native monitors and helper processes only run while mounted and fast updates don't re-render the whole bar.
-- Prefer built-in hooks (`useControls`, `useAudio`, `useBattery`, `useNetwork`, `useFrontApp`, `useWindows`, `useMedia`) over shelling out with `useCommand`. When using `useCommand`, omit `intervalMs` for one-shot commands or pick a slow cadence.
+- Keep polling or helper hooks (`useControls`, `useSystemStats`, `useDisk`, `useMedia`, `useBluetooth`, `useBusyApps`, `useNetworkAddresses`, `useBatteryHealth`) inside the popover or small child component that displays them, so native monitors and helper processes only run while mounted and fast updates don't re-render the whole bar.
+- Prefer built-in native hooks (`useControls`, `useAudio`, `useBattery`, `useNetwork`, `useFrontApp`, `useWindows`, `useMedia`) and actions (`setSwitch`, `setLevel`, `setAudioOutput`, `power`) over shelling out with `useCommand`. When the user asks for extra macOS data not covered by a built-in hook, query the CLI tool directly with `useCommand` (omit `intervalMs` for one-shot commands or pick a slow cadence). Note that macOS gates Wi-Fi SSID behind Location Services, so `useNetwork` and `useControls` intentionally omit it.
 - Use `hover` and `press` props (or CSS `:hover` / `:active`) for visual hover styles instead of `useState`, so transitions animate natively with no JS re-render.
 
 ### Structure and readability
 - For multi-part themes, put the palette (`colors`), optional `summary`, and root component in `themes/<name>/index.tsx`, and split each surface or popover into its own small file under `components/`. Do not add a hand-coded `preview` export unless asked; picker thumbnails are captured automatically.
-- Name shared layout constants (`HEIGHT`, `GAP`, `PADDING`) at the top of a file so bar height, inner `Row` height, and `useReservedBottom(...)` stay in sync.
+- For app search or other typing, use `useTextInput(text, setText)` inside a popup, and `usePopup()` to track which popup is open. Working menus to copy are in `themes/*/components/menus/`.
+- Name shared layout constants (`HEIGHT`, `GAP`, `PADDING`) at the top of a file so bar height, inner `Row` height, and `useReservedBottom(...)` / `useReservedSpace({ top, bottom, left, right })` stay in sync.
 - Keep JSX flat with small local helper components and early returns, give mapped items stable `key`s (name, id, or pid rather than index), and add `tabular` to `Text` showing changing numbers.
 
 ## Reference

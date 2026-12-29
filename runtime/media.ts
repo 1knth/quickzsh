@@ -81,12 +81,16 @@ function saveArtwork(base64: string): string {
   const name = Bun.hash(base64).toString(36);
   const file = join(ARTWORK_DIR, name);
   if (!existsSync(file)) {
-    mkdirSync(ARTWORK_DIR, { recursive: true, mode: 0o700 });
-    const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, Buffer.from(base64, "base64"));
-    renameSync(temp, file);
-    for (const entry of readdirSync(ARTWORK_DIR)) {
-      if (entry !== name) rmSync(join(ARTWORK_DIR, entry), { force: true });
+    try {
+      mkdirSync(ARTWORK_DIR, { recursive: true, mode: 0o700 });
+      const temp = `${file}.${process.pid}.tmp`;
+      writeFileSync(temp, Buffer.from(base64, "base64"));
+      renameSync(temp, file);
+      for (const entry of readdirSync(ARTWORK_DIR)) {
+        if (entry !== name && !entry.endsWith(".tmp")) rmSync(join(ARTWORK_DIR, entry), { force: true });
+      }
+    } catch {
+      return "";
     }
   }
   return file;
@@ -110,8 +114,12 @@ function toTrack(payload?: MediaPayload | null): MediaTrack | null {
 }
 
 function readSetting(file: string): MediaSetting {
-  if (!existsSync(file)) return "ask";
-  return readFileSync(file, "utf8").trim() === "on" ? "on" : "off";
+  try {
+    if (!existsSync(file)) return "ask";
+    return readFileSync(file, "utf8").trim() === "on" ? "on" : "off";
+  } catch {
+    return "ask";
+  }
 }
 
 export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: boolean; paths?: MediaPaths } = {}) {
@@ -129,12 +137,14 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
     let stopped = false;
     let stream: ReturnType<typeof startStream> | undefined;
     let restart: ReturnType<typeof setTimeout> | undefined;
+    let restarts = 0;
 
     const startStream = () =>
       Bun.spawn([...helper, "stream", "--no-diff", "--debounce=150"], { stdout: "pipe", stderr: "ignore" });
 
     const follow = async () => {
       stream = startStream();
+      const startedAt = Date.now();
       const decoder = new TextDecoder();
       let reported = false;
       let unfinishedLine = "";
@@ -143,7 +153,12 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
         unfinishedLine = lines.pop()!;
         for (const line of lines) {
           if (!line.trim()) continue;
-          const { payload } = JSON.parse(line) as { payload?: MediaPayload | null };
+          let payload: MediaPayload | null | undefined;
+          try {
+            payload = (JSON.parse(line) as { payload?: MediaPayload | null }).payload;
+          } catch {
+            continue;
+          }
           if (stopped) return;
           reported = true;
           const nextTrack = toTrack(payload);
@@ -158,8 +173,16 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
       if (stopped) return;
       setTrack(null);
       setSupportedIds(null);
-      if (reported) restart = setTimeout(run, RESTART_DELAY_MS);
-      else setFailed(true);
+      if (!reported) {
+        setFailed(true);
+        return;
+      }
+      restarts = Date.now() - startedAt > 10_000 ? 1 : restarts + 1;
+      if (restarts > 5) {
+        setFailed(true);
+        return;
+      }
+      restart = setTimeout(run, RESTART_DELAY_MS * Math.min(8, 1 << (restarts - 1)));
     };
     const run = () => {
       follow().catch(() => {
@@ -180,12 +203,15 @@ export function useMedia({ enabled = true, paths = MEDIA_PATHS }: { enabled?: bo
   }, [running]);
 
   const save = (next: "on" | "off") => {
-    mkdirSync(dirname(paths.setting), { recursive: true });
-    writeFileSync(paths.setting, next);
+    try {
+      mkdirSync(dirname(paths.setting), { recursive: true });
+      writeFileSync(paths.setting, next);
+    } catch {}
     setSetting(next);
     setFailed(false);
   };
   const send = (...args: string[]) => {
+    if (!available || setting !== "on") return;
     Bun.spawn([...helper, ...args], { stdout: "ignore", stderr: "ignore" });
   };
   const playPauseCommand = () => {

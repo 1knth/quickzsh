@@ -50,6 +50,7 @@ function ArrangeRow({
 
 export function ArrangeMenu({
   centerX,
+  screenWidth,
   marginY,
   layout,
   shortcuts,
@@ -61,6 +62,7 @@ export function ArrangeMenu({
   onClose,
 }: {
   centerX: number;
+  screenWidth: number;
   marginY: number;
   layout?: WindowLayout;
   shortcuts?: Partial<Record<WindowLayout | "fullscreen", string>>;
@@ -72,12 +74,13 @@ export function ArrangeMenu({
   onClose: () => void;
 }) {
   const showFullscreen = canToggleFullscreen && (!canSetLayout || Boolean(shortcuts?.fullscreen));
+  const x = Math.round(Math.max(8, Math.min(screenWidth - MENU_WIDTH - 8, centerX - MENU_WIDTH / 2)));
   return (
     <Surface
       id="workspace-dock-arrange"
       anchor="bottom-left"
       screen="primary"
-      x={Math.round(centerX - MENU_WIDTH / 2)}
+      x={x}
       marginY={marginY}
       width={MENU_WIDTH}
       level="status"

@@ -71,7 +71,7 @@ enum AudioDevices {
         var name: Unmanaged<CFString>?
         var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
         var property = address(kAudioObjectPropertyName)
-        AudioObjectGetPropertyData(device, &property, 0, nil, &size, &name)
+        guard AudioObjectGetPropertyData(device, &property, 0, nil, &size, &name) == noErr else { return "" }
         return name?.takeRetainedValue() as String? ?? ""
     }
 

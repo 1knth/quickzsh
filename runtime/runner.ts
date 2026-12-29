@@ -6,6 +6,7 @@ import type { HostMessage } from "./protocol";
 import { forceCommit, handleMessage, sendToHost, unmount } from "./reconciler";
 import { setThemes, type Theme, type ThemeProblem } from "./components/Themes";
 import { setWidgets, type LoadedWidget } from "./widgets";
+import { flushWindowManagerSpaces } from "./wm/index";
 
 const RELOAD_DEBOUNCE_MS = 15;
 
@@ -214,11 +215,19 @@ async function handleFileChanges(changes: Set<string>) {
   }
 }
 
+let exiting = false;
+async function shutdownAndExit(): Promise<never> {
+  if (exiting) return new Promise<never>(() => {});
+  exiting = true;
+  unmount();
+  await flushWindowManagerSpaces();
+  process.exit(0);
+}
+
 process.on("uncaughtException", logError);
 process.on("unhandledRejection", logError);
 process.on("SIGTERM", () => {
-  unmount();
-  process.exit(0);
+  void shutdownAndExit();
 });
 
 let reloadTimer: ReturnType<typeof setTimeout> | undefined;
@@ -255,9 +264,7 @@ for await (const chunk of process.stdin) {
         continue;
       }
       if (message.type === "shutdown") {
-        unmount();
-        await Bun.sleep(0);
-        process.exit(0);
+        await shutdownAndExit();
       }
       if (message.type === "reload") sendToHost({ type: "reloadRequest" });
       else void handleMessage(message);
@@ -266,5 +273,4 @@ for await (const chunk of process.stdin) {
   }
 }
 
-unmount();
-process.exit(0);
+await shutdownAndExit();

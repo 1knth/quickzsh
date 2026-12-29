@@ -141,11 +141,11 @@ final class Updater {
     static let lastCheckKey = "last-update-check"
 
     private static let redirectDelegate = TrustedRedirectDelegate()
-    static let defaultSession: URLSession = URLSession(
-        configuration: .ephemeral,
-        delegate: redirectDelegate,
-        delegateQueue: nil
-    )
+    static let defaultSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForResource = 600
+        return URLSession(configuration: config, delegate: redirectDelegate, delegateQueue: nil)
+    }()
 
     static func enclosingAppBundle(forExecutable executableURL: URL) -> URL? {
         let resolved = executableURL.resolvingSymlinksInPath()
@@ -298,14 +298,18 @@ final class Updater {
                 }
                 DispatchQueue.main.async {
                     do {
-                        try Self.spawnSwapAndRelaunch(
+                        let useLaunchAgent = try Self.spawnSwapAndRelaunch(
                             targetApp: targetApp,
                             stagedApp: staged.appURL,
                             tempDir: staged.tempDir,
                             explicitEntry: entry
                         )
                         prepareQuit()
-                        exit(0)
+                        if useLaunchAgent {
+                            Self.scheduleLaunchAgentExit()
+                        } else {
+                            exit(0)
+                        }
                     } catch {
                         Self.unregisterFromLaunchServices(staged.appURL)
                         try? FileManager.default.removeItem(at: staged.tempDir)
@@ -321,6 +325,19 @@ final class Updater {
                     self.presentErrorAlert(title: "Update failed", message: message, releaseURL: release.releaseURL)
                 }
             }
+        }
+    }
+
+    private static func scheduleLaunchAgentExit(startedAt: Date = Date()) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.5) {
+            let elapsed = Date().timeIntervalSince(startedAt)
+            if elapsed >= 2.0, !ServiceManager.isServiceLoaded() {
+                exit(0)
+            }
+            if elapsed >= 9.0 {
+                exit(0)
+            }
+            scheduleLaunchAgentExit(startedAt: startedAt)
         }
     }
 
@@ -604,7 +621,7 @@ final class Updater {
 
     private static func relaunchInstalledApp(_ targetApp: URL, useLaunchAgent: Bool) {
         if useLaunchAgent, FileManager.default.fileExists(atPath: ServiceManager.plistPath) {
-            for _ in 0..<10 {
+            for _ in 0..<30 {
                 let result = runProcess("/bin/launchctl", ["bootstrap", ServiceManager.domainTarget, ServiceManager.plistPath])
                 if result.status == 0 { return }
                 usleep(100_000)
@@ -759,7 +776,7 @@ final class Updater {
         serviceTarget: String = ServiceManager.serviceTarget,
         plistPath: String = ServiceManager.plistPath,
         explicitEntry: String? = nil,
-        waitIterations: Int = 100,
+        waitIterations: Int = 160,
         launchctlPath: String = "/bin/launchctl",
         openPath: String = "/usr/bin/open"
     ) -> [String] {
@@ -783,7 +800,7 @@ final class Updater {
             relaunch() {
               if [ "$use_launch_agent" = "1" ] && [ -f "$plist" ]; then
                 j=0
-                while [ "$j" -lt 10 ]; do
+                while [ "$j" -lt 30 ]; do
                   if "$launchctl_bin" bootstrap "$domain_target" "$plist" 2>/dev/null; then
                     return 0
                   fi
@@ -981,7 +998,7 @@ final class Updater {
         try outcome.get()
     }
 
-    private static func extractFromDMG(_ dmgURL: URL, to stagedApp: URL, tempDir: URL) throws {
+    static func extractFromDMG(_ dmgURL: URL, to stagedApp: URL, tempDir: URL) throws {
         let mountDir = tempDir.appendingPathComponent("mount")
         try FileManager.default.createDirectory(at: mountDir, withIntermediateDirectories: true)
         let attach = runProcess("/usr/bin/hdiutil", ["attach", dmgURL.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountDir.path])
@@ -991,7 +1008,8 @@ final class Updater {
         }
         defer { _ = runProcess("/usr/bin/hdiutil", ["detach", mountDir.path, "-force"]) }
         let sourceApp = mountDir.appendingPathComponent("QuickZsh.app")
-        guard FileManager.default.fileExists(atPath: sourceApp.path) else {
+        let sourceValues = try? sourceApp.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        guard sourceValues?.isDirectory == true, sourceValues?.isSymbolicLink != true else {
             Log.write("error", "DMG does not contain QuickZsh.app")
             throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
         }
@@ -1034,7 +1052,7 @@ final class Updater {
         stagedApp: URL,
         tempDir: URL,
         explicitEntry: String?
-    ) throws {
+    ) throws -> Bool {
         let useLaunchAgent = ServiceManager.isServiceLoaded() && launchAgentTargetsBundle(targetApp: targetApp)
         let arguments = swapAndRelaunchArguments(
             oldPID: getpid(),
@@ -1045,9 +1063,7 @@ final class Updater {
             explicitEntry: explicitEntry
         )
         try spawnDetached(executable: "/bin/sh", arguments: arguments)
-        if useLaunchAgent {
-            _ = runProcess("/bin/launchctl", ["bootout", ServiceManager.serviceTarget])
-        }
+        return useLaunchAgent
     }
 
     private static func spawnDetached(executable: String, arguments: [String]) throws {

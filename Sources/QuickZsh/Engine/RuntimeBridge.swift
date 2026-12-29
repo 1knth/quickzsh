@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import QuartzCore
 
@@ -69,13 +70,14 @@ final class RuntimeBridge {
         stdoutPipe = nil
 
         if let proc, proc.isRunning {
-            if let data = try? encoder.encode(HostMessage(type: "shutdown")) {
-                var line = data
-                line.append(0x0A)
-                try? inPipe?.fileHandleForWriting.write(contentsOf: line)
+            writeQueue.async { [encoder] in
+                if var data = try? encoder.encode(HostMessage(type: "shutdown")) {
+                    data.append(0x0A)
+                    try? inPipe?.fileHandleForWriting.write(contentsOf: data)
+                }
+                try? inPipe?.fileHandleForWriting.close()
             }
-            try? inPipe?.fileHandleForWriting.close()
-            let deadline = Date().addingTimeInterval(0.25)
+            let deadline = Date().addingTimeInterval(0.35)
             while proc.isRunning && Date() < deadline {
                 usleep(5_000)
             }
@@ -114,7 +116,11 @@ final class RuntimeBridge {
                     try? oldInPipe?.fileHandleForWriting.write(contentsOf: data)
                 }
                 try? oldInPipe?.fileHandleForWriting.close()
-                oldProc.terminate()
+            }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.3) {
+                if oldProc.isRunning {
+                    oldProc.terminate()
+                }
             }
         }
 
@@ -157,11 +163,15 @@ final class RuntimeBridge {
         var readOffset = 0
 
         outPipe.fileHandleForReading.readabilityHandler = { [weak self] handle in
-            let chunk = handle.availableData
-            if chunk.isEmpty {
-                handle.readabilityHandler = nil
+            var buffer = [UInt8](repeating: 0, count: 65_536)
+            let count = Darwin.read(handle.fileDescriptor, &buffer, buffer.count)
+            if count <= 0 {
+                if count == 0 || (errno != EINTR && errno != EAGAIN) {
+                    handle.readabilityHandler = nil
+                }
                 return
             }
+            let chunk = Data(buffer[0..<count])
             guard let self else { return }
             self.decodeQueue.async { [weak self] in
                 guard let self else { return }
@@ -198,6 +208,7 @@ final class RuntimeBridge {
         proc.terminationHandler = { [weak self] terminated in
             DispatchQueue.main.async {
                 guard let self, self.process === terminated else { return }
+                self.stdoutPipe?.fileHandleForReading.readabilityHandler = nil
                 self.process = nil
                 self.stdinPipe = nil
                 self.stdoutPipe = nil

@@ -82,18 +82,23 @@ final class ControlServer {
         src.setEventHandler { [weak self] in
             self?.acceptClient()
         }
+        src.setCancelHandler {
+            close(sock)
+        }
         src.resume()
         self.source = src
     }
 
     func stop() {
-        source?.cancel()
-        source = nil
-        if fd >= 0 {
-            close(fd)
-            fd = -1
+        let hadSocket = fd >= 0
+        fd = -1
+        if let src = source {
+            source = nil
+            src.cancel()
         }
-        unlink(Self.socketPath)
+        if hadSocket {
+            unlink(Self.socketPath)
+        }
     }
 
     private func acceptClient() {
@@ -103,6 +108,7 @@ final class ControlServer {
         _ = fcntl(client, F_SETFL, 0)
         var tv = timeval(tv_sec: 0, tv_usec: 500_000)
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             var buf = [UInt8](repeating: 0, count: 4096)
@@ -151,6 +157,9 @@ final class ControlServer {
         let sock = socket(AF_UNIX, SOCK_STREAM, 0)
         guard sock >= 0 else { return nil }
         defer { close(sock) }
+        var tv = timeval(tv_sec: 2, tv_usec: 0)
+        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)

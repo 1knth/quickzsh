@@ -39,7 +39,7 @@ export interface WindowManagerState {
 export interface WindowManagerActions {
   focusWorkspace(name: string): void;
   cycleWorkspace(deltaY: number): void;
-  setSpace(top: number, bottom: number): void;
+  setSpace(top: number, bottom: number, left?: number, right?: number): void;
   leaveMode(): void;
   focusTab(id: number): void;
   cycleTab(deltaY: number): void;
@@ -61,7 +61,8 @@ export interface WindowManagerConnector {
   subscribe(listener: (state: WindowManagerState) => void): () => void;
   focusWorkspace(name: string): void;
   cycleWorkspace?(deltaY: number): void;
-  setSpace?(top: number, bottom: number): void;
+  setSpace?(top: number, bottom: number, left?: number, right?: number): void;
+  flushSpace?(): Promise<void> | void;
   leaveMode?(): void;
   focusTab?(id: number): void;
   cycleTab?(deltaY: number): void;

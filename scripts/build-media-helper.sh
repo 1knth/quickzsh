@@ -15,7 +15,8 @@ ARCHIVE="${SOURCE_DIR}.tar.gz"
 
 mkdir -p "${ROOT_DIR}/build"
 if [[ ! -f "$ARCHIVE" ]]; then
-  curl -fL --progress-bar -o "$ARCHIVE" "https://github.com/ungive/mediaremote-adapter/archive/${COMMIT}.tar.gz"
+  curl -fL --progress-bar -o "${ARCHIVE}.tmp" "https://github.com/ungive/mediaremote-adapter/archive/${COMMIT}.tar.gz"
+  mv "${ARCHIVE}.tmp" "$ARCHIVE"
 fi
 echo "${CHECKSUM}  ${ARCHIVE}" | shasum -a 256 -c -
 tar -xzf "$ARCHIVE" -C "${ROOT_DIR}/build"
