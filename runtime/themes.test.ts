@@ -1,14 +1,14 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import * as float from "../examples/themes/float";
-import { FloatBar } from "../examples/themes/float/components/FloatBar";
-import * as home from "../examples/themes/home";
-import { HomeBar } from "../examples/themes/home/components/HomeBar";
+import { basename, join } from "node:path";
+import * as gruvbox from "../examples/themes/gruvbox";
+import * as rosePine from "../examples/themes/rose-pine";
 import * as taskbar from "../examples/themes/taskbar";
 import { mergeApps } from "../examples/themes/taskbar/apps";
 import { Taskbar } from "../examples/themes/taskbar/components/Taskbar";
+import * as windows10 from "../examples/themes/windows-10";
+import * as windows11 from "../examples/themes/windows-11";
 import * as workspaceDock from "../examples/themes/workspace-dock";
 import { WorkspaceDock } from "../examples/themes/workspace-dock/components/WorkspaceDock";
 import * as winter from "../examples/themes/winter-2017";
@@ -16,6 +16,10 @@ import { weekOf } from "../examples/themes/winter-2017/system";
 import { ControlCenter } from "../examples/themes/winter-2017/components/ControlCenter";
 import { WinterBar } from "../examples/themes/winter-2017/components/WinterBar";
 import { HomePreview } from "./parts";
+import * as float from "./parts/float";
+import { FloatBar } from "./parts/float/components/FloatBar";
+import * as home from "./parts/home";
+import { HomeBar } from "./parts/home/components/HomeBar";
 import {
   forceCommit,
   getThemeVar,
@@ -43,9 +47,9 @@ import {
 import { jsx } from "./jsx-runtime";
 
 const SHIPPED: Theme[] = [
-  { id: "float", Component: float.default, summary: float.summary },
-  { id: "home", Component: home.default, summary: home.summary, css: "#themes { background: #131b1c; }" },
-  { id: "taskbar", Component: taskbar.default, summary: taskbar.summary },
+  { id: "gruvbox", Component: gruvbox.default, summary: gruvbox.summary },
+  { id: "taskbar", Component: taskbar.default, summary: taskbar.summary, css: "#themes { background: #131b1c; }" },
+  { id: "windows-11", Component: windows11.default, summary: windows11.summary },
 ];
 
 const stateDir = mkdtempSync(join(tmpdir(), "quickzsh-themes-test-"));
@@ -128,22 +132,22 @@ describe("themes", () => {
 
   test("starts on the initial theme, switches to another and remembers it", async () => {
     setStylesheet("#themes { border-radius: 18px; }");
-    const first = await mountThemes(SHIPPED, { initial: "home" });
-    expect(first.surfaceIds()).toEqual(["home-bar"]);
-    expect(await first.run("list")).toContain("* home — Home");
+    const first = await mountThemes(SHIPPED, { initial: "taskbar" });
+    expect(first.surfaceIds()).toEqual(["taskbar"]);
+    expect(await first.run("list")).toContain("* taskbar — Taskbar");
 
     await first.run("previous");
     const picker = lastCommit(first.messages)!.surfaces.find(({ id }) => id === "themes")!;
     expect(picker.surface).toMatchObject({ radius: 18, background: "#131b1c" });
-    expect(await first.run("choose")).toBe("float");
-    expect(first.surfaceIds()).toEqual(["float-bar"]);
-    expect(readFileSync(stateFile, "utf8")).toBe("float");
+    expect(await first.run("choose")).toBe("gruvbox");
+    expect(first.surfaceIds()).toEqual(["gruvbox"]);
+    expect(readFileSync(stateFile, "utf8")).toBe("gruvbox");
 
     unmount();
-    const second = await mountThemes(SHIPPED, { initial: "home" });
-    expect(second.surfaceIds()).toEqual(["float-bar"]);
-    expect(await second.run("taskbar")).toBe("taskbar");
-    expect(second.surfaceIds()).toEqual(["taskbar"]);
+    const second = await mountThemes(SHIPPED, { initial: "taskbar" });
+    expect(second.surfaceIds()).toEqual(["gruvbox"]);
+    expect(await second.run("windows-11")).toBe("windows-11");
+    expect(second.surfaceIds()).toEqual(["windows-11"]);
   });
 
   test("falls back to the initial theme when the remembered one is gone", async () => {
@@ -442,7 +446,7 @@ describe("themes", () => {
       summary: workspaceDock.summary,
       available: workspaceDock.available,
     };
-    const { run } = await mountThemes([...SHIPPED, dockTheme], { initial: "home" });
+    const { run } = await mountThemes([...SHIPPED, dockTheme], { initial: "taskbar" });
     expect(await run("list")).not.toContain("workspace-dock");
 
     const calls: string[] = [];
@@ -797,15 +801,45 @@ describe("themes", () => {
   test("Winter 2017 and the workspace dock ship the same control center pages", () => {
     const page = (theme: string, name: string) =>
       readFileSync(join(import.meta.dir, "../examples/themes", theme, "components", `${name}.tsx`), "utf8");
-    for (const name of ["HomePage", "WifiPage", "SoundPage", "BatteryPage", "controls"]) {
+    for (const name of ["HomePage", "controls"]) {
       expect(page("workspace-dock", name)).toBe(page("winter-2017", name).replaceAll("WinterColors", "DockColors"));
     }
   });
 
-  test("Home and Winter 2017 ship the same notch island", () => {
+  test("Taskbar and Workspace dock show the notch island only on a screen with a notch", async () => {
+    setWindowManager("none");
+    const size = { width: 1512, height: 982, visibleWidth: 1512, visibleHeight: 950, scale: 2 };
+    const notch = { notchWidth: 180, notchHeight: 32, notchCenterX: 756, menuBarHeight: 32 };
+    for (const theme of [taskbar, workspaceDock]) {
+      const messages: RuntimeMessage[] = [];
+      render(jsx(theme.default, {}), (message) => messages.push(message));
+      const showsIsland = async (hasNotch: boolean) => {
+        await handleMessage({ type: "system", topic: "screen", data: { screen: { ...size, ...notch, hasNotch, displays: [] } } });
+        await flush();
+        return lastCommit(messages)!.surfaces.some(({ id }) => id === "island");
+      };
+      expect(await showsIsland(true)).toBe(true);
+      expect(await showsIsland(false)).toBe(false);
+      unmount();
+    }
+  });
+
+  test("Taskbar, Workspace dock and Winter 2017 ship the same notch island", () => {
     const notch = (theme: string) =>
       readFileSync(join(import.meta.dir, "../examples/themes", theme, "components/NotchIsland.tsx"), "utf8");
-    expect(notch("winter-2017")).toBe(notch("home"));
+    expect(notch("winter-2017")).toBe(notch("taskbar"));
+    expect(notch("workspace-dock")).toBe(notch("taskbar"));
+  });
+
+  test("themes that share a menu ship the same copy of it", async () => {
+    const themes = join(import.meta.dir, "../examples/themes");
+    const versions = new Map<string, Set<string>>();
+    for (const path of new Bun.Glob("*/components/menus/*.tsx").scanSync(themes)) {
+      const name = basename(path);
+      versions.set(name, (versions.get(name) ?? new Set()).add(readFileSync(join(themes, path), "utf8")));
+    }
+    expect(versions.size).toBe(10);
+    expect([...versions].filter(([, copies]) => copies.size > 1).map(([name]) => name)).toEqual([]);
   });
 
   test("HomeBar and FloatBar mount cleanly, open Control Center, and FloatBar leaves the notch center empty", async () => {
@@ -841,6 +875,185 @@ describe("themes", () => {
     await handleMessage({ type: "event", surfaceId: "float-bar", handlerId: floatTray!.onClick! });
     await flush();
     expect(lastCommit(floatMessages)?.surfaces.map((s) => s.id)).toEqual(["float-bar", "control-center"]);
+  });
+});
+
+describe("Windows 10, Windows 11, Gruvbox and Rosé Pine", () => {
+  const systemUpdate = (topic: "battery" | "controls" | "windows", value: unknown) =>
+    handleMessage({ type: "system", topic, data: { [topic]: value } });
+
+  async function mountTheme(Component: Theme["Component"]) {
+    setWindowManager("none");
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Component, {}), (message) => messages.push(message));
+    await flush();
+    const surface = (id: string) => lastCommit(messages)!.surfaces.find((item) => item.id === id);
+    const toggle = async (id: string) => {
+      await handleMessage({ type: "ctl", surfaceId: id, args: [], requestId: id });
+      await flush();
+    };
+    return { messages, surface, toggle };
+  }
+
+  test.each([
+    ["windows-10", windows10.default, "windows-10-start"],
+    ["gruvbox", gruvbox.default, "gruvbox-music"],
+    ["rose-pine", rosePine.default, "rose-pine-dashboard"],
+  ])("%s opens and closes its panel", async (id, Component, panel) => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () => new Response("", { status: 503 })) as unknown as typeof fetch;
+    const { surface, toggle } = await mountTheme(Component);
+    await Bun.sleep(100);
+    expect(surface(id)).toBeDefined();
+    expect(surface(panel)).toBeUndefined();
+    await toggle(id);
+    expect(surface(panel)).toBeDefined();
+    await toggle(id);
+    expect(surface(panel)).toBeUndefined();
+    globalThis.fetch = realFetch;
+  });
+
+  test("the Windows 10 weather tile shows the forecast", async () => {
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      Response.json({
+        current: { temperature_2m: -3.6, weather_code: 73, is_day: 1 },
+        daily: {
+          time: ["2026-12-28", "2026-12-29"],
+          weather_code: [73, 0],
+          temperature_2m_max: [-1.2, 4.4],
+          temperature_2m_min: [-8, -2],
+        },
+      })) as unknown as typeof fetch;
+    const { surface, toggle } = await mountTheme(windows10.default);
+    await toggle("windows-10");
+    await Bun.sleep(10);
+    const menu = surface("windows-10-start")!.root!;
+    expect(hasText(menu, "-4°")).toBe(true);
+    expect(findNode(menu, (node) => node.name === "cloud.snow.fill")).toBeDefined();
+    const tile = findNode(menu, (node) => Boolean(node.onClick) && hasText(node, "San Francisco"))!;
+    await handleMessage({ type: "event", surfaceId: "windows-10-start", handlerId: tile.onClick! });
+    await flush();
+    expect(hasText(surface("windows-10-start")!.root!, "Tuesday")).toBe(true);
+    globalThis.fetch = realFetch;
+  });
+
+  test("Windows 11 quick settings switch Wi-Fi", async () => {
+    const { messages, surface, toggle } = await mountTheme(windows11.default);
+    await systemUpdate("controls", { wifiOn: true, brightness: 40, keepAwake: false, outputs: [], outputId: 0 });
+    await toggle("windows-11");
+    const wifi = findNode(
+      surface("windows-11-settings")!.root,
+      (node) => node.children?.[1]?.text === "Wi-Fi",
+    )!.children![0]!;
+    await handleMessage({ type: "event", surfaceId: "windows-11-settings", handlerId: wifi.onClick! });
+    expect(messages).toContainEqual({ type: "control", control: "wifi", value: 0 });
+  });
+
+  test.each([
+    ["windows-10", windows10.default, 6],
+    ["windows-11", windows11.default, 3],
+    ["gruvbox", gruvbox.default, 7],
+    ["rose-pine", rosePine.default, 6],
+  ])("every %s bar button opens its own menu, not System Settings", async (id, Component, menus) => {
+    const spawn = spyOn(Bun, "spawn");
+    const { messages, surface } = await mountTheme(Component);
+    await systemUpdate("battery", { percent: 80, charging: false, pluggedIn: false, lowPowerMode: false, hasBattery: true });
+    await systemUpdate("controls", { wifiOn: true, keepAwake: false, outputs: [], outputId: 0 });
+    const finder = { pid: 1, name: "Finder", path: "/System/Library/CoreServices/Finder.app", active: true, hidden: false, windows: [] };
+    await systemUpdate("windows", { trusted: true, apps: [finder] });
+    await Bun.sleep(100);
+    const bars = lastCommit(messages)!.surfaces.map((bar) => bar.id);
+    const opened = new Set<string>();
+    for (const bar of bars) {
+      const handlers: string[] = [];
+      findNode(surface(bar)!.root, (node) => {
+        if (node.onClick && !node.children?.some((child) => child.type === "image")) handlers.push(node.onClick);
+        return false;
+      });
+      for (const handlerId of handlers) {
+        await handleMessage({ type: "event", surfaceId: bar, handlerId });
+        await flush();
+        const popup = lastCommit(messages)!.surfaces.find((item) => !bars.includes(item.id))!;
+        opened.add(popup.id);
+        await handleMessage({ type: "event", surfaceId: popup.id, handlerId: popup.surface!.onClickOutside! });
+        await flush();
+      }
+    }
+    expect(opened.size).toBe(menus);
+    expect(spawn.mock.calls.filter(([command]) => (command as string[])[0] === "open")).toEqual([]);
+    spawn.mockRestore();
+  });
+
+  test("clicking another bar button switches menus, even though the open menu sees a click outside", async () => {
+    const { messages, surface, toggle } = await mountTheme(gruvbox.default);
+    await toggle("gruvbox");
+    const music = surface("gruvbox-music")!;
+    const clock = findNode(surface("gruvbox")!.root, (node) => Boolean(node.onClick) && node.background === gruvbox.colors.yellow)!;
+    await handleMessage({ type: "event", surfaceId: "gruvbox", handlerId: clock.onClick! });
+    await handleMessage({ type: "event", surfaceId: "gruvbox-music", handlerId: music.surface!.onClickOutside! });
+    await flush();
+    expect(lastCommit(messages)!.surfaces.map(({ id }) => id)).toEqual(["gruvbox", "gruvbox-calendar"]);
+  });
+
+  test("Gruvbox keeps windows clear of its left bar", async () => {
+    const spaces: number[][] = [];
+    registerWindowManager({
+      id: "test-wm",
+      name: "Test",
+      isAvailable: () => true,
+      getState: () => EMPTY_WINDOW_MANAGER_STATE,
+      subscribe: () => () => {},
+      focusWorkspace: () => {},
+      setSpace: (top, bottom, left = 0) => spaces.push([top, bottom, left]),
+    });
+    setWindowManager("test-wm");
+    render(jsx(gruvbox.default, {}), () => {});
+    await flush();
+    unmount();
+    unregisterWindowManager("test-wm");
+    expect(spaces).toEqual([[0, 0, 84], [0, 0, 0]]);
+  });
+
+  test("Rosé Pine sits beside the notch when the menu bar hides, and below a visible menu bar", async () => {
+    const spawn = spyOn(Bun, "spawn");
+    const screen = { width: 1470, height: 956, visibleWidth: 1470, visibleHeight: 924, scale: 2, notchWidth: 180, notchHeight: 32, notchCenterX: 735, menuBarHeight: 32, displays: [] };
+    const barTop = async (hidesMenuBar: string, hasNotch: boolean) => {
+      spawn.mockImplementation((() => ({
+        stdout: new Blob([hidesMenuBar]).stream(),
+        stderr: new Blob([]).stream(),
+        exited: Promise.resolve(0),
+        kill: () => {},
+      })) as unknown as typeof Bun.spawn);
+      const { surface } = await mountTheme(rosePine.default);
+      await handleMessage({ type: "system", topic: "screen", data: { screen: { ...screen, hasNotch } } });
+      await Bun.sleep(20);
+      const top = surface("rose-pine")!.surface!.y;
+      unmount();
+      return top;
+    };
+    expect(await barTop("1", true)).toBe(2);
+    expect(await barTop("0", true)).toBe(38);
+    expect(await barTop("1", false)).toBe(38);
+    spawn.mockRestore();
+  });
+
+  test("the Windows 10 and Windows 11 taskbars mark the active app", async () => {
+    for (const [id, theme] of [["windows-10", windows10], ["windows-11", windows11]] as const) {
+      const { surface } = await mountTheme(theme.default);
+      const finder = { pid: 1, name: "Finder", path: "/System/Library/CoreServices/Finder.app", active: true, hidden: false, windows: [] };
+      await systemUpdate("windows", { trusted: false, apps: [finder] });
+      await flush();
+      const button = findNode(surface(id)!.root, (node) => node.children?.[0]?.src === finder.path)!;
+      expect(button.children).toHaveLength(2);
+      unmount();
+    }
+  });
+
+  test("Windows 10 and Windows 11 ship the same app list", () => {
+    const apps = (theme: string) =>
+      readFileSync(join(import.meta.dir, "../examples/themes", theme, "apps.ts"), "utf8");
+    expect(apps("windows-11")).toBe(apps("windows-10"));
   });
 });
 

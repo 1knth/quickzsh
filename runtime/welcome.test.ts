@@ -133,7 +133,7 @@ test("the theme step follows a setup that still has single-file themes", async (
 test("a copied theme counts once any file in it has been edited", () => {
   const copy = join(configDir, "themes", "mybar");
   cpSync(join(configDir, "themes", "taskbar"), copy, { recursive: true });
-  cpSync(join(configDir, "themes", "home"), join(configDir, "themes", "home copy"), { recursive: true });
+  cpSync(join(configDir, "themes", "gruvbox"), join(configDir, "themes", "gruvbox copy"), { recursive: true });
   writeFileSync(join(configDir, "themes", "notes.txt"), "not a theme\n");
   show();
   expect(isDone("Make your own theme")).toBe(false);

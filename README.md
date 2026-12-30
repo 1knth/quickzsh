@@ -4,18 +4,20 @@
 
 Write native macOS status bars, notch islands, and desktop widgets in React-style `.tsx` (or plain `.ts`) files. Save a file and your screen updates immediately.
 
+<a href="https://x.com/CloudCe1l"><img src="assets/x.svg" width="24" align="absmiddle" alt="X"></a> [@CloudCe1l](https://x.com/CloudCe1l)
+
 | Windows 10 taskbar | Windows 11 taskbar |
 | --- | --- |
-| ![Windows 10 style taskbar and Start menu on macOS, beside its TSX source](docs/images/windows-10.webp) | ![Windows 11 style centered taskbar and quick settings on macOS, beside its TSX source](docs/images/windows-11.webp) |
+| ![Windows 10 style taskbar and Start menu on macOS](docs/images/windows-10.webp) | ![Windows 11 style centered taskbar and quick settings on macOS](docs/images/windows-11.webp) |
 | **Gruvbox vertical bar** | **Rosé Pine bar and dashboard** |
-| ![Gruvbox vertical bar with workspaces, gauges and a clock on macOS, beside its TSX source in Ghostty](docs/images/gruvbox.webp) | ![Rosé Pine top bar with an open dashboard on macOS, beside its TSX source in Ghostty](docs/images/rose-pine.webp) |
+| ![Gruvbox vertical bar with workspaces, gauges, a clock and an open music card on macOS](docs/images/gruvbox.webp) | ![Rosé Pine glass top bar with an open dashboard on macOS](docs/images/rose-pine.webp) |
 
-These are real quickzsh bars, drawn by the app from the TSX shown beside them. The desktops around them were set up for the pictures, with sample values for things like the clock, battery and CPU. You can build any of these yourself, or start from the [themes that come with quickzsh](#themes).
+These four [themes come with quickzsh](#themes), and the app drew the pictures. The desktops around them were set up for the pictures, with sample values for things like the clock, battery and music.
 
 ## Features
 
 - **Instant hot reload:** Saving `style.css` updates the screen without resetting anything. Saving a widget restarts only that widget, so its counters and open menus reset. Saving `shell.tsx`, a theme or a shared module restarts every widget. Window positions are kept.
-- **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
+- **Native AppKit & Core Animation:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the animation loop stops once transitions settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
 - **Edit Layout:** Choose it from the menu bar icon to drag any widget into place. Widgets line up with screen edges, centers and each other, and lock back onto their default spot. Hold Option (⌥) to place one freely.
 - **CSS theming & live themes:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch whole layouts with `Alt+P` or `quickzsh theme`.
@@ -24,7 +26,11 @@ These are real quickzsh bars, drawn by the app from the TSX shown beside them. T
 
 ## Install
 
-Requires **macOS 14+**. The [DMG](https://github.com/1knth/quickzsh/releases/latest) includes everything else. Building from source also needs **Xcode Command Line Tools** (`xcode-select --install`) and **[Bun](https://bun.sh)**.
+Requires **macOS 14+**. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest), drag QuickZsh to Applications, and open it.
+
+macOS blocks the first open because the app isn't notarized by Apple: open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to QuickZsh. Opening the app creates your config, links the `quickzsh` command, adds a menu bar icon, and starts at login. Bun is included; choose the `-without-bun` DMG for a smaller download if you already have [Bun](https://bun.sh). See [Install from a DMG](docs/GETTING_STARTED.md#install-from-a-dmg) for details.
+
+**Or build from source** (also needs **Xcode Command Line Tools** via `xcode-select --install` and **[Bun](https://bun.sh)**):
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git
@@ -33,7 +39,6 @@ cd quickzsh
 ```
 
 - **`./scripts/install.sh`** checks prerequisites, builds `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, scaffolds `~/.config/quickzsh/` on first install (never overwriting existing files), and registers a login LaunchAgent (`--no-service` skips login startup; `--no-init` skips config scaffolding).
-- **From a DMG:** Download it from the [latest release](https://github.com/1knth/quickzsh/releases/latest), then drag QuickZsh to Applications and open it. It creates your config, links the `quickzsh` command, adds a menu bar icon and starts at login. Bun is included; choose the `-without-bun` DMG for a much smaller download if you already have [Bun](https://bun.sh). See [Install from a DMG](docs/GETTING_STARTED.md#install-from-a-dmg) for the security prompt.
 - **Menu bar icon:** Switch themes, open your config folder, move windows, see the log, check for updates or quit. Hide it with `<Shell menuBarIcon={false}>`. You can also update from the terminal with `quickzsh update` (`--check` to only check).
 - **Verify setup anytime:** Run `quickzsh doctor` to check macOS, Bun, PATH, daemon status, signing, window manager detection, Spotify `.env`, and whether media controls are on.
 - **First time using quickzsh?** A **Welcome** card appears after the first install and teaches the basics by having you do them. Skip it for a one-page summary, or read [Getting Started](docs/GETTING_STARTED.md).
@@ -71,11 +76,13 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere, or delete the
 
 `Alt+P` opens the theme picker. Use the arrow keys or `h`/`l`, then `Return` to choose or `Escape` to close.
 
-- **Home:** Notch island and a teal bottom bar with a Control Center.
-- **Float:** Top bar split around the MacBook notch, with a live CPU graph.
-- **Taskbar:** App buttons, window menus and a tray along the bottom.
+- **Taskbar:** Notch island, with app buttons, window menus and a tray along the bottom.
 - **Winter 2017:** Notch island, a misty pill bar with your workspaces and windows, and a clock on the desktop.
-- **Workspace dock:** Clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), [yabai](https://github.com/koekeishiya/yabai), or any linked window manager is available.
+- **Windows 10:** Start menu with live tiles for the date, music, weather, battery, memory and processor, above a taskbar of your apps.
+- **Windows 11:** Frosted, centered taskbar with quick settings for Wi-Fi, Night Shift, dark mode, volume and brightness.
+- **Gruvbox:** Vertical bar with workspaces, gauges and a clock, and a music card you can seek in.
+- **Rosé Pine:** Three glass pills along the top and a dashboard with a calendar, music and volume.
+- **Workspace dock:** Notch island and clickable cards for your workspaces and their windows. Listed when [ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), [yabai](https://github.com/koekeishiya/yabai), or any linked window manager is available.
 
 To get workspaces in your bar, [add a window manager](docs/GETTING_STARTED.md#add-a-window-manager). To get a theme without writing it, run `quickzsh skill`, then [ask your agent](docs/GETTING_STARTED.md#ask-your-agent).
 
@@ -103,7 +110,7 @@ Each shipped theme lists its palette at the top of `index.tsx` and keeps its UI 
 
 ```bash
 quickzsh theme              # open or close the picker
-quickzsh theme float        # switch directly
+quickzsh theme gruvbox      # switch directly
 quickzsh theme list         # list themes
 ```
 
@@ -124,13 +131,13 @@ Two lightweight processes communicate over newline-delimited JSON on stdin/stdou
 These are the limits of quickzsh itself. For everyday surprises with files, bars, the Dock and displays, see [Good to know](docs/GETTING_STARTED.md#8-good-to-know).
 
 - **macOS 14+ only** (AppKit, Core Animation, Core Audio, IOKit, Network).
-- **No keyboard focus or text inputs:** Panels are non-activating (`canBecomeKey = false`), so key presses don't reach widgets, except shortcuts registered with `useHotkeys`. Other apps can trigger widget actions with `quickzsh ctl`.
+- **No keyboard focus:** Panels are non-activating (`canBecomeKey = false`), so key presses don't reach widgets, except those taken with `useHotkeys` or `useTextInput`. Other apps can trigger widget actions with `quickzsh ctl`.
 - **No scrollable containers:** `overflow: hidden` clips only; overflowing single-line `Text` truncates with `…` (use `Marquee` for scrolling text).
 - **Curated CSS subset:** Supports `#id`, `.class`, tags, descendant selectors, `:hover`, `:active`, and `:root` variables—not full browser CSS (no `@media`, `@keyframes`, CSS Grid, `calc()`, or `rem`/`em`). See [Reference — CSS](docs/REFERENCE.md#css).
 - **Private `SkyLight.framework` symbols for two optional behaviors:** Fullscreen-Space hiding and `suppressMenuBar` resolve private symbols dynamically and degrade cleanly if Apple changes them.
 - **Minimal LaunchAgent `PATH`:** At login, `useCommand` only sees `/opt/homebrew/bin`, `~/.local/bin`, `~/.bun/bin`, `/usr/local/bin`, and system paths (`.zshrc` is not sourced)—use full paths for anything else.
 - **Bar spacing needs Accessibility:** Without a window manager, bottom bars shorten windows that would sit under them only once QuickZsh has the Accessibility permission. A window is corrected about 1.5 seconds after it overlaps.
-- **Testing scope:** The TypeScript reconciler, CSS engine, builder, protocol serialization, themes, and window manager connectors are covered by `bun test`; native AppKit/Core Animation rendering is tested manually.
+- **Testing scope:** The TypeScript reconciler, CSS engine, builder, protocol serialization, themes, menus, and window manager connectors are covered by `bun test`; the updater, Accessibility window monitor, theme updates, edit-mode snapping, and system controls are covered by `swift test`; native AppKit/Core Animation rendering is tested manually.
 
 ## Documentation
 

@@ -159,6 +159,11 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
 | `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
 | `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
+| `useBatteryHealth()` | Once, when mounted | `null` until the first reading (or on desktop Macs), then `percent` (of its capacity when new), `cycles` |
+| `useNetworkAddresses()` | On network change, then 15 s while online | `router`, `dns` (empty when offline) |
+| `useBluetooth()` | 5 s timer | `null` until the first reading, then `on`, `devices` (each with `name`, `kind`, `connected`, and `battery` such as `"80%"` when known) |
+| `useBusyApps()` | 3 s timer | Running apps, busiest first, each with `name`, `path`, `cpu` (`0..100`), `memoryMB`. Helper processes count towards their app |
+| `useInstalledApps()` | Once, when mounted | Every app on the Mac in A to Z order, each with `name`, `path`. `<Image src={path} />` shows its icon |
 | `useWindows()` | Accessibility and `NSWorkspace` notifications | `trusted`, `apps` (each with `pid`, `name`, `path`, `active`, `hidden`, `windows`) |
 
 `Ring` and `Bar` take values from `0` to `1`—divide percentages by `100` (e.g., `cpu / 100`).
@@ -171,9 +176,11 @@ These functions change system settings without asking for a macOS permission:
 | `setLevel(name, percent)` | `brightness`, `keyboardBrightness`, `volume`, `inputVolume` (`0..100`) |
 | `setAudioOutput(id)` | The speaker, by its `id` in `useControls().outputs` |
 
+`power(action)` takes `"screen-off"`, `"sleep"`, `"log-out"`, `"restart"` or `"shut-down"`. The last three send an Apple Event to `loginwindow`, so macOS prompts for Automation permission the first time and asks to confirm.
+
 A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off or QuickZsh quits.
 
-`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you give QuickZsh the Accessibility permission, `trusted` is `false` and every `windows` list is empty.
+`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you grant QuickZsh full Accessibility permission (on macOS 27.3+, **All Applications**), `trusted` is `false` (under a per-app grant, only granted apps populate `windows`).
 
 These functions control other apps and their windows. `windowId` is a window's `id`, and `pid` is an app's `pid`:
 
@@ -198,7 +205,11 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 ### Control
 
-`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space` or `tab`. No macOS permission is needed.
+`useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Multiple mounted components can register different keys at the same time. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space`, `tab`, `delete` or `forward-delete`. No macOS permission is needed.
+
+`useTextInput(text, onChange)` lets people type into a widget: `useTextInput(search, setSearch)`. It takes lowercase letters, digits, space and delete from the whole Mac while the component is mounted, so mount it only inside something open, such as a search popup.
+
+`usePopup()` keeps track of which popup is open: `const { open, toggle, close } = usePopup<"wifi" | "sound">()`. Give each popup `onClickOutside={() => close("wifi")}` with its own name, so clicking another button switches popups in one click.
 
 `useControl(id, handler)` handles `quickzsh ctl <id> <args...>`. Returning a string prints it to the caller's terminal. Handlers must reply within **1.5 seconds**.
 
@@ -210,6 +221,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 | --- | --- |
 | `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, tabs, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode, focusTab, cycleTab, focusWindow, setLayout, toggleFullscreen }`, plus `layout`, `shortcuts` and each workspace's `windows` when the window manager reports them. Optional actions safely no-op if unsupported. |
 | `useReservedBottom(height)` | Keeps windows clear of a bottom bar. Asks the connected window manager for a gap; with none connected returns `true`, to pass as the window's `reserveSpace` |
+| `useReservedSpace({ top, bottom, left, right })` | The same for bars on any edge. Ring makes room on all four sides, yabai at the top and bottom. Returns `true` only when `bottom > 0` and no connected WM reserves space, to pass as `reserveSpace` on a bottom bar |
 | `connectWindowManager(wm, read, actions)` | Build and register a connector from three separate pieces: `wm` (`{ name, id?, binary?, pollMs?, watch? }`), `read()` returning workspaces/state, and `actions`. `id` defaults from `name` and `binary` defaults from `id`. |
 | `createWindowManager(wm, read, actions)` | Same as `connectWindowManager`, without registering it immediately. |
 | `run(binary, ...args)` / `json(binary, ...args)` | Run a WM CLI command (resolving across `PATH`, `/opt/homebrew/bin`, and `/usr/local/bin`) and return trimmed stdout or parsed JSON. |
@@ -263,11 +275,15 @@ Each starter theme lives in its own folder under `~/.config/quickzsh/themes/` wi
 
 | Theme | Folder | Components |
 | --- | --- | --- |
-| Home | `themes/home/` | `HomeBar`, `ControlCenter`, `NotchIsland` |
-| Float | `themes/float/` | `FloatBar`, `ControlCenter` |
-| Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter` |
+| Taskbar | `themes/taskbar/` | `Taskbar`, `Popups`, `ControlCenter`, `NotchIsland` |
 | Winter 2017 | `themes/winter-2017/` | `WinterBar`, `ArrangeMenu`, `ControlCenter`, `LakeClock`, `NotchIsland` |
-| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter` (shown when a window manager is available) |
+| Windows 10 | `themes/windows-10/` | `Taskbar`, `StartMenu`, `Tiles`, `WeatherPage`, `ActionCenter`, `Flyout` |
+| Windows 11 | `themes/windows-11/` | `Taskbar`, `QuickSettings`, `NowPlaying`, `Flyout` |
+| Gruvbox | `themes/gruvbox/` | `Bar`, `MusicCard`, `Card` |
+| Rosé Pine | `themes/rose-pine/` | `Bar`, `Dashboard`, `Panel` |
+| Workspace dock | `themes/workspace-dock/` | `WorkspaceDock`, `WorkspaceCard`, `ArrangeMenu`, `ControlCenter`, `NotchIsland` (shown when a window manager is available) |
+
+Most themes also have a `components/menus/` folder with one file per menu, such as `WifiMenu.tsx` and `AppsMenu.tsx`. They are ordinary components built from the hooks above. Edit them, or copy one into your own theme together with `Menu.tsx`, which holds the rows, switches and sliders they share.
 
 ## CSS
 
@@ -330,7 +346,7 @@ The LaunchAgent does not inherit terminal environment variables. Pass an explici
 ## Limitations
 
 - **macOS 14+ only**; no Linux or Windows support.
-- **No keyboard focus or text inputs:** Windows are non-activating panels (`canBecomeKey = false`), so key presses are not delivered to widgets, except shortcuts registered with `useHotkeys`.
+- **No keyboard focus:** Windows are non-activating panels (`canBecomeKey = false`), so key presses are not delivered to widgets, except those taken with `useHotkeys` or `useTextInput`.
 - **No scrollable containers:** `overflow: hidden` clips only; there is no scroll view.
 - **Percentage `width` is window-only:** `"100%"` works on `Surface`/`Pill`/`Card` `width` props, not on child nodes or CSS `width`.
 - **Private SkyLight APIs:** Fullscreen-space visibility detection and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully if macOS changes them.

@@ -2,7 +2,7 @@ import { Box, Column, Icon, Path, Row, Slider, Text, type Child } from "quickzsh
 import type { DockColors } from "..";
 
 export const PANEL_WIDTH = 352;
-const CONTENT_WIDTH = PANEL_WIDTH - 24;
+export const CONTENT_WIDTH = PANEL_WIDTH - 24;
 export const TILE_WIDTH = (CONTENT_WIDTH - 8) / 2;
 const SLIDER_HEIGHT = 30;
 
@@ -160,13 +160,11 @@ export function CardTitle({ title, value, colors }: { title: string; value: stri
 export function ListRow({
   icon,
   label,
-  trailing = "chevron.right",
   colors,
   onClick,
 }: {
   icon: string;
   label: string;
-  trailing?: "chevron.right" | "checkmark" | "none";
   colors: DockColors;
   onClick: () => void;
 }) {
@@ -176,61 +174,7 @@ export function ListRow({
       <Text flex={1} size={12.5} weight="semibold" color={colors.text}>
         {label}
       </Text>
-      {trailing !== "none" && (
-        <Icon
-          name={trailing}
-          size={trailing === "checkmark" ? 12 : 9}
-          weight="bold"
-          color={trailing === "checkmark" ? colors.text : colors.mutedText}
-        />
-      )}
+      <Icon name="chevron.right" size={9} weight="bold" color={colors.mutedText} />
     </Row>
-  );
-}
-
-export function InfoCard({ rows, colors }: { rows: [string, string][]; colors: DockColors }) {
-  return (
-    <Card colors={colors}>
-      {rows.map(([label, value]) => (
-        <CardTitle key={label} title={label} value={value} colors={colors} />
-      ))}
-    </Card>
-  );
-}
-
-export function DetailPage({
-  title,
-  settingsLabel,
-  colors,
-  onBack,
-  onSettings,
-  children,
-}: {
-  title: string;
-  settingsLabel: string;
-  colors: DockColors;
-  onBack: () => void;
-  onSettings: () => void;
-  children: Child;
-}) {
-  return (
-    <Column gap={8} align="stretch">
-      <Row height={30}>
-        <Row height={30} align="center" gap={8} paddingX={9} radius={9} hover={{ background: colors.hover }} onClick={onBack}>
-          <Icon name="chevron.left" size={12} weight="semibold" color={colors.mutedText} />
-          <Text size={14} weight="semibold" color={colors.text}>
-            {title}
-          </Text>
-        </Row>
-      </Row>
-      {children}
-      <Row height={30}>
-        <Row height={30} align="center" paddingX={9} radius={9} hover={{ background: colors.hover }} onClick={onSettings}>
-          <Text size={12} weight="medium" color={colors.mutedText}>
-            {settingsLabel}
-          </Text>
-        </Row>
-      </Row>
-    </Column>
   );
 }

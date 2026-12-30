@@ -12,12 +12,17 @@ import {
   useBattery,
   useDisk,
   useNetwork,
+  useState,
   useSystemStats,
   type Child,
   type ScreenTarget,
 } from "quickzsh";
-import type { TaskbarColors } from "..";
-import { batteryIcon, openSettings, setVolume, speakerIcon, toggleMute } from "../system";
+import { menuStyle, type TaskbarColors } from "..";
+import { batteryIcon, openSettings, setVolume, speakerIcon } from "../system";
+import { BatteryMenu } from "./menus/BatteryMenu";
+import { SoundMenu } from "./menus/SoundMenu";
+import { SystemMenu } from "./menus/SystemMenu";
+import { WifiMenu } from "./menus/WifiMenu";
 
 type ControlCenterColors = TaskbarColors & {
   accent: string;
@@ -29,6 +34,7 @@ const PANEL_WIDTH = 316;
 const CONTENT_WIDTH = PANEL_WIDTH - 24;
 const TILE_WIDTH = (CONTENT_WIDTH - 8) / 2;
 const CARD = "#ffffff12";
+const PAGES = { wifi: WifiMenu, sound: SoundMenu, battery: BatteryMenu, system: SystemMenu };
 
 function PanelCard({ width, children }: { width?: number; children?: Child }) {
   return (
@@ -130,6 +136,8 @@ export function ControlCenter({
   colors: ControlCenterColors;
   onClose: () => void;
 }) {
+  const [page, setPage] = useState<keyof typeof PAGES | null>(null);
+  const PageMenu = page && PAGES[page];
   const audio = useAudio();
   const battery = useBattery();
   const network = useNetwork();
@@ -145,8 +153,8 @@ export function ControlCenter({
         ? "Low power"
         : "On battery";
 
-  const openAndClose = (pane?: string) => {
-    openSettings(pane);
+  const openAndClose = () => {
+    openSettings();
     onClose();
   };
 
@@ -170,131 +178,142 @@ export function ControlCenter({
       onClickOutside={onClose}
     >
       <Column padding={12} gap={8} align="stretch">
-        <Row gap={8} align="stretch">
-          <PanelCard width={TILE_WIDTH}>
-            <ToggleRow
-              icon={network.connected ? "wifi" : "wifi.slash"}
-              title="Wi-Fi"
-              detail={network.connected ? network.interfaceName || "Connected" : "Offline"}
-              on={network.connected}
-              colors={colors}
-              onClick={() => openAndClose("com.apple.wifi-settings-extension")}
-            />
-            <ToggleRow
-              icon={speakerIcon(audio.volume, audio.muted)}
-              title="Sound"
-              detail={audio.muted ? "Muted" : `${audio.volume}%`}
-              on={!audio.muted}
-              colors={colors}
-              onClick={toggleMute}
-            />
-          </PanelCard>
-          <PanelCard width={TILE_WIDTH}>
-            <Column
-              flex={1}
-              paddingX={4}
-              paddingY={2}
-              radius={8}
-              hover={{ background: colors.hover }}
-              onClick={() => openAndClose("com.apple.Battery-Settings.extension")}
-            >
-              <Icon
-                name={batteryIcon(battery.percent, battery.charging)}
-                width={28}
-                size={20}
-                weight="medium"
-                color={batteryColor}
-              />
-              <Spacer />
-              <Text size={22} weight="semibold" color={batteryColor} tabular>
-                {battery.hasBattery ? `${battery.percent}%` : "AC"}
-              </Text>
-              <Text size={11} color={colors.mutedText}>
-                {battery.hasBattery ? batteryDetail : "Desktop power"}
-              </Text>
-            </Column>
-          </PanelCard>
-        </Row>
-
-        <PanelCard>
-          <Row align="center" justify="between" paddingX={2}>
-            <Text size={12.5} weight="semibold" color={colors.text}>
-              Output
-            </Text>
-            <Text size={12} color={colors.mutedText} tabular>
-              {audio.muted ? "Muted" : `${audio.volume}%`}
-            </Text>
-          </Row>
-          <Slider
-            width={CONTENT_WIDTH - 20}
-            value={audio.muted ? 0 : audio.volume / 100}
-            fillColor={colors.accent}
-            trackColor="#00000040"
-            knobSize={16}
-            showKnobOnHover={false}
-            onCommit={(value) => setVolume(value * 100)}
+        {PageMenu ? (
+          <PageMenu
+            style={menuStyle(colors, colors.accent)}
+            width={CONTENT_WIDTH}
+            onBack={() => setPage(null)}
+            onClose={onClose}
           />
-          <Box height={1} background={colors.lines} />
-          <Row
-            height={28}
-            align="center"
-            gap={8}
-            paddingX={4}
-            radius={8}
-            hover={{ background: colors.hover }}
-            onClick={() => openAndClose("com.apple.Sound-Settings.extension")}
-          >
-            <Icon name="speaker.wave.2" size={12.5} color={colors.mutedText} />
-            <Text flex={1} size={12} weight="medium" color={colors.text} maxWidth={210}>
-              {audio.deviceName || "System Output"}
-            </Text>
-            <Icon name="chevron.right" size={10} weight="semibold" color={colors.mutedText} />
-          </Row>
-        </PanelCard>
+        ) : (
+          <>
+            <Row gap={8} align="stretch">
+              <PanelCard width={TILE_WIDTH}>
+                <ToggleRow
+                  icon={network.connected ? "wifi" : "wifi.slash"}
+                  title="Wi-Fi"
+                  detail={network.connected ? network.interfaceName || "Connected" : "Offline"}
+                  on={network.connected}
+                  colors={colors}
+                  onClick={() => setPage("wifi")}
+                />
+                <ToggleRow
+                  icon={speakerIcon(audio.volume, audio.muted)}
+                  title="Sound"
+                  detail={audio.muted ? "Muted" : `${audio.volume}%`}
+                  on={!audio.muted}
+                  colors={colors}
+                  onClick={() => setPage("sound")}
+                />
+              </PanelCard>
+              <PanelCard width={TILE_WIDTH}>
+                <Column
+                  flex={1}
+                  paddingX={4}
+                  paddingY={2}
+                  radius={8}
+                  hover={{ background: colors.hover }}
+                  onClick={() => setPage("battery")}
+                >
+                  <Icon
+                    name={batteryIcon(battery.percent, battery.charging)}
+                    width={28}
+                    size={20}
+                    weight="medium"
+                    color={batteryColor}
+                  />
+                  <Spacer />
+                  <Text size={22} weight="semibold" color={batteryColor} tabular>
+                    {battery.hasBattery ? `${battery.percent}%` : "AC"}
+                  </Text>
+                  <Text size={11} color={colors.mutedText}>
+                    {battery.hasBattery ? batteryDetail : "Desktop power"}
+                  </Text>
+                </Column>
+              </PanelCard>
+            </Row>
 
-        <PanelCard>
-          <Row gap={6}>
-            <StatItem
-              colors={colors}
-              icon="cpu"
-              label="CPU"
-              value={`${Math.round(stats.cpu)}%`}
-              detail="load"
-              alert={stats.cpu >= 85}
-            />
-            <StatItem
-              colors={colors}
-              icon="memorychip"
-              label="Memory"
-              value={`${stats.memoryUsedGB.toFixed(1)} GB`}
-              detail={`of ${Math.round(stats.memoryTotalGB)} GB`}
-            />
-            <StatItem
-              colors={colors}
-              icon="internaldrive"
-              label="Storage"
-              value={`${Math.round(disk.freeGB)} GB`}
-              detail="free"
-              alert={disk.freeGB < 10}
-            />
-          </Row>
-        </PanelCard>
+            <PanelCard>
+              <Row align="center" justify="between" paddingX={2}>
+                <Text size={12.5} weight="semibold" color={colors.text}>
+                  Output
+                </Text>
+                <Text size={12} color={colors.mutedText} tabular>
+                  {audio.muted ? "Muted" : `${audio.volume}%`}
+                </Text>
+              </Row>
+              <Slider
+                width={CONTENT_WIDTH - 20}
+                value={audio.muted ? 0 : audio.volume / 100}
+                fillColor={colors.accent}
+                trackColor="#00000040"
+                knobSize={16}
+                showKnobOnHover={false}
+                onCommit={(value) => setVolume(value * 100)}
+              />
+              <Box height={1} background={colors.lines} />
+              <Row
+                height={28}
+                align="center"
+                gap={8}
+                paddingX={4}
+                radius={8}
+                hover={{ background: colors.hover }}
+                onClick={() => setPage("sound")}
+              >
+                <Icon name="speaker.wave.2" size={12.5} color={colors.mutedText} />
+                <Text flex={1} size={12} weight="medium" color={colors.text} maxWidth={210}>
+                  {audio.deviceName || "System Output"}
+                </Text>
+                <Icon name="chevron.right" size={10} weight="semibold" color={colors.mutedText} />
+              </Row>
+            </PanelCard>
 
-        <Row
-          height={30}
-          align="center"
-          justify="center"
-          gap={7}
-          radius={9}
-          background={CARD}
-          hover={{ background: colors.hover }}
-          onClick={() => openAndClose()}
-        >
-          <Icon name="gearshape.fill" size={12} color={colors.mutedText} />
-          <Text size={12} weight="medium" color={colors.text}>
-            System Settings
-          </Text>
-        </Row>
+            <PanelCard>
+              <Row gap={6} radius={8} hover={{ background: colors.hover }} onClick={() => setPage("system")}>
+                <StatItem
+                  colors={colors}
+                  icon="cpu"
+                  label="CPU"
+                  value={`${Math.round(stats.cpu)}%`}
+                  detail="load"
+                  alert={stats.cpu >= 85}
+                />
+                <StatItem
+                  colors={colors}
+                  icon="memorychip"
+                  label="Memory"
+                  value={`${stats.memoryUsedGB.toFixed(1)} GB`}
+                  detail={`of ${Math.round(stats.memoryTotalGB)} GB`}
+                />
+                <StatItem
+                  colors={colors}
+                  icon="internaldrive"
+                  label="Storage"
+                  value={`${Math.round(disk.freeGB)} GB`}
+                  detail="free"
+                  alert={disk.freeGB < 10}
+                />
+              </Row>
+            </PanelCard>
+
+            <Row
+              height={30}
+              align="center"
+              justify="center"
+              gap={7}
+              radius={9}
+              background={CARD}
+              hover={{ background: colors.hover }}
+              onClick={openAndClose}
+            >
+              <Icon name="gearshape.fill" size={12} color={colors.mutedText} />
+              <Text size={12} weight="medium" color={colors.text}>
+                System Settings
+              </Text>
+            </Row>
+          </>
+        )}
       </Column>
     </Surface>
   );

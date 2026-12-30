@@ -11,7 +11,19 @@ The [DMG](#install-from-a-dmg) needs only **macOS 14 or newer**. Building from s
 
 ## 2. Install
 
-Install from the [DMG](#install-from-a-dmg), or clone the repository and run the installer:
+### Install from a DMG
+
+1. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest). It includes [Bun](https://bun.sh), which runs your theme and widget files. If you already have Bun, the one ending in `-without-bun` is a much smaller download.
+2. Open the DMG and drag QuickZsh to Applications.
+3. Open QuickZsh from Applications.
+
+macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
+
+Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon, so look for the QuickZsh icon in the menu bar. To update later, choose **Check for Updates...** from that icon or run `quickzsh update`.
+
+### Build from source
+
+Or clone the repository and run the installer:
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git
@@ -29,26 +41,18 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 
 Run `quickzsh doctor` anytime to confirm everything is healthy.
 
-### Install from a DMG
-
-1. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest). It includes [Bun](https://bun.sh), which runs your theme and widget files. If you already have Bun, the one ending in `-without-bun` is a much smaller download.
-2. Open the DMG and drag QuickZsh to Applications.
-3. Open QuickZsh from Applications.
-
-macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
-
-Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon, so look for the QuickZsh icon in the menu bar. To update later, choose **Check for Updates...** from that icon or run `quickzsh update`.
-
 ## 3. What's on screen right now
 
-QuickZsh starts with four themes:
+QuickZsh starts with six themes:
 
-- **Home** (default): notch island, a bottom bar and a Control Center.
-- **Float**: a top bar split around the notch, with a live CPU graph.
-- **Taskbar**: app buttons, window menus and a tray along the bottom.
+- **Taskbar** (default): notch island, with app buttons, window menus and a tray along the bottom.
 - **Winter 2017**: notch island, a misty pill bar and a clock on the desktop. The bar lists your workspaces and windows when a window manager is linked.
+- **Windows 10**: a taskbar of your apps and a Start menu with live tiles.
+- **Windows 11**: a frosted, centered taskbar with quick settings.
+- **Gruvbox**: a vertical bar with gauges, a clock and a music card.
+- **Rosé Pine**: glass pills along the top and a dashboard that opens from the clock.
 
-With a supported window manager ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) installed, or any window manager connected with `connectWindowManager()`, you also get **Workspace dock**: a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
+With a supported window manager ([ring-wm](https://github.com/1knth/ring-wm), [AeroSpace](https://github.com/nikitabobko/AeroSpace), or [yabai](https://github.com/koekeishiya/yabai)) installed, or any window manager connected with `connectWindowManager()`, you also get **Workspace dock**: the notch island, a card for each workspace with its windows as icons, and an **Arrange** button when the window manager supports layout switching. Click a card to switch workspace, or an icon to go to that window. If you set up QuickZsh before this theme existed, [run `quickzsh update-themes`](#get-new-themes-after-updating).
 
 The first install also puts a **Welcome** card at the right of the screen. The card is itself a widget, drawn by `widgets/welcome.tsx`. It teaches the basics by having you do them, with a short recording of each step: switch themes, make a small clock widget, make a theme, ask your agent for one, move the clock, add a window manager, then delete the clock. **Skip** shows the essentials on one page, and **Close** puts the guide away. See [Bring back the welcome guide](#bring-back-the-welcome-guide).
 
@@ -58,7 +62,7 @@ Press `Alt+P` (`⌥P`) to open the picker, choose with the arrow keys and `Retur
 
 ```bash
 quickzsh theme              # open or close the picker
-quickzsh theme float        # switch straight to Float
+quickzsh theme gruvbox      # switch straight to Gruvbox
 quickzsh theme list         # see available themes
 ```
 
@@ -75,7 +79,7 @@ Click the QuickZsh icon in the menu bar to:
 - **Check for Updates...** to download and install new releases
 - **Quit QuickZsh**. It starts again when you open the app or next log in.
 
-Can't see it? If the menu bar hides itself, move the pointer to the top of the screen. A bar across the top, such as Float, can cover the icon, and macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
+Can't see it? If the menu bar hides itself, move the pointer to the top of the screen, and remember macOS hides icons that don't fit beside the notch. Everything in the menu also has a command below.
 
 To hide the icon, set `menuBarIcon` in `shell.tsx`:
 
@@ -107,10 +111,12 @@ Everything you edit lives in one folder:
 ├── style.css                 # Global CSS variables and overrides (hot-reloads live)
 ├── tsconfig.json             # Lets your editor check your files
 ├── themes/                   # One folder (or file) per theme
-│   ├── home/                 # index.tsx + components/ (HomeBar, ControlCenter, NotchIsland)
-│   ├── float/                # index.tsx + components/ (FloatBar, ControlCenter)
-│   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter)
+│   ├── taskbar/              # index.tsx + components/ (Taskbar, Popups, ControlCenter, NotchIsland)
 │   ├── winter-2017/          # index.tsx + components/ (WinterBar, ArrangeMenu, ControlCenter, LakeClock, NotchIsland)
+│   ├── windows-10/           # index.tsx + components/ (Taskbar, StartMenu, Tiles, WeatherPage, ActionCenter, Flyout)
+│   ├── windows-11/           # index.tsx + components/ (Taskbar, QuickSettings, NowPlaying, Flyout)
+│   ├── gruvbox/              # index.tsx + components/ (Bar, MusicCard, Card)
+│   ├── rose-pine/            # index.tsx + components/ (Bar, Dashboard, Panel)
 │   └── workspace-dock/       # Only listed when a supported or linked window manager is available
 ├── widgets/                  # Drop any .tsx, .jsx, .ts or .js file here; saving shows it immediately
 │   └── welcome.tsx           # The welcome guide; delete it when you are done
@@ -123,7 +129,7 @@ Saving `style.css` updates the screen without resetting anything. Saving a widge
 
 ### Ask your agent
 
-![A Claude Code session makes a Gruvbox theme from one request, then makes its bar float](../runtime/components/welcome/agent.gif)
+![A Claude Code session makes a Nord theme from one request, then makes its bar float](../runtime/components/welcome/agent.gif)
 
 Claude Code, Codex and other coding agents can make themes, add widgets and change anything in your config folder. QuickZsh comes with a skill that teaches them how. Add it once:
 
@@ -131,7 +137,7 @@ Claude Code, Codex and other coding agents can make themes, add widgets and chan
 quickzsh skill
 ```
 
-Then open your agent anywhere and ask, for example: *Make me a Gruvbox theme with a slim bar along the top.* New themes appear in the picker as soon as the file is saved.
+Then open your agent anywhere and ask, for example: *Make me a Nord theme with a slim bar along the top.* New themes appear in the picker as soon as the file is saved.
 
 The command links the skill into `~/.claude/skills` (Claude Code) and `~/.agents/skills` (Codex and others). It updates with the app. To remove it, delete `quickzsh` from those two folders.
 
@@ -238,11 +244,13 @@ Edit `~/.config/quickzsh/style.css` and save—the change applies immediately:
 
 ### Set your weather city
 
-Open `~/.config/quickzsh/themes/home/index.tsx` and update the `weather` prop on `<NotchIsland>`:
+Open your theme's `index.tsx`, such as `~/.config/quickzsh/themes/taskbar/index.tsx`, and update the `weather` prop on `<NotchIsland>`:
 
 ```tsx
 weather={{ location: "Toronto", latitude: 43.6532, longitude: -79.3832 }}
 ```
+
+For the **Windows 10** weather tile, edit the `weather` constant at the top of `~/.config/quickzsh/themes/windows-10/index.tsx`.
 
 ### Show YouTube and other apps in the notch island
 
@@ -292,7 +300,7 @@ Choose **Edit Layout** from the menu bar icon to drag it anywhere on screen. Del
 
 This is optional. QuickZsh draws the bars and widgets. A tiling window manager arranges your windows and gives you workspaces. When one is running:
 
-- Winter 2017, Home and your own bars can list workspaces and windows.
+- Winter 2017, Gruvbox, Rosé Pine and your own bars can list workspaces and windows.
 - The **Workspace dock** theme joins the picker.
 - Bars hide in full screen, and Ring or yabai keeps windows clear of a bottom bar without the Accessibility permission for QuickZsh.
 
@@ -335,11 +343,11 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 
 - A bottom bar sits above the Dock while the Dock is showing. Auto-hide the Dock in System Settings to put the bar on the screen edge.
 - With the Taskbar and Workspace dock themes, `hideDock` hides the Dock completely. Turning it on or off restarts the Dock.
-- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height and leave it out for bars elsewhere. It needs QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**, unless a window manager that reserves bar space (such as Ring or yabai) is connected.
+- `useReservedBottom` keeps other windows from sitting behind a bottom bar. Match it to the bar's height. For a bar on any edge (top, bottom, left, or right), use `useReservedSpace` (Ring supports all four edges; yabai supports top and bottom). Without a window manager that reserves space, bottom bars need QuickZsh turned on in **System Settings → Privacy & Security → Accessibility**.
 - With Ring 0.1, a bottom bar replaces the top and bottom gaps from your Ring config. [Update to Ring 0.2 or later](https://github.com/1knth/ring-wm/releases/latest) to keep your gaps.
 - Windows hide and pass clicks through during both native macOS full-screen Spaces and window-manager full screen (such as Ring's). Add `showInFullscreen` to keep a window visible.
 - With more than one display, a window opens on whichever is active. Use `screen="primary"` to keep it on the display that has the menu bar in System Settings, or `screen="all"` to show it on every display.
-- Widgets can't be typed into. Use `useHotkeys` for shortcuts.
+- Widgets never get keyboard focus. Use `useHotkeys` for shortcuts and `useTextInput` for a simple search field.
 
 ## 9. Troubleshooting
 
@@ -348,6 +356,7 @@ QuickZsh connects to [Ring](https://github.com/1knth/ring-wm) by itself. Ring is
 - **Your theme isn't the one showing:** If a theme fails to load, QuickZsh shows the `initial` theme from `shell.tsx` and a card naming the problem. Your theme returns once it is fixed.
 - **`Cannot find module 'quickzsh/parts'` after updating:** Your `tsconfig.json` is from an older version. Move it out of the config folder and run `quickzsh init` to make a new one.
 - **Widget threw an error:** QuickZsh keeps healthy widgets running and shows an error card in the bottom-right corner naming the widget and the problem. Syntax errors include the line.
+- **Taskbar doesn't list other apps' windows on macOS 27.3+:** In **System Settings → Privacy & Security → Accessibility**, grant QuickZsh **All Applications** access rather than per-app access. QuickZsh attaches to already-running apps automatically without needing a restart.
 - **macOS re-prompts for Bluetooth/Automation after rebuilds:** Create a self-signed code-signing certificate named `QuickZsh Local Signing` in Keychain Access (or set `QUICKZSH_SIGN_IDENTITY`) so `install.sh` preserves macOS permissions across rebuilds.
 
 ### Bring back the welcome guide

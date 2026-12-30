@@ -49,7 +49,7 @@ cat > "${APP_STAGE}/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.5.0</string>
+  <string>0.6.0</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>LSMinimumSystemVersion</key>
@@ -75,6 +75,9 @@ if [[ -z "$SIGN_IDENTITY" ]]; then
 fi
 
 xattr -cr "$APP_STAGE" 2>/dev/null || true
+if [[ -f "${APP_STAGE}/Contents/MacOS/bun" ]]; then
+  codesign --force --sign "$SIGN_IDENTITY" "${APP_STAGE}/Contents/MacOS/bun"
+fi
 codesign --force --sign "$SIGN_IDENTITY" "${APP_STAGE}/Contents/Frameworks/MediaRemoteAdapter.framework"
 codesign --force --sign "$SIGN_IDENTITY" "$APP_STAGE"
 codesign --verify --deep --strict "$APP_STAGE"

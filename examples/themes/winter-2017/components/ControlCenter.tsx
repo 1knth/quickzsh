@@ -1,13 +1,14 @@
 import { Column, Surface, useControls, useState } from "quickzsh";
 import type { WinterColors } from "..";
-import { openSettings } from "../system";
-import { BatteryPage } from "./BatteryPage";
-import { PANEL_WIDTH } from "./controls";
+import { CONTENT_WIDTH, PANEL_WIDTH } from "./controls";
 import { HomePage, type PageName } from "./HomePage";
-import { SoundPage } from "./SoundPage";
-import { WifiPage } from "./WifiPage";
+import { BatteryMenu } from "./menus/BatteryMenu";
+import { BluetoothMenu } from "./menus/BluetoothMenu";
+import { CalendarMenu } from "./menus/CalendarMenu";
+import { SoundMenu } from "./menus/SoundMenu";
+import { WifiMenu } from "./menus/WifiMenu";
 
-const PAGES = { home: HomePage, wifi: WifiPage, sound: SoundPage, battery: BatteryPage };
+const PAGES = { wifi: WifiMenu, bluetooth: BluetoothMenu, sound: SoundMenu, battery: BatteryMenu, calendar: CalendarMenu };
 
 export function ControlCenter({
   marginY,
@@ -18,10 +19,10 @@ export function ControlCenter({
   colors: WinterColors;
   onClose: () => void;
 }) {
-  const [page, setPage] = useState<PageName>("home");
+  const [page, setPage] = useState<PageName | null>(null);
   const controls = useControls();
   if (!controls) return null;
-  const Page = PAGES[page];
+  const PageMenu = page && PAGES[page];
 
   return (
     <Surface
@@ -42,17 +43,11 @@ export function ControlCenter({
       onClickOutside={onClose}
     >
       <Column padding={12} align="stretch">
-        <Page
-          key={page}
-          controls={controls}
-          colors={colors}
-          onOpen={setPage}
-          onSettings={(pane: string) => {
-            openSettings(pane);
-            onClose();
-          }}
-          onClose={onClose}
-        />
+        {PageMenu ? (
+          <PageMenu style={colors} width={CONTENT_WIDTH} onBack={() => setPage(null)} onClose={onClose} />
+        ) : (
+          <HomePage controls={controls} colors={colors} onOpen={setPage} onClose={onClose} />
+        )}
       </Column>
     </Surface>
   );

@@ -5,10 +5,10 @@ import { jsx } from "../jsx-runtime";
 import { CARD_WIDTH, PREVIEW_HEIGHT, ThemePreviewContext } from "../components/Themes";
 import { Icon, Image, Stack } from "../primitives";
 import { useContext } from "../reconciler";
-import { colors as floatColors, type FloatColors } from "../../examples/themes/float";
-import { FloatBar as ThemeFloatBar } from "../../examples/themes/float/components/FloatBar";
-import { colors as homeColors, type HomeColors } from "../../examples/themes/home";
-import { HomeBar as ThemeHomeBar } from "../../examples/themes/home/components/HomeBar";
+import { colors as floatColors, type FloatColors } from "./float";
+import { FloatBar as ThemeFloatBar } from "./float/components/FloatBar";
+import { colors as homeColors, type HomeColors } from "./home";
+import { HomeBar as ThemeHomeBar } from "./home/components/HomeBar";
 import { colors as taskbarColors, type TaskbarColors } from "../../examples/themes/taskbar";
 import { Taskbar as ThemeTaskbar } from "../../examples/themes/taskbar/components/Taskbar";
 import { colors as dockColors, type DockColors } from "../../examples/themes/workspace-dock";
@@ -35,7 +35,7 @@ function autoPreview(fallbackId: string) {
 }
 
 export { Welcome } from "../components/Welcome";
-export * from "../../examples/themes/home/components/NotchIsland";
+export * from "../../examples/themes/taskbar/components/NotchIsland";
 export type { DockColors, FloatColors, HomeColors as AccentColors, TaskbarColors as BarColors };
 export const HomePreview = autoPreview("home");
 export const FloatPreview = autoPreview("float");

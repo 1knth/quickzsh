@@ -1,4 +1,5 @@
-import { getWindowManager } from "quickzsh";
+import { getWindowManager, useScreen } from "quickzsh";
+import { MusicTab, NotchIsland, OffTab, TimerTab, WeatherTab } from "./components/NotchIsland";
 import { WorkspaceDock } from "./components/WorkspaceDock";
 
 export interface DockColors {
@@ -35,5 +36,22 @@ export const available = () => Boolean(getWindowManager());
 export const summary = "Workspaces as cards";
 
 export default function WorkspaceDockTheme() {
-  return <WorkspaceDock hideDock={false} colors={colors} />;
+  const { hasNotch } = useScreen();
+  return (
+    <>
+      {hasNotch && (
+        <NotchIsland
+          defaultMode="music"
+          weather={{ location: "San Francisco", latitude: 37.7749, longitude: -122.4194 }}
+          timerPresets={[5, 15, 25]}
+        >
+          <MusicTab />
+          <WeatherTab />
+          <TimerTab />
+          <OffTab />
+        </NotchIsland>
+      )}
+      <WorkspaceDock hideDock={false} colors={colors} />
+    </>
+  );
 }

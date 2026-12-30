@@ -35,6 +35,7 @@ final class GenericSurfaceController {
     private var editMode = false
     private var wmFullscreen = false
     private var clickOutsideMonitors: [Any] = []
+    private var pressedOutside = false
     private var snapGuides: SnapGuides?
     private var drag: WidgetDrag?
     private let dragClock = DisplayClock()
@@ -123,8 +124,11 @@ final class GenericSurfaceController {
         guard !slots.isEmpty else { return }
         let autoSized = spec.fullscreen != true && (spec.width == nil || spec.height == nil)
         if autoSized {
-            let screens = targetScreens()
-            for (slot, screen) in zip(slots, screens) {
+            for slot in slots {
+                guard let screen = screen(for: slot) else {
+                    slot.view.update(node: nextRoot, spec: spec)
+                    continue
+                }
                 let nextSize = surfaceSize(for: screen)
                 if slot.panel.frame.size != nextSize {
                     let nextFrame: CGRect
@@ -190,6 +194,7 @@ final class GenericSurfaceController {
 
     func shutdown(animated: Bool = false) {
         settleDrag()
+        onEvent = nil
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         screenObserver = nil
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }
@@ -213,6 +218,16 @@ final class GenericSurfaceController {
         teardownSlots()
     }
 
+    private var hasVisibleSlot: Bool {
+        slots.contains { $0.panel.alphaValue > 0 }
+    }
+
+    private func screen(for slot: WindowSlot) -> NSScreen? {
+        NSScreen.screens.first { NotchMetrics.displayID(for: $0) == slot.displayID }
+            ?? slot.panel.screen
+            ?? NSScreen.screens.first
+    }
+
     private func syncClickOutsideMonitors() {
         guard spec.onClickOutside != nil else {
             removeClickOutsideMonitors()
@@ -221,20 +236,43 @@ final class GenericSurfaceController {
         guard clickOutsideMonitors.isEmpty else { return }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
-            self?.fireClickOutside()
+            guard let self, self.hasVisibleSlot else { return }
+            self.pressedOutside = false
+            self.fireClickOutside()
         }) {
             clickOutsideMonitors.append(global)
         }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks, handler: { [weak self] event in
-            guard let self, !self.slots.contains(where: { $0.panel === event.window }) else { return event }
-            self.fireClickOutside()
-            return event.type == .leftMouseDown && !event.modifierFlags.contains(.control) ? nil : event
+        if let local = NSEvent.addLocalMonitorForEvents(matching: clicks.union(.leftMouseUp), handler: { [weak self] event in
+            guard let self else { return event }
+            if self.slots.contains(where: { $0.panel === event.window }) {
+                if event.type == .leftMouseDown { self.pressedOutside = false }
+                return event
+            }
+            guard self.hasVisibleSlot else {
+                self.pressedOutside = false
+                return event
+            }
+            switch event.type {
+            case .leftMouseDown:
+                self.pressedOutside = true
+            case .leftMouseUp:
+                let shouldFire = self.pressedOutside
+                self.pressedOutside = false
+                if shouldFire {
+                    DispatchQueue.main.async { [weak self] in self?.fireClickOutside() }
+                }
+            default:
+                self.pressedOutside = false
+                self.fireClickOutside()
+            }
+            return event
         }) {
             clickOutsideMonitors.append(local)
         }
     }
 
     private func removeClickOutsideMonitors() {
+        pressedOutside = false
         for monitor in clickOutsideMonitors {
             NSEvent.removeMonitor(monitor)
         }
@@ -242,15 +280,15 @@ final class GenericSurfaceController {
     }
 
     private func fireClickOutside() {
-        if let handler = spec.onClickOutside {
-            onEvent?(id, handler, nil)
-        }
+        guard hasVisibleSlot, let handler = spec.onClickOutside else { return }
+        onEvent?(id, handler, nil)
     }
 
     private func startDrag(slotIndex: Int, grabPoint: CGPoint) {
         settleDrag()
+        guard slotIndex < slots.count else { return }
         let slot = slots[slotIndex]
-        let screen = targetScreens()[slotIndex]
+        guard let screen = screen(for: slot) else { return }
         let origin = slot.panel.frame.origin
         drag = WidgetDrag(
             slotIndex: slotIndex,
@@ -769,6 +807,9 @@ private final class GenericSurfaceView: NSView {
     }
 
     func playExit(patch: VisualPatch, config: SpringConfig, completion: @escaping () -> Void) {
+        removePointerMonitors()
+        menuBarGuard?.restore()
+        menuBarGuard = nil
         tree.onEvent = nil
         tree.handleHover(at: nil)
         exitCompletion = completion
@@ -1046,7 +1087,8 @@ private final class GenericSurfaceView: NSView {
     }
 
     var visibleFrameOnScreen: CGRect {
-        window!.convertToScreen(convert(visibleArea, to: nil))
+        guard let window else { return .zero }
+        return window.convertToScreen(convert(visibleArea, to: nil))
     }
 
     private func lift(at point: CGPoint) {
@@ -1057,11 +1099,13 @@ private final class GenericSurfaceView: NSView {
     }
 
     func drop() {
+        guard isLifted else { return }
         isLifted = false
         NSCursor.pop()
     }
 
     func teardown() {
+        if isLifted { drop() }
         removePointerMonitors()
         menuBarGuard?.restore()
         menuBarGuard = nil

@@ -97,7 +97,8 @@ final class MenuBarGuard {
             return false
         }
         for w in list {
-            guard let owner = w[kCGWindowOwnerName as String] as? String, owner == "Control Center",
+            guard let owner = w[kCGWindowOwnerName as String] as? String,
+                  owner == "Control Center" || owner == "MenuBarAgent",
                   let layer = w[kCGWindowLayer as String] as? Int, layer == 25,
                   let bDict = w[kCGWindowBounds as String] as? NSDictionary,
                   let rect = CGRect(dictionaryRepresentation: bDict) else {

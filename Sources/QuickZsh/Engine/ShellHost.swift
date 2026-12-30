@@ -150,7 +150,11 @@ final class ShellHost {
         DispatchQueue.main.asyncAfter(deadline: .now() + Updater.checkInterval + 60, execute: work)
     }
 
+    private var didShutdown = false
+
     func shutdown() {
+        guard !didShutdown else { return }
+        didShutdown = true
         updateCheckWork?.cancel()
         updateCheckWork = nil
         for (_, cb) in pendingCtl {
@@ -267,9 +271,13 @@ final class ShellHost {
         let specs = lastDescriptors.values.compactMap(\.surface)
         DockGuard.setHidden(specs.contains { $0.replacesDock == true })
         let bars = specs.filter { $0.reserveSpace == true }
+        let heightWithMargin: (GenericSurfaceSpec) -> CGFloat? = { spec in
+            guard let height = spec.height else { return nil }
+            return height + (spec.marginY ?? 0)
+        }
         systemMonitor.windowMonitor.reservedBottom = ReservedBottom(
-            primary: bars.compactMap(\.height).max() ?? 0,
-            otherDisplays: bars.filter { $0.screen == "all" }.compactMap(\.height).max() ?? 0
+            primary: bars.compactMap(heightWithMargin).max() ?? 0,
+            otherDisplays: bars.filter { $0.screen == "all" }.compactMap(heightWithMargin).max() ?? 0
         )
     }
 
@@ -286,7 +294,7 @@ final class ShellHost {
             surface.neighborFrames = { [weak self] in
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
             }
-            surface.onDragChange = { [weak self, unowned surface] isDragging in
+            surface.onDragChange = { [weak self, weak surface] isDragging in
                 self?.draggedSurface = isDragging ? surface : nil
             }
             surface.setEditMode(editMode)

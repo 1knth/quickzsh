@@ -33,8 +33,9 @@
 | [`runtime/primitives.ts`](../runtime/primitives.ts) | Typed JSX primitives (`Shell`, `Surface`, `Overlay`, `Box`, `Row`, `Column`, `Stack`, `Spacer`, `Text`, `Marquee`, `Icon`, `Button`, `Segmented`, `Slider`, `Equalizer`, `Image`, `Circle`, `Path`, `Line`) and shorthand prop normalization. |
 | [`runtime/components/Kit.tsx`](../runtime/components/Kit.tsx) | Theme-aware styling kit (`Pill`, `Card`, `Ring`, `Bar`, `Badge`). |
 | [`runtime/components/Themes.tsx`](../runtime/components/Themes.tsx) | `<Themes>`: shows the active theme from `themes/`, the picker, and remembers the choice. |
-| [`runtime/parts/`](../runtime/parts/index.ts) | Backwards-compatibility re-export shim for the self-contained themes in `examples/themes/` (`home`, `float`, `taskbar`, `workspace-dock`) and `Welcome`. |
+| [`runtime/parts/`](../runtime/parts/index.ts) | Backwards-compatibility re-export shim for older configs: the Home and Float bars, which no longer ship as themes, `Taskbar`, `WorkspaceDock`, `NotchIsland` and `Welcome`. |
 | [`runtime/wm/`](../runtime/wm/index.ts) | Window manager connector interface (`types.ts`), `createWindowManager()`/`run()`/`json()` helpers (`connect.ts`), connector registry & `useWindowManager()` hook (`index.ts`), and built-in connectors for `ring-wm` (`ring.ts`), AeroSpace (`aerospace.ts`), and yabai (`yabai.ts`). |
+| [`runtime/hooks.ts`](../runtime/hooks.ts) | Hooks built on the reconciler's: `usePopup`, `useTextInput`, `useInstalledApps`, `useBusyApps`, `useBatteryHealth`, `useNetworkAddresses`, `useBluetooth`. |
 | [`runtime/windows.ts`](../runtime/windows.ts) | Functions that focus, place and close other apps' windows, and hide or quit apps. |
 | [`runtime/media.ts`](../runtime/media.ts) | `useMedia()`: runs the bundled `mediaremote-adapter` helper through `/usr/bin/perl` once the user turns it on. `scripts/build-media-helper.sh` builds the helper from a pinned, checksummed source. |
 | [`runtime/css.ts`](../runtime/css.ts) | Custom CSS parser, `:root` variable resolver, specificity sorter, selector matcher (`#id`, `.class`, tag, descendant, `:hover`, `:active`), and declaration compiler. |
@@ -46,8 +47,10 @@
 
 | File | Responsibility |
 | --- | --- |
-| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | CLI entrypoint (`start`, `stop`, `restart`, `run`, `reload`, `init`, `config`, `new`, `widgets`, `edit`, `theme`, `status`, `doctor`, `list`, `ctl`, `logs`, `service`), single-instance lock, fd cleanup (`close(3..<64)`), signal handlers, and `AppDelegate`. |
+| [`Sources/QuickZsh/main.swift`](../Sources/QuickZsh/main.swift) | CLI entrypoint (`start`, `stop`, `restart`, `run`, `reload`, `init`, `update`, `update-themes`, `skill`, `config`, `new`, `widgets`, `edit`, `theme`, `status`, `doctor`, `list`, `ctl`, `logs`, `service`), single-instance lock, signal handlers, and `AppDelegate`. |
 | [`Sources/QuickZsh/Core/FirstOpen.swift`](../Sources/QuickZsh/Core/FirstOpen.swift) | Setup when the app is opened from Finder: checks, starter config, the `quickzsh` command and the LaunchAgent. |
+| [`Sources/QuickZsh/Core/Updater.swift`](../Sources/QuickZsh/Core/Updater.swift) | In-app and CLI (`quickzsh update`) updater: GitHub Releases check, SHA-256 and `codesign --verify --strict --deep` verification, DMG extraction, and detached LaunchAgent/app swap with rollback. |
+| [`Sources/QuickZsh/Core/ThemeUpdate.swift`](../Sources/QuickZsh/Core/ThemeUpdate.swift) | Tracks unedited shipped themes and updates or adds them on app startup and via `quickzsh update-themes`. |
 | [`Sources/QuickZsh/Core/ServiceManager.swift`](../Sources/QuickZsh/Core/ServiceManager.swift) | Background daemon startup/shutdown, log viewer, and LaunchAgent (`com.quickzsh.agent`) installation with deterministic `PATH`. |
 | [`Sources/QuickZsh/Core/ControlServer.swift`](../Sources/QuickZsh/Core/ControlServer.swift) | Single-instance `flock` lock and non-blocking Unix domain socket (`$TMPDIR/quickzsh-$UID.sock`) for CLI IPC. |
 | [`Sources/QuickZsh/Core/MenuBarIcon.swift`](../Sources/QuickZsh/Core/MenuBarIcon.swift) | The menu bar icon and its menu. |
@@ -57,7 +60,7 @@
 | [`Sources/QuickZsh/Core/Geometry.swift`](../Sources/QuickZsh/Core/Geometry.swift) | `NotchMetrics`, `IslandPalette` (tokens + hex/rgba parsing), `IslandFont`, and `PillShape` constant-topology cubic-Bezier path builder. |
 | [`Sources/QuickZsh/Core/Layers.swift`](../Sources/QuickZsh/Core/Layers.swift) | Core Animation primitives (`CrispTextLayer` with CoreText cluster ellipsis truncation, `MarqueeTextLayer`, `SymbolButtonLayer`, `PresetPillLayer`, `SegmentedLayer`, `EqualizerLayer`, `SliderLayer`). |
 | [`Sources/QuickZsh/Core/FullscreenSpace.swift`](../Sources/QuickZsh/Core/FullscreenSpace.swift) | Runtime-loaded SkyLight query (`SLSManagedDisplayGetCurrentSpace` / `SLSSpaceGetType`) to detect native macOS full-screen Spaces per display. |
-| [`Sources/QuickZsh/Core/MenuBarGuard.swift`](../Sources/QuickZsh/Core/MenuBarGuard.swift) | Runtime-loaded SkyLight `SLSSetMenuBarInsetAndAlpha` wrapper with Control Center visibility probing for surfaces using `suppressMenuBar`. |
+| [`Sources/QuickZsh/Core/MenuBarGuard.swift`](../Sources/QuickZsh/Core/MenuBarGuard.swift) | Runtime-loaded SkyLight `SLSSetMenuBarInsetAndAlpha` wrapper with Control Center / `MenuBarAgent` visibility probing for surfaces using `suppressMenuBar`. |
 | [`Sources/QuickZsh/Engine/NodeTree.swift`](../Sources/QuickZsh/Engine/NodeTree.swift) | Wire schema (`UINode`, `SurfaceDescriptor`, `GenericSurfaceSpec`, `CoordValue`, OS snapshots, `RuntimeMessage`, `HostMessage`) and zero-copy `FastRuntimeDecoder`. |
 | [`Sources/QuickZsh/Engine/FlexLayout.swift`](../Sources/QuickZsh/Engine/FlexLayout.swift) | Pure Swift 2-pass intrinsic-measure and flex/stack layout solver in flipped top-left coordinates. |
 | [`Sources/QuickZsh/Engine/SVGPath.swift`](../Sources/QuickZsh/Engine/SVGPath.swift) | Cached SVG path data parser (`M/L/H/V/C/S/Q/T/Z`) and `viewBox` transform fitter for `<Path>`. |
@@ -67,7 +70,7 @@
 | [`Sources/QuickZsh/Engine/RuntimeBridge.swift`](../Sources/QuickZsh/Engine/RuntimeBridge.swift) | Spawns and supervises the Bun worker (`--tsconfig-override`, exponential backoff restart up to 5 s, resets subscriptions on reload) and streams NDJSON messages. |
 | [`Sources/QuickZsh/Engine/ShellHost.swift`](../Sources/QuickZsh/Engine/ShellHost.swift) | Reconciles mounted surfaces across commits/patches, manages Edit Layout and error toasts, and routes `quickzsh ctl` commands with a 1.5 s reply timeout. |
 | [`Sources/QuickZsh/Services/SystemMonitor.swift`](../Sources/QuickZsh/Services/SystemMonitor.swift) | Lazy native OS/hardware monitors (`frontApp`, `battery`, `system`, `screen`, `disk`, `network`, `audio`, `appearance`, `windows`, `controls`). |
-| [`Sources/QuickZsh/Services/SystemControls.swift`](../Sources/QuickZsh/Services/SystemControls.swift) | Reads and changes display, Wi-Fi, sound and power settings for `useControls()`, without needing a macOS permission. |
+| [`Sources/QuickZsh/Services/SystemControls.swift`](../Sources/QuickZsh/Services/SystemControls.swift) | Reads and changes display, Wi-Fi, sound and keep-awake settings for `useControls()`, without needing a macOS permission. |
 | [`Sources/QuickZsh/Services/WindowMonitor.swift`](../Sources/QuickZsh/Services/WindowMonitor.swift) | Other apps' windows through Accessibility: the list for `useWindows()`, window and app actions, and keeping windows clear of `reserveSpace` bars. |
 
 ## Wire Protocol
@@ -106,7 +109,7 @@ If the Bun worker exits unexpectedly, `RuntimeBridge` restarts it automatically 
 
 Geometry (`bounds`, `position`, `cornerRadius`), `opacity`, `transform`, `shadowOpacity`, `shadowPath`, and concave `earRadius` `PillShape` paths animate directly inside WindowServer via `CASpringAnimation` seeded from `presentation()` values with zero CPU ticks.
 
-Frame-driven effects (RGB-preserving color interpolation, delayed `enter`/`exit` patches, ambient `animate` loops, marquee scrolling, equalizer bars, and slider/segmented drag physics) use 2-substep 4th-order Runge-Kutta (RK4) `SpringValue` stepping driven by `CADisplayLink` batched into one `CATransaction` per frame. When all CPU-driven effects settle, `DisplayClock.stop()` halts the `CADisplayLink` so idle surfaces consume 0% CPU.
+Frame-driven effects (RGB-preserving color interpolation, delayed `enter`/`exit` patches, ambient `animate` loops, marquee scrolling, equalizer bars, and slider/segmented drag physics) use 2-substep 4th-order Runge-Kutta (RK4) `SpringValue` stepping driven by `CADisplayLink` batched into one `CATransaction` per frame. When all CPU-driven effects settle, `DisplayClock.stop()` halts the `CADisplayLink` so idle surfaces stop scheduling animation frames.
 
 | Preset | Stiffness (`k`) | Damping (`c`) | Typical use |
 | --- | --- | --- | --- |
@@ -131,5 +134,5 @@ Custom springs are also supported via `{ duration, bounce }` (converted to `(sti
 
 ## Testing & Verification Boundaries
 
-- **Automated (`bun test` & `swift test`):** `runtime/reconciler.test.ts` and `runtime/themes.test.ts` cover JSX serialization, hooks, context, `useFile`, `useCommand`, `useControl`, CSS cascade/variables/specificity, fluent builder, incremental patch diffs, dirty-subtree bailout, drop-in widget error isolation, animations, surface protocol specs, and theme switching. `runtime/wm.test.ts` covers window manager connectors, `runtime/welcome.test.ts` the welcome guide, `runtime/media.test.ts` the optional media controls, and `Tests/QuickZshTests/WindowMonitorTests.swift` (`swift test`) covers Accessibility window actions, active-PID tracking, window reconciliation, and macOS 27.3+ access state.
+- **Automated (`bun test` & `swift test`):** `runtime/reconciler.test.ts`, `runtime/themes.test.ts`, `runtime/menus.test.ts`, `runtime/wm.test.ts`, `runtime/welcome.test.ts`, and `runtime/media.test.ts` cover JSX serialization, hooks, CSS, fluent builder, patch diffs, drop-in widget isolation, themes, menus, window manager connectors, the welcome guide, and optional media controls. `Tests/QuickZshTests/` (`swift test`) covers the updater (`UpdaterTests`), theme updates (`ThemeUpdateTests`), preview capture (`ThemePreviewCaptureTests`), edit-mode snapping (`SnapTests`), Accessibility window tracking and macOS 27.3+ access state (`WindowMonitorTests`), system controls (`SystemControlsTests`), and logging (`LogTests`).
 - **Manual:** Native AppKit/Core Animation rendering, multi-display percentage widths, edit-mode snapping, macOS Space transitions, and TCC permission prompts (`Bluetooth`, `Apple Events`) have no automated test harness and are verified on macOS hardware.

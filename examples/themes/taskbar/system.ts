@@ -25,17 +25,6 @@ export function setVolume(percent: number) {
   Bun.spawn(["osascript", "-e", `set volume output volume ${clamped}`]);
 }
 
-export function toggleMute() {
-  Bun.spawn([
-    "osascript",
-    "-e",
-    "set volume output muted not (output muted of (get volume settings))",
-  ]);
-}
-
-export function openSettings(pane?: string) {
-  const target = pane
-    ? `x-apple.systempreferences:${pane}`
-    : "/System/Applications/System Settings.app";
-  Bun.spawn(["open", target]);
+export function openSettings() {
+  Bun.spawn(["open", "/System/Applications/System Settings.app"]);
 }

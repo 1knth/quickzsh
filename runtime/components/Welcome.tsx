@@ -17,7 +17,17 @@ import { selectTheme } from "./Themes";
 
 const WIDGET_NAME = "myclock";
 const WIDGET_COLOR = 'color="#34d399"';
-const SHIPPED_THEMES = ["home", "float", "taskbar", "winter-2017", "workspace-dock"];
+const SHIPPED_THEMES = [
+  "home",
+  "float",
+  "taskbar",
+  "winter-2017",
+  "workspace-dock",
+  "windows-10",
+  "windows-11",
+  "gruvbox",
+  "rose-pine",
+];
 const STATE_DIR = join(homedir(), "Library", "Application Support", "quickzsh");
 const DOCS_URL = "https://github.com/1knth/quickzsh/blob/main/docs/GETTING_STARTED.md";
 const RING_DOWNLOAD_URL = "https://github.com/1knth/ring-wm/releases/latest";
@@ -84,6 +94,16 @@ function openPath(...paths: string[]) {
   Bun.spawn(["open", ...paths]);
 }
 
+function hasSavedPosition(positionsFile: string, name: string): boolean {
+  if (!existsSync(positionsFile)) return false;
+  try {
+    const parsed = JSON.parse(readFileSync(positionsFile, "utf8"));
+    return Boolean(parsed && typeof parsed === "object" && name in parsed);
+  } catch {
+    return false;
+  }
+}
+
 function readProgress(configDir: string, stateDir: string): Progress {
   const themesDir = join(configDir, "themes");
   const widgetFile = join(configDir, "widgets", `${WIDGET_NAME}.tsx`);
@@ -94,7 +114,7 @@ function readProgress(configDir: string, stateDir: string): Progress {
     madeTheme: existsSync(themesDir) && readdirSync(themesDir).some((entry) => isOwnTheme(themesDir, entry)),
     widgetExists,
     changedWidget: widgetExists && !readFileSync(widgetFile, "utf8").includes(WIDGET_COLOR),
-    movedWidget: existsSync(positionsFile) && WIDGET_NAME in JSON.parse(readFileSync(positionsFile, "utf8")),
+    movedWidget: hasSavedPosition(positionsFile, WIDGET_NAME),
     hasSingleFileTaskbar: existsSync(join(themesDir, "taskbar.tsx")),
     addedSkill: existsSync(join(homedir(), ".claude", "skills", "quickzsh", "SKILL.md")),
     savedWm: readWindowManagerPreference(join(stateDir, "active-wm")),
@@ -487,7 +507,7 @@ export function Welcome({
           button: { label: progress.addedSkill ? "Added" : "Add", run: () => Bun.spawn(["quickzsh", "skill"]) },
         },
         { text: "Open your agent, for example claude or codex" },
-        { text: "Ask for what you want, such as this theme", copy: "Make me a Gruvbox theme with a slim bar along the top" },
+        { text: "Ask for what you want, such as this theme", copy: "Make me a Nord theme with a slim bar along the top" },
         { text: "Press Alt+P and choose it" },
       ],
       done: progress.madeTheme,
