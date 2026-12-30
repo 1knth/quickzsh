@@ -6,6 +6,7 @@ export const NODE_TYPES = [
   "spacer",
   "text",
   "marquee",
+  "text-input",
   "icon",
   "button",
   "segmented",
@@ -186,7 +187,11 @@ export interface UINode extends NodeStyle {
   diameter?: number;
   active?: boolean;
   tint?: Color;
-  value?: number;
+  value?: number | string;
+  placeholder?: string;
+  placeholderColor?: Color;
+  multiline?: boolean;
+  autoFocus?: boolean;
   baseHeight?: number;
   hoverHeight?: number;
   knobSize?: number;
@@ -217,6 +222,10 @@ export interface UINode extends NodeStyle {
   onHoverEnd?: string;
   onChange?: string;
   onCommit?: string;
+  onSubmit?: string;
+  onEscape?: string;
+  onFocus?: string;
+  onBlur?: string;
   children?: UINode[];
 }
 
@@ -224,7 +233,7 @@ export type ClickThroughMode = boolean | "auto";
 
 export interface GenericSurfaceSpec {
   anchor?: Anchor;
-  screen?: ScreenTarget;
+  screen?: ScreenTarget | number;
   x?: CoordValue;
   y?: CoordValue;
   width?: CoordValue;
@@ -341,10 +350,28 @@ export interface AppearanceSnapshot {
 
 export interface WindowSnapshot {
   id: number;
+  cgWindowId?: number;
   title: string;
   focused: boolean;
   minimized: boolean;
   fullscreen: boolean;
+  bounds?: WindowFrame;
+  displayId?: number;
+}
+
+export interface SpaceSnapshot {
+  displayId: number;
+  spaceId: number | null;
+  desktopNumber: number | null;
+  desktopCount: number;
+  isFullscreen: boolean;
+}
+
+export type HotkeyErrorReason = "invalid" | "conflict" | "failed";
+
+export interface HotkeyError {
+  hotkey: string;
+  reason: HotkeyErrorReason;
 }
 
 export interface RunningAppSnapshot {
@@ -384,6 +411,7 @@ export type SystemTopic =
   | "battery"
   | "system"
   | "screen"
+  | "spaces"
   | "disk"
   | "network"
   | "audio"
@@ -396,6 +424,7 @@ export interface SystemDataPayload {
   battery?: BatterySnapshot;
   system?: SystemStatsSnapshot;
   screen?: ScreenSnapshot;
+  spaces?: SpaceSnapshot[];
   disk?: DiskSnapshot;
   network?: NetworkSnapshot;
   audio?: AudioSnapshot;
@@ -436,7 +465,7 @@ export type RuntimeMessage =
   | { type: "ctlReply"; requestId?: string; output: string }
   | { type: "log"; level: string; message: string }
   | { type: "reloadRequest" }
-  | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame }
+  | { type: "window"; action: string; pid?: number; windowId?: number; frame?: WindowFrame; displayId?: number }
   | { type: "control"; control: string; value: number }
   | { type: "hotkeys"; hotkeys: string[] }
   | { type: "menuBar"; menuBarIcon: boolean; themes: MenuBarTheme[]; windowManagers?: MenuBarTheme[] }
@@ -444,13 +473,15 @@ export type RuntimeMessage =
   | { type: "subscribe"; topics: string[] };
 
 export interface HostMessage {
-  type: "event" | "ctl" | "hotkey" | "reload" | "shutdown" | "system";
+  type: "event" | "ctl" | "hotkey" | "hotkeyErrors" | "reload" | "shutdown" | "system";
   surfaceId?: string;
   handlerId?: string;
   value?: number;
+  text?: string;
   requestId?: string;
   args?: string[];
   topic?: SystemTopic;
   data?: SystemDataPayload;
   hotkey?: string;
+  hotkeyErrors?: HotkeyError[];
 }

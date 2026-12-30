@@ -1,0 +1,468 @@
+import AppKit
+import Carbon.HIToolbox
+import Foundation
+import Testing
+@testable import QuickZsh
+
+@Suite("Spaces")
+struct SpacesTests {
+    @Test func parsesPerDisplaySpacesFullscreenAndSharedMainFallback() throws {
+        let raw: [[String: Any]] = [
+            [
+                "Display Identifier": "AAAA-1111",
+                "Current Space": ["ManagedSpaceID": 12, "type": 0],
+                "Spaces": [
+                    ["ManagedSpaceID": 11, "type": 0],
+                    ["ManagedSpaceID": 12, "type": 0],
+                    ["ManagedSpaceID": 13, "type": 4],
+                    ["ManagedSpaceID": 14, "type": 0],
+                ],
+            ],
+            [
+                "Display Identifier": "BBBB-2222",
+                "Current Space": ["ManagedSpaceID": 22, "type": 4],
+                "Spaces": [
+                    ["ManagedSpaceID": 21, "type": 0],
+                    ["ManagedSpaceID": 22, "type": 4],
+                ],
+            ],
+        ]
+        let parsed = FullscreenSpace.parseManagedDisplaySpaces(
+            raw,
+            displays: [
+                (displayID: 1, identifier: "aaaa-1111"),
+                (displayID: 2, identifier: "BBBB-2222"),
+                (displayID: 3, identifier: "CCCC-3333"),
+            ]
+        )
+        #expect(parsed == [
+            SpaceSnapshot(displayId: 1, spaceId: 12, desktopNumber: 2, desktopCount: 3, isFullscreen: false),
+            SpaceSnapshot(displayId: 2, spaceId: 22, desktopNumber: nil, desktopCount: 1, isFullscreen: true),
+            SpaceSnapshot(displayId: 3, spaceId: nil, desktopNumber: nil, desktopCount: 0, isFullscreen: false),
+        ])
+
+        let mainOnly = FullscreenSpace.parseManagedDisplaySpaces(
+            [["Display Identifier": "Main", "Current Space": ["id64": 5, "type": 0], "Spaces": [["id64": 5, "type": 0]]]],
+            displays: [(displayID: 7, identifier: "Main")]
+        )
+        #expect(mainOnly == [
+            SpaceSnapshot(displayId: 7, spaceId: 5, desktopNumber: 1, desktopCount: 1, isFullscreen: false),
+        ])
+    }
+
+    @Test func degradesToNullableIDsWhenSkyLightIsUnavailableAndEncodesExplicitNulls() throws {
+        let degraded = FullscreenSpace.parseManagedDisplaySpaces(
+            nil,
+            displays: [(displayID: 42, identifier: "AAAA")]
+        )
+        #expect(degraded == [
+            SpaceSnapshot(displayId: 42, spaceId: nil, desktopNumber: nil, desktopCount: 0, isFullscreen: false),
+        ])
+
+        let data = try JSONEncoder().encode(degraded[0])
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(json?["displayId"] as? Int == 42)
+        #expect(json?["spaceId"] is NSNull)
+        #expect(json?["desktopNumber"] is NSNull)
+        #expect(json?["desktopCount"] as? Int == 0)
+        #expect(json?["isFullscreen"] as? Bool == false)
+    }
+}
+
+@Suite("HotkeyCenter")
+struct HotkeyCenterTests {
+    @Test func classifiesInvalidConflictAndFailedRegistrations() {
+        #expect(HotkeyCenter.classifyStatus(OSStatus(eventHotKeyExistsErr)) == .conflict)
+        #expect(HotkeyCenter.classifyStatus(OSStatus(paramErr)) == .failed)
+
+        var seenKeyCodes: [UInt32] = []
+        let center = HotkeyCenter(
+            registerHotKey: { keyCode, modifiers, _ in
+                seenKeyCodes.append(keyCode)
+                if keyCode == UInt32(kVK_Space) && modifiers == UInt32(cmdKey) {
+                    return .failure(.conflict)
+                }
+                if keyCode == UInt32(kVK_Return) {
+                    return .failure(.failed)
+                }
+                return .success(nil)
+            },
+            installHandler: false
+        )
+
+        let first = center.update(["", "cmd+", "bogus+space", "cmd+space", "cmd+return", "alt+escape"])
+        #expect(first == [
+            HotkeyError(hotkey: "", reason: .invalid),
+            HotkeyError(hotkey: "bogus+space", reason: .invalid),
+            HotkeyError(hotkey: "cmd+", reason: .invalid),
+            HotkeyError(hotkey: "cmd+return", reason: .failed),
+            HotkeyError(hotkey: "cmd+space", reason: .conflict),
+        ])
+
+        let afterRemoval = center.update(["alt+escape"])
+        #expect(afterRemoval.isEmpty)
+        #expect(seenKeyCodes.contains(UInt32(kVK_Escape)))
+    }
+}
+
+@Suite("SurfaceAndProtocol")
+struct SurfaceAndProtocolTests {
+    @Test func decodesScreenTargetWindowDisplayIDAndTextInputNode() throws {
+        let commitJSON = """
+        {"type":"commit","surfaces":[{"id":"search","surface":{"screen":69733248},"root":{"type":"column","children":[{"type":"text-input","value":"hello","placeholder":"Type...","placeholderColor":"#888","multiline":true,"autoFocus":true,"onChange":"h1","onSubmit":"h2","onEscape":"h3","onFocus":"h4","onBlur":"h5"},{"type":"slider","value":0.4,"onChange":"h6"}]}}]}
+        """
+        let msg = try FastRuntimeDecoder.decodeMessage(Data(commitJSON.utf8))
+        let surface = try #require(msg.surfaces?.first)
+        #expect(surface.surface?.screen == .display(69733248))
+
+        let children = try #require(surface.root?.children)
+        #expect(children.count == 2)
+        let input = children[0]
+        #expect(input.type == .textInput)
+        #expect(input.textValue == "hello")
+        #expect(input.value == nil)
+        #expect(input.placeholder == "Type...")
+        #expect(input.placeholderColor == "#888")
+        #expect(input.multiline == true)
+        #expect(input.autoFocus == true)
+        #expect(input.onChange == "h1")
+        #expect(input.onSubmit == "h2")
+        #expect(input.onEscape == "h3")
+        #expect(input.onFocus == "h4")
+        #expect(input.onBlur == "h5")
+
+        let slider = children[1]
+        #expect(slider.type == .slider)
+        #expect(slider.value == 0.4)
+        #expect(slider.textValue == nil)
+
+        let windowJSON = #"{"type":"window","action":"place","windowId":9,"frame":[0,0,0.5,1],"displayId":69733248}"#
+        let windowMsg = try FastRuntimeDecoder.decodeMessage(Data(windowJSON.utf8))
+        #expect(windowMsg.windowCommand?.action == "place")
+        #expect(windowMsg.windowCommand?.windowId == 9)
+        #expect(windowMsg.windowCommand?.displayId == 69733248)
+
+        let hostEvent = HostMessage(type: "event", surfaceId: "search", handlerId: "h1", text: "updated")
+        let encoded = try JSONEncoder().encode(hostEvent)
+        let decoded = try JSONDecoder().decode(HostMessage.self, from: encoded)
+        #expect(decoded.text == "updated")
+        #expect(decoded.value == nil)
+    }
+
+    @Test func resolvesNumericDisplayTargetsWithoutFallbackAndKeysPositionsPerDisplay() {
+        struct MockScreen: Equatable {
+            let id: CGDirectDisplayID
+            let builtin: Bool
+        }
+        let builtin = MockScreen(id: 100, builtin: true)
+        let external = MockScreen(id: 200, builtin: false)
+
+        let matched = GenericSurfaceController.resolveTargetScreens(
+            .display(200),
+            available: [builtin, external],
+            main: builtin,
+            displayID: \.id,
+            isBuiltin: \.builtin
+        )
+        #expect(matched == [external])
+
+        let disconnected = GenericSurfaceController.resolveTargetScreens(
+            .display(200),
+            available: [builtin],
+            main: builtin,
+            displayID: \.id,
+            isBuiltin: \.builtin
+        )
+        #expect(disconnected.isEmpty)
+
+        let reconnected = GenericSurfaceController.resolveTargetScreens(
+            .display(200),
+            available: [builtin, external],
+            main: builtin,
+            displayID: \.id,
+            isBuiltin: \.builtin
+        )
+        #expect(reconnected == [external])
+
+        #expect(GenericSurfaceController.positionKey(id: "bar", screen: .display(200), displayID: 200) == "bar@200")
+        #expect(GenericSurfaceController.positionKey(id: "bar", screen: .all, displayID: 200) == "bar@200")
+        #expect(GenericSurfaceController.positionKey(id: "bar", screen: .main, displayID: 100) == "bar")
+    }
+}
+
+@Suite("TextInput")
+@MainActor
+struct TextInputTests {
+    @Test func measuresSingleLineAndMultilineTextInputs() {
+        let single = UINode(type: .textInput)
+        single.size = 14
+        single.paddingX = 10
+        single.paddingY = 6
+        let singleSize = FlexLayout.measureSize(node: single, scale: 2)
+        #expect(singleSize.width == 180)
+        #expect(singleSize.height >= 30)
+
+        let multi = UINode(type: .textInput)
+        multi.multiline = true
+        multi.size = 14
+        multi.padding = 8
+        let multiSize = FlexLayout.measureSize(node: multi, scale: 2)
+        #expect(multiSize.width == 216)
+        #expect(multiSize.height >= 76)
+    }
+
+    @Test func managesPanelKeyFocusPreviousAppRestorationAndStaleEchoProtection() {
+        _ = NSApplication.shared
+        TextInputFocusCoordinator.ensureEditMenu()
+        #expect(NSApp.mainMenu?.items.contains(where: { $0.title == "Edit" }) == true)
+
+        var activatedSelfCount = 0
+        var restoredApps: [pid_t] = []
+        let externalApp = NSRunningApplication.current
+        let coordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: { activatedSelfCount += 1 },
+            activateApp: { restoredApps.append($0.processIdentifier) }
+        )
+
+        let panel = SurfacePanel(
+            contentRect: CGRect(x: 0, y: 0, width: 240, height: 80),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        #expect(panel.canBecomeKey == false)
+
+        let node = UINode(type: .textInput)
+        node.textValue = "init"
+        node.onChange = "on-change"
+        node.onSubmit = "on-submit"
+        node.onEscape = "on-escape"
+        node.onFocus = "on-focus"
+        node.onBlur = "on-blur"
+
+        var events: [(String, String?)] = []
+        let input = TextInputContainerView(node: node, frame: CGRect(x: 0, y: 0, width: 200, height: 32), coordinator: coordinator)
+        input.onEvent = { handler, text in events.append((handler, text)) }
+        panel.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
+        panel.contentView?.addSubview(input)
+
+        input.focus(placeCaretAtEnd: true)
+        #expect(panel.canBecomeKey == true)
+        #expect(activatedSelfCount == 1)
+        #expect(coordinator.previousApp === externalApp)
+        #expect(events.map(\.0) == ["on-focus"])
+
+        input.simulateUserTextEdit("ab")
+        input.simulateUserTextEdit("abc")
+        let staleNode = node.shallowCopy()
+        staleNode.textValue = "ab"
+        input.update(node: staleNode, frame: input.frame, insets: NSEdgeInsetsZero, visible: true)
+        #expect(input.currentText == "abc")
+
+        let clearedNode = node.shallowCopy()
+        clearedNode.textValue = ""
+        input.update(node: clearedNode, frame: input.frame, insets: NSEdgeInsetsZero, visible: true)
+        #expect(input.currentText == "")
+
+        input.triggerSubmit()
+        input.triggerEscape()
+        #expect(panel.canBecomeKey == false)
+        #expect(restoredApps == [externalApp.processIdentifier])
+        #expect(events.map(\.0) == ["on-focus", "on-change", "on-change", "on-submit", "on-blur", "on-escape"])
+
+        input.focus(placeCaretAtEnd: true)
+        #expect(panel.canBecomeKey == true)
+        coordinator.panelDidResignKey(panel)
+        #expect(panel.canBecomeKey == false)
+        #expect(coordinator.previousApp == nil)
+        #expect(restoredApps.count == 1)
+
+        _ = input.teardown(restoration: .keepPending)
+        panel.close()
+    }
+
+    @Test func preservesPreviousAppAcrossFocusTransferAndRestoresOnUnmount() {
+        _ = NSApplication.shared
+        var restoredApps: [pid_t] = []
+        let externalApp = NSRunningApplication.current
+        let coordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: {},
+            activateApp: { restoredApps.append($0.processIdentifier) }
+        )
+
+        let panel = SurfacePanel(
+            contentRect: CGRect(x: 0, y: 0, width: 240, height: 140),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        let content = NSView(frame: CGRect(x: 0, y: 0, width: 240, height: 140))
+        panel.contentView = content
+
+        let firstNode = UINode(type: .textInput)
+        firstNode.onFocus = "f1"
+        firstNode.onBlur = "b1"
+        let secondNode = UINode(type: .textInput)
+        secondNode.multiline = true
+        secondNode.textValue = "line1\nline2"
+        secondNode.onChange = "c2"
+        secondNode.onFocus = "f2"
+        secondNode.onBlur = "b2"
+
+        var events: [String] = []
+        let first = TextInputContainerView(node: firstNode, frame: CGRect(x: 0, y: 0, width: 200, height: 32), coordinator: coordinator)
+        first.onEvent = { handler, _ in events.append(handler) }
+        let second = TextInputContainerView(node: secondNode, frame: CGRect(x: 0, y: 40, width: 200, height: 80), coordinator: coordinator)
+        second.onEvent = { handler, _ in events.append(handler) }
+        content.addSubview(first)
+        content.addSubview(second)
+
+        first.focus(placeCaretAtEnd: true)
+        second.focus(placeCaretAtEnd: true)
+        #expect(restoredApps.isEmpty)
+        #expect(coordinator.previousApp === externalApp)
+        #expect(second.currentText == "line1\nline2")
+        #expect(events == ["f1", "b1", "f2"])
+
+        let wasFocused = second.teardown(restoration: .keepPending)
+        #expect(wasFocused)
+        #expect(panel.canBecomeKey == false)
+        coordinator.restorePreviousAppIfUnfocused()
+        #expect(restoredApps == [externalApp.processIdentifier])
+        #expect(events == ["f1", "b1", "f2", "b2"])
+
+        _ = first.teardown(restoration: .keepPending)
+        panel.close()
+    }
+}
+
+@Suite("RuntimeBridge")
+@MainActor
+struct RuntimeBridgeTests {
+    @Test func serializesReloadTeardownBeforeLaunchingReplacementAndCancelsStaleRapidReloads() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("quickzsh-bridge-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let logFile = dir.appendingPathComponent("events.log")
+        let entryFile = dir.appendingPathComponent("shell.tsx")
+        try "export default null;\n".write(to: entryFile, atomically: true, encoding: .utf8)
+
+        let runnerSource = """
+        import { appendFileSync } from "node:fs";
+        const logPath = \(String(reflecting: logFile.path));
+        const pid = process.pid;
+        appendFileSync(logPath, `start:${pid}\\n`);
+        process.stdout.write(JSON.stringify({ type: "log", level: "info", message: `ready:${pid}` }) + "\\n");
+        let buf = "";
+        process.stdin.setEncoding("utf8");
+        for await (const chunk of process.stdin) {
+          buf += chunk;
+          if (buf.includes('"shutdown"')) {
+            await Bun.sleep(90);
+            appendFileSync(logPath, `cleanup:${pid}\\n`);
+            process.exit(0);
+          }
+        }
+        """
+        try runnerSource.write(to: dir.appendingPathComponent("runner.ts"), atomically: true, encoding: .utf8)
+
+        let bunPath = RuntimeBridge.resolveBunPath()
+        try #require(FileManager.default.isExecutableFile(atPath: bunPath))
+
+        var readyPids: [String] = []
+        let bridge = RuntimeBridge(
+            explicitEntry: entryFile.path,
+            runtimeDir: dir.path,
+            bunPath: bunPath,
+            reloadShutdownTimeout: 0.4
+        )
+        bridge.onLog = { _, message in
+            if message.hasPrefix("ready:") {
+                readyPids.append(String(message.dropFirst("ready:".count)))
+            }
+        }
+        bridge.start()
+
+        let startDeadline = Date().addingTimeInterval(3)
+        while readyPids.count < 1 && Date() < startDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let firstPid = try #require(readyPids.first)
+
+        bridge.reload()
+        bridge.reload()
+
+        let reloadDeadline = Date().addingTimeInterval(3)
+        while readyPids.count < 2 && Date() < reloadDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try await Task.sleep(nanoseconds: 150_000_000)
+
+        bridge.stop()
+
+        let lines = try String(contentsOf: logFile, encoding: .utf8)
+            .split(separator: "\n")
+            .map(String.init)
+        let starts = lines.filter { $0.hasPrefix("start:") }
+        #expect(starts.count == 2)
+        let cleanupIndex = try #require(lines.firstIndex(of: "cleanup:\(firstPid)"))
+        let secondStartIndex = try #require(lines.lastIndex(where: { $0.hasPrefix("start:") }))
+        #expect(cleanupIndex < secondStartIndex)
+    }
+
+    @Test func terminatesUnresponsiveWorkerAfterTimeoutAndLaunchesReplacement() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("quickzsh-bridge-hang-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let entryFile = dir.appendingPathComponent("shell.tsx")
+        try "export default null;\n".write(to: entryFile, atomically: true, encoding: .utf8)
+
+        let runnerSource = """
+        process.stdout.write(JSON.stringify({ type: "log", level: "info", message: `ready:${process.pid}` }) + "\\n");
+        await new Promise(() => {});
+        """
+        try runnerSource.write(to: dir.appendingPathComponent("runner.ts"), atomically: true, encoding: .utf8)
+
+        let bunPath = RuntimeBridge.resolveBunPath()
+        try #require(FileManager.default.isExecutableFile(atPath: bunPath))
+
+        var readyPids: [String] = []
+        let bridge = RuntimeBridge(
+            explicitEntry: entryFile.path,
+            runtimeDir: dir.path,
+            bunPath: bunPath,
+            reloadShutdownTimeout: 0.15
+        )
+        bridge.onLog = { _, message in
+            if message.hasPrefix("ready:") {
+                readyPids.append(String(message.dropFirst("ready:".count)))
+            }
+        }
+        bridge.start()
+
+        let startDeadline = Date().addingTimeInterval(3)
+        while readyPids.count < 1 && Date() < startDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try #require(readyPids.count == 1)
+
+        let reloadStart = Date()
+        bridge.reload()
+        #expect(Date().timeIntervalSince(reloadStart) < 0.05)
+
+        let reloadDeadline = Date().addingTimeInterval(3)
+        while readyPids.count < 2 && Date() < reloadDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        bridge.stop()
+
+        #expect(readyPids.count == 2)
+        #expect(readyPids[0] != readyPids[1])
+    }
+}

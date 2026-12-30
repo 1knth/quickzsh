@@ -708,6 +708,40 @@ final class NodeLayerTree {
         return collectVisibleBounds(rootEntry, parentOrigin: .zero)
     }
 
+    func textInputDescriptors() -> [TextInputDescriptor] {
+        guard let rootEntry else { return [] }
+        var out: [TextInputDescriptor] = []
+        collectTextInputs(rootEntry, parentPath: "", parentOrigin: .zero, visible: true, out: &out)
+        return out
+    }
+
+    private func collectTextInputs(
+        _ entry: Entry,
+        parentPath: String,
+        parentOrigin: CGPoint,
+        visible: Bool,
+        out: inout [TextInputDescriptor]
+    ) {
+        let entryVisible = visible && !entry.appliedHidden && !(entry.appliedOpacity >= 0 && entry.appliedOpacity < 0.005)
+        let isNotch = entry.layer is ConcavePillLayer
+        let live = liveFrame(of: entry, parentOrigin: parentOrigin)
+        let path = parentPath.isEmpty ? entry.key : "\(parentPath)/\(entry.key)"
+        if entry.node.type == .textInput {
+            let pad = FlexLayout.paddingInsets(for: entry.node)
+            out.append(TextInputDescriptor(
+                key: path,
+                frame: live,
+                insets: NSEdgeInsets(top: pad.top, left: pad.left, bottom: pad.bottom, right: pad.right),
+                visible: entryVisible,
+                node: entry.node
+            ))
+        }
+        let childOrigin = isNotch ? parentOrigin : live.origin
+        for child in entry.children {
+            collectTextInputs(child, parentPath: path, parentOrigin: childOrigin, visible: entryVisible, out: &out)
+        }
+    }
+
     private func resolvedCursor(for entry: Entry) -> String? {
         var cur: Entry? = entry
         while let e = cur {
@@ -728,8 +762,7 @@ final class NodeLayerTree {
             default:
                 interactive = isEditing
                     || entry.node.onClick != nil
-                    || entry.node.onChange != nil
-                    || entry.node.onCommit != nil
+                    || (entry.node.type != .textInput && (entry.node.onChange != nil || entry.node.onCommit != nil))
                     || entry.node.type == .button
                     || entry.node.type == .segmented
                     || entry.node.type == .slider
@@ -2000,8 +2033,7 @@ final class NodeLayerTree {
         guard let rootEntry else { return nil }
         return hitTest(rootEntry, at: point) { entry in
             entry.node.onClick != nil
-                || entry.node.onChange != nil
-                || entry.node.onCommit != nil
+                || (entry.node.type != .textInput && (entry.node.onChange != nil || entry.node.onCommit != nil))
                 || entry.node.press != nil
                 || entry.node.type == .segmented
         }

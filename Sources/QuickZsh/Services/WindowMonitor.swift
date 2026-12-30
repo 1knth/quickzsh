@@ -4,6 +4,7 @@ import ApplicationServices
 struct ReservedBottom: Equatable {
     var primary: CGFloat = 0
     var otherDisplays: CGFloat = 0
+    var perDisplay: [CGDirectDisplayID: CGFloat] = [:]
 }
 
 final class WindowMonitor {
@@ -62,14 +63,58 @@ final class WindowMonitor {
         var windows: [TrackedWindow] = []
     }
 
-    private struct DesktopLayout {
+    struct DesktopLayout {
+        let displayIDs: [CGDirectDisplayID]
+        let displayFrames: [CGRect]
         let usableAreas: [CGRect]
         let displayBottoms: [CGFloat]
         let reservedBottoms: [CGFloat]
 
         func areaIndex(containing frame: CGRect) -> Int {
             let center = CGPoint(x: frame.midX, y: frame.midY)
-            return usableAreas.firstIndex { $0.contains(center) } ?? 0
+            if let direct = displayFrames.firstIndex(where: { $0.contains(center) }) {
+                return direct
+            }
+            var bestIndex = 0
+            var bestArea: CGFloat = 0
+            for (index, displayFrame) in displayFrames.enumerated() {
+                let overlap = frame.intersection(displayFrame)
+                guard !overlap.isNull else { continue }
+                let area = overlap.width * overlap.height
+                if area > bestArea {
+                    bestArea = area
+                    bestIndex = index
+                }
+            }
+            return bestIndex
+        }
+
+        func displayID(containing frame: CGRect) -> CGDirectDisplayID? {
+            guard !displayIDs.isEmpty else { return nil }
+            return displayIDs[areaIndex(containing: frame)]
+        }
+
+        func usableArea(for displayID: CGDirectDisplayID) -> CGRect? {
+            guard let index = displayIDs.firstIndex(of: displayID) else { return nil }
+            return usableAreas[index]
+        }
+
+        func placementFrame(fractions: [Double], targetDisplayID: CGDirectDisplayID?, currentFrame: CGRect?) -> CGRect? {
+            guard !usableAreas.isEmpty, fractions.count == 4 else { return nil }
+            let area: CGRect
+            if let targetDisplayID {
+                guard let resolved = usableArea(for: targetDisplayID) else { return nil }
+                area = resolved
+            } else {
+                guard let currentFrame else { return nil }
+                area = usableAreas[areaIndex(containing: currentFrame)]
+            }
+            return CGRect(
+                x: area.minX + area.width * fractions[0],
+                y: area.minY + area.height * fractions[1],
+                width: area.width * fractions[2],
+                height: area.height * fractions[3]
+            )
         }
     }
 
@@ -277,15 +322,14 @@ final class WindowMonitor {
                 Self.logAXError("fullscreen", pid: pid, windowId: window.snapshot.id, error: status)
             }
         case "place":
-            guard !layout.usableAreas.isEmpty, let fractions = command.frame, fractions.count == 4, let current = frame(of: element) else { return }
+            guard let fractions = command.frame,
+                  let target = layout.placementFrame(
+                      fractions: fractions,
+                      targetDisplayID: command.displayId,
+                      currentFrame: command.displayId == nil ? frame(of: element) : nil
+                  ) else { return }
             bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
-            let area = layout.usableAreas[layout.areaIndex(containing: current)]
-            move(element, to: CGRect(
-                x: area.minX + area.width * fractions[0],
-                y: area.minY + area.height * fractions[1],
-                width: area.width * fractions[2],
-                height: area.height * fractions[3]
-            ))
+            move(element, to: target)
         case "next-display":
             guard !layout.usableAreas.isEmpty, let current = frame(of: element) else { return }
             bringForward(element, in: app, pid: pid, windowId: window.snapshot.id)
@@ -631,15 +675,23 @@ final class WindowMonitor {
             let isFocused = focusedWindow.map { focused in
                 CFEqual(focused, element) || (focusedWindowID != nil && focusedWindowID == entry.windowID)
             } ?? false
+            let windowFrame = frame(of: element)
+            let bounds = windowFrame.map {
+                [Double($0.origin.x), Double($0.origin.y), Double($0.size.width), Double($0.size.height)]
+            }
+            let displayId = windowFrame.flatMap { layout.displayID(containing: $0) }
             let window = WindowSnapshot(
                 id: id,
+                cgWindowId: entry.windowID,
                 title: copyValue(element, kAXTitleAttribute) as? String ?? "",
                 focused: isFocused,
                 minimized: entry.minimized,
-                fullscreen: copyValue(element, "AXFullScreen") as? Bool ?? false
+                fullscreen: copyValue(element, "AXFullScreen") as? Bool ?? false,
+                bounds: bounds,
+                displayId: displayId
             )
             let canOverlap = !window.minimized && !window.fullscreen
-            let overlap = canOverlap ? clearReservedSpace(element, pid: pid, previous: known?.overlap, layout: layout) : nil
+            let overlap = canOverlap ? clearReservedSpace(element, current: windowFrame, pid: pid, previous: known?.overlap, layout: layout) : nil
             return TrackedWindow(element: element, snapshot: window, overlap: overlap, observedWindow: observedWindow)
         }
         if let observer = app.observer {
@@ -687,11 +739,12 @@ final class WindowMonitor {
 
     private func clearReservedSpace(
         _ element: AXUIElement,
+        current: CGRect?,
         pid: pid_t,
         previous: Overlap?,
         layout: DesktopLayout
     ) -> Overlap? {
-        guard !layout.usableAreas.isEmpty, let current = frame(of: element) else { return nil }
+        guard !layout.usableAreas.isEmpty, let current else { return nil }
         let index = layout.areaIndex(containing: current)
         let limit = layout.usableAreas[index].maxY
         let endsInReservedSpace = current.maxY > limit + 1 && current.maxY <= layout.displayBottoms[index] + 1
@@ -713,9 +766,20 @@ final class WindowMonitor {
     private func currentLayout() -> DesktopLayout {
         let screens = NSScreen.screens
         let primaryHeight = screens.first?.frame.height ?? 0
-        let reservedBottoms = screens.enumerated().map { index, screen in
-            if FullscreenSpace.isShowing(on: NotchMetrics.displayID(for: screen)) { return CGFloat(0) }
-            return index == 0 ? reservedBottom.primary : reservedBottom.otherDisplays
+        let displayIDs = screens.map { NotchMetrics.displayID(for: $0) }
+        let displayFrames = screens.map { screen in
+            CGRect(
+                x: screen.frame.minX,
+                y: primaryHeight - screen.frame.maxY,
+                width: screen.frame.width,
+                height: screen.frame.height
+            )
+        }
+        let reservedBottoms = screens.enumerated().map { index, _ -> CGFloat in
+            let displayID = displayIDs[index]
+            if FullscreenSpace.isShowing(on: displayID) { return CGFloat(0) }
+            let base = index == 0 ? reservedBottom.primary : reservedBottom.otherDisplays
+            return max(base, reservedBottom.perDisplay[displayID] ?? 0)
         }
         let areas = zip(screens, reservedBottoms).map { screen, reserved in
             let visible = screen.visibleFrame
@@ -728,6 +792,8 @@ final class WindowMonitor {
             )
         }
         return DesktopLayout(
+            displayIDs: displayIDs,
+            displayFrames: displayFrames,
             usableAreas: areas,
             displayBottoms: screens.map { primaryHeight - $0.frame.minY },
             reservedBottoms: reservedBottoms

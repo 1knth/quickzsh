@@ -10,6 +10,7 @@ enum NodeType: String, Codable {
     case spacer
     case text
     case marquee
+    case textInput = "text-input"
     case icon
     case button
     case segmented
@@ -186,6 +187,11 @@ final class UINode: Equatable {
     var tint: String?
 
     var value: Double?
+    var textValue: String?
+    var placeholder: String?
+    var placeholderColor: String?
+    var multiline: Bool?
+    var autoFocus: Bool?
     var baseHeight: Double?
     var hoverHeight: Double?
     var knobSize: Double?
@@ -219,6 +225,10 @@ final class UINode: Equatable {
     var onHoverEnd: String?
     var onChange: String?
     var onCommit: String?
+    var onSubmit: String?
+    var onEscape: String?
+    var onFocus: String?
+    var onBlur: String?
 
     var children: [UINode]?
 
@@ -265,7 +275,9 @@ final class UINode: Equatable {
         c.weight = weight; c.color = color; c.textAlign = textAlign
         c.tabular = tabular; c.monospace = monospace; c.maxLines = maxLines
         c.name = name; c.icon = icon; c.icons = icons; c.label = label; c.diameter = diameter; c.active = active; c.tint = tint
-        c.value = value; c.baseHeight = baseHeight; c.hoverHeight = hoverHeight; c.knobSize = knobSize
+        c.value = value; c.textValue = textValue; c.placeholder = placeholder; c.placeholderColor = placeholderColor
+        c.multiline = multiline; c.autoFocus = autoFocus
+        c.baseHeight = baseHeight; c.hoverHeight = hoverHeight; c.knobSize = knobSize
         c.showKnobOnHover = showKnobOnHover; c.fillColor = fillColor; c.trackColor = trackColor
         c.playing = playing; c.src = src
         c.fill = fill; c.stroke = stroke; c.strokeWidth = strokeWidth; c.lineCap = lineCap; c.lineJoin = lineJoin
@@ -273,6 +285,7 @@ final class UINode: Equatable {
         c.d = d; c.viewBox = viewBox; c.x1 = x1; c.y1 = y1; c.x2 = x2; c.y2 = y2
         c.onClick = onClick; c.onRightClick = onRightClick; c.onScroll = onScroll
         c.onHoverStart = onHoverStart; c.onHoverEnd = onHoverEnd; c.onChange = onChange; c.onCommit = onCommit
+        c.onSubmit = onSubmit; c.onEscape = onEscape; c.onFocus = onFocus; c.onBlur = onBlur
         c.children = children
         return c
     }
@@ -302,7 +315,9 @@ final class UINode: Equatable {
             && tabular == other.tabular && monospace == other.monospace && maxLines == other.maxLines
             && name == other.name && icon == other.icon && icons == other.icons && label == other.label
             && diameter == other.diameter && active == other.active && tint == other.tint
-            && value == other.value && baseHeight == other.baseHeight && hoverHeight == other.hoverHeight
+            && value == other.value && textValue == other.textValue && placeholder == other.placeholder
+            && placeholderColor == other.placeholderColor && multiline == other.multiline && autoFocus == other.autoFocus
+            && baseHeight == other.baseHeight && hoverHeight == other.hoverHeight
             && knobSize == other.knobSize && showKnobOnHover == other.showKnobOnHover
             && fillColor == other.fillColor && trackColor == other.trackColor
             && playing == other.playing && src == other.src
@@ -313,6 +328,8 @@ final class UINode: Equatable {
             && onClick == other.onClick && onRightClick == other.onRightClick && onScroll == other.onScroll
             && onHoverStart == other.onHoverStart && onHoverEnd == other.onHoverEnd
             && onChange == other.onChange && onCommit == other.onCommit
+            && onSubmit == other.onSubmit && onEscape == other.onEscape
+            && onFocus == other.onFocus && onBlur == other.onBlur
     }
 
     func layoutPropsEqual(_ other: UINode) -> Bool {
@@ -331,6 +348,7 @@ final class UINode: Equatable {
             && strokeWidth == other.strokeWidth && d == other.d && viewBox == other.viewBox
             && x1 == other.x1 && y1 == other.y1 && x2 == other.x2 && y2 == other.y2
             && diameter == other.diameter && baseHeight == other.baseHeight && icons == other.icons
+            && multiline == other.multiline
     }
 
     static func == (lhs: UINode, rhs: UINode) -> Bool {
@@ -409,7 +427,13 @@ final class UINode: Equatable {
         case "diameter": diameter = nil
         case "active": active = nil
         case "tint": tint = nil
-        case "value": value = nil
+        case "value":
+            value = nil
+            textValue = nil
+        case "placeholder": placeholder = nil
+        case "placeholderColor": placeholderColor = nil
+        case "multiline": multiline = nil
+        case "autoFocus": autoFocus = nil
         case "baseHeight": baseHeight = nil
         case "hoverHeight": hoverHeight = nil
         case "knobSize": knobSize = nil
@@ -440,6 +464,10 @@ final class UINode: Equatable {
         case "onHoverEnd": onHoverEnd = nil
         case "onChange": onChange = nil
         case "onCommit": onCommit = nil
+        case "onSubmit": onSubmit = nil
+        case "onEscape": onEscape = nil
+        case "onFocus": onFocus = nil
+        case "onBlur": onBlur = nil
         default: break
         }
     }
@@ -531,9 +559,43 @@ enum CoordValue: Codable, Equatable {
     }
 }
 
+enum ScreenTarget: Codable, Equatable {
+    case main
+    case primary
+    case builtin
+    case all
+    case display(CGDirectDisplayID)
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        if let id = try? container.decode(UInt32.self) {
+            self = .display(CGDirectDisplayID(id))
+            return
+        }
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "all": self = .all
+        case "primary": self = .primary
+        case "builtin": self = .builtin
+        default: self = .main
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .main: try container.encode("main")
+        case .primary: try container.encode("primary")
+        case .builtin: try container.encode("builtin")
+        case .all: try container.encode("all")
+        case .display(let id): try container.encode(id)
+        }
+    }
+}
+
 struct GenericSurfaceSpec: Codable, Equatable {
     var anchor: String?
-    var screen: String?
+    var screen: ScreenTarget?
     var x: CoordValue?
     var y: CoordValue?
     var width: CoordValue?
@@ -591,6 +653,7 @@ struct WindowCommand {
     var pid: pid_t?
     var windowId: Int?
     var frame: [Double]?
+    var displayId: UInt32?
 }
 
 struct ControlCommand {
@@ -695,12 +758,36 @@ struct ControlsSnapshot: Codable, Equatable {
     var outputId: UInt32
 }
 
+struct SpaceSnapshot: Codable, Equatable {
+    var displayId: UInt32
+    var spaceId: UInt64?
+    var desktopNumber: Int?
+    var desktopCount: Int
+    var isFullscreen: Bool
+
+    private enum CodingKeys: String, CodingKey {
+        case displayId, spaceId, desktopNumber, desktopCount, isFullscreen
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(displayId, forKey: .displayId)
+        try container.encode(spaceId, forKey: .spaceId)
+        try container.encode(desktopNumber, forKey: .desktopNumber)
+        try container.encode(desktopCount, forKey: .desktopCount)
+        try container.encode(isFullscreen, forKey: .isFullscreen)
+    }
+}
+
 struct WindowSnapshot: Codable, Equatable {
     var id: Int
+    var cgWindowId: UInt32?
     var title: String
     var focused: Bool
     var minimized: Bool
     var fullscreen: Bool
+    var bounds: [Double]?
+    var displayId: UInt32?
 }
 
 struct RunningAppSnapshot: Codable, Equatable {
@@ -722,6 +809,7 @@ struct SystemDataPayload: Codable, Equatable {
     var battery: BatterySnapshot?
     var system: SystemStatsSnapshot?
     var screen: ScreenSnapshot?
+    var spaces: [SpaceSnapshot]?
     var disk: DiskSnapshot?
     var network: NetworkSnapshot?
     var audio: AudioSnapshot?
@@ -735,11 +823,13 @@ struct HostMessage: Codable {
     var surfaceId: String?
     var handlerId: String?
     var value: Double?
+    var text: String?
     var requestId: String?
     var args: [String]?
     var topic: String?
     var data: SystemDataPayload?
     var hotkey: String?
+    var hotkeyErrors: [HotkeyError]?
 }
 
 enum FastJSONError: Error {
@@ -1260,6 +1350,7 @@ struct FastRuntimeDecoder {
                     else if sliceEquals(key, "active") { node.active = try parseBool() }
                     else if sliceEquals(key, "animate") { node.animate = try parseString() }
                     else if sliceEquals(key, "animateDuration") { node.animateDuration = try parseDouble() }
+                    else if sliceEquals(key, "autoFocus") { node.autoFocus = try parseBool() }
                     else { try skipValue() }
                 case 0x62:
                     if sliceEquals(key, "background") { node.background = try parseString() }
@@ -1341,6 +1432,7 @@ struct FastRuntimeDecoder {
                     else if sliceEquals(key, "maxHeight") { node.maxHeight = try parseDouble() }
                     else if sliceEquals(key, "maxLines") { node.maxLines = try parseInt() }
                     else if sliceEquals(key, "monospace") { node.monospace = try parseBool() }
+                    else if sliceEquals(key, "multiline") { node.multiline = try parseBool() }
                     else { try skipValue() }
                 case 0x6E:
                     if sliceEquals(key, "name") { node.name = try parseString() }
@@ -1354,6 +1446,10 @@ struct FastRuntimeDecoder {
                     else if sliceEquals(key, "onHoverEnd") { node.onHoverEnd = try parseString() }
                     else if sliceEquals(key, "onChange") { node.onChange = try parseString() }
                     else if sliceEquals(key, "onCommit") { node.onCommit = try parseString() }
+                    else if sliceEquals(key, "onSubmit") { node.onSubmit = try parseString() }
+                    else if sliceEquals(key, "onEscape") { node.onEscape = try parseString() }
+                    else if sliceEquals(key, "onFocus") { node.onFocus = try parseString() }
+                    else if sliceEquals(key, "onBlur") { node.onBlur = try parseString() }
                     else { try skipValue() }
                 case 0x70:
                     if sliceEquals(key, "paddingX") { node.paddingX = try parseDouble() }
@@ -1367,6 +1463,8 @@ struct FastRuntimeDecoder {
                     else if sliceEquals(key, "position") { node.position = try parseString() }
                     else if sliceEquals(key, "progress") { node.progress = try parseDouble() }
                     else if sliceEquals(key, "playing") { node.playing = try parseBool() }
+                    else if sliceEquals(key, "placeholder") { node.placeholder = try parseString() }
+                    else if sliceEquals(key, "placeholderColor") { node.placeholderColor = try parseString() }
                     else { try skipValue() }
                 case 0x72:
                     if sliceEquals(key, "radius") { node.radius = try parseDouble() }
@@ -1402,8 +1500,13 @@ struct FastRuntimeDecoder {
                     else if sliceEquals(key, "trackColor") { node.trackColor = try parseString() }
                     else { try skipValue() }
                 case 0x76:
-                    if sliceEquals(key, "value") { node.value = try parseDouble() }
-                    else if sliceEquals(key, "viewBox") { node.viewBox = try parseDoubleArray() }
+                    if sliceEquals(key, "value") {
+                        if try peek() == 0x22 {
+                            node.textValue = try parseString()
+                        } else {
+                            node.value = try parseDouble()
+                        }
+                    } else if sliceEquals(key, "viewBox") { node.viewBox = try parseDoubleArray() }
                     else { try skipValue() }
                 case 0x77:
                     if sliceEquals(key, "width") { node.width = try parseDouble() }
@@ -1440,7 +1543,7 @@ struct FastRuntimeDecoder {
             try expect(0x3A)
             if consumeIfNull() {
             } else if sliceEquals(key, "anchor") { s.anchor = try parseString() }
-            else if sliceEquals(key, "screen") { s.screen = try parseString() }
+            else if sliceEquals(key, "screen") { s.screen = try parseScreenTarget() }
             else if sliceEquals(key, "x") { s.x = try parseCoordValue() }
             else if sliceEquals(key, "y") { s.y = try parseCoordValue() }
             else if sliceEquals(key, "width") { s.width = try parseCoordValue() }
@@ -1474,6 +1577,23 @@ struct FastRuntimeDecoder {
             else if sep == 0x7D { idx += 1; return s }
             else { throw FastJSONError.unexpectedByte(sep, idx) }
         }
+    }
+
+    private mutating func parseScreenTarget() throws -> ScreenTarget {
+        if try peek() == 0x22 {
+            let raw = try parseString()
+            switch raw {
+            case "all": return .all
+            case "primary": return .primary
+            case "builtin": return .builtin
+            default: return .main
+            }
+        }
+        let raw = try parseInt()
+        guard let id = UInt32(exactly: raw) else {
+            throw FastJSONError.invalidNumber(idx)
+        }
+        return .display(CGDirectDisplayID(id))
     }
 
     private mutating func parseClickThroughMode() throws -> ClickThroughMode {
@@ -1643,6 +1763,7 @@ struct FastRuntimeDecoder {
         var pid: pid_t?
         var windowId: Int?
         var frame: [Double]?
+        var displayId: UInt32?
         var control = ""
         var value = 0.0
         var hotkeys: [String]?
@@ -1693,6 +1814,11 @@ struct FastRuntimeDecoder {
             }
             else if sliceEquals(key, "windowId") { windowId = try parseInt() }
             else if sliceEquals(key, "frame") { frame = try parseDoubleArray() }
+            else if sliceEquals(key, "displayId") {
+                let raw = try parseInt()
+                guard let parsed = UInt32(exactly: raw) else { throw FastJSONError.invalidNumber(idx) }
+                displayId = parsed
+            }
             else if sliceEquals(key, "control") { control = try parseString() }
             else if sliceEquals(key, "value") { value = try parseDouble() }
             else { try skipValue() }
@@ -1714,7 +1840,7 @@ struct FastRuntimeDecoder {
                     message: message,
                     topics: topics,
                     windowCommand: type == "window"
-                        ? WindowCommand(action: action, pid: pid, windowId: windowId, frame: frame)
+                        ? WindowCommand(action: action, pid: pid, windowId: windowId, frame: frame, displayId: displayId)
                         : nil,
                     controlCommand: type == "control" ? ControlCommand(control: control, value: value) : nil,
                     hotkeys: hotkeys,

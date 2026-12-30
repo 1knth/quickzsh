@@ -227,6 +227,7 @@ async function shutdownAndExit(): Promise<never> {
 process.on("uncaughtException", logError);
 process.on("unhandledRejection", logError);
 process.on("SIGTERM", () => {
+  if (exiting) process.exit(0);
   void shutdownAndExit();
 });
 

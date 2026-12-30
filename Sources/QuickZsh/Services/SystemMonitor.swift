@@ -19,6 +19,8 @@ final class SystemMonitor {
     private var previousCPUTicks: (user: UInt64, system: UInt64, idle: UInt64, nice: UInt64)?
 
     private var screenObserver: NSObjectProtocol?
+    private var spacesSpaceObserver: NSObjectProtocol?
+    private var spacesScreenObserver: NSObjectProtocol?
     private var diskTimer: Timer?
     private var pathMonitor: NWPathMonitor?
     private let networkQueue = DispatchQueue(label: "com.quickzsh.system.network", qos: .utility)
@@ -36,6 +38,7 @@ final class SystemMonitor {
     private var lastBattery: BatterySnapshot?
     private var lastStats: SystemStatsSnapshot?
     private var lastScreen: ScreenSnapshot?
+    private var lastSpaces: [SpaceSnapshot]?
     private var lastDisk: DiskSnapshot?
     private var lastNetwork: NetworkSnapshot?
     private var lastAudio: AudioSnapshot?
@@ -63,6 +66,7 @@ final class SystemMonitor {
         if removed.contains("battery") { stopBattery() }
         if removed.contains("system") { stopStats() }
         if removed.contains("screen") { stopScreen() }
+        if removed.contains("spaces") { stopSpaces() }
         if removed.contains("disk") { stopDisk() }
         if removed.contains("network") { stopNetwork() }
         if removed.contains("audio") { stopAudio() }
@@ -74,6 +78,7 @@ final class SystemMonitor {
         if added.contains("battery") { startBattery() }
         if added.contains("system") { startStats() }
         if added.contains("screen") { startScreen() }
+        if added.contains("spaces") { startSpaces() }
         if added.contains("disk") { startDisk() }
         if added.contains("network") { startNetwork() }
         if added.contains("audio") { startAudio() }
@@ -88,6 +93,7 @@ final class SystemMonitor {
         stopBattery()
         stopStats()
         stopScreen()
+        stopSpaces()
         stopDisk()
         stopNetwork()
         stopAudio()
@@ -374,6 +380,43 @@ final class SystemMonitor {
         if !force && snapshot == lastScreen { return }
         lastScreen = snapshot
         onUpdate?("screen", SystemDataPayload(screen: snapshot))
+    }
+
+    private func startSpaces() {
+        emitSpaces(force: true)
+        spacesSpaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.emitSpaces(force: false)
+        }
+        spacesScreenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.emitSpaces(force: false)
+        }
+    }
+
+    private func stopSpaces() {
+        if let spacesSpaceObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(spacesSpaceObserver)
+            self.spacesSpaceObserver = nil
+        }
+        if let spacesScreenObserver {
+            NotificationCenter.default.removeObserver(spacesScreenObserver)
+            self.spacesScreenObserver = nil
+        }
+        lastSpaces = nil
+    }
+
+    private func emitSpaces(force: Bool) {
+        let snapshot = FullscreenSpace.spaces()
+        if !force && snapshot == lastSpaces { return }
+        lastSpaces = snapshot
+        onUpdate?("spaces", SystemDataPayload(spaces: snapshot))
     }
 
     private func startDisk() {
