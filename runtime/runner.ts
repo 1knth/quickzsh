@@ -205,7 +205,7 @@ async function handleFileChanges(changes: Set<string>) {
       setWidgets(await loadWidgets(changedWidgets));
     }
     if (entryChanged) {
-      unmount();
+      unmount(true);
       await import(`${entry}?v=${++reloadSeq}`);
     } else {
       forceCommit();

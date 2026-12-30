@@ -305,9 +305,7 @@ final class GenericSurfaceController {
     func handleGlobalClickOutside() {
         guard hasVisibleSlot else { return }
         pressedOutside = false
-        for slot in slots {
-            focusCoordinator.resignIfOwned(by: slot.panel, restoration: .discard)
-        }
+        focusCoordinator.resignAny(restoration: .discard)
         fireClickOutside()
     }
 

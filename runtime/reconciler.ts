@@ -1424,7 +1424,7 @@ function commit() {
 }
 
 export function render(vnode: VNode, send: Send = sendToHost) {
-  unmount();
+  unmount(true);
   root = { vnode, send };
   commit();
 }
@@ -1442,10 +1442,10 @@ export function renderTree(vnode: VNode) {
   };
 }
 
-export function unmount() {
+export function unmount(preserveEventAck = false) {
   if (lastSentHotkeys !== "[]") root?.send({ type: "hotkeys", hotkeys: [] });
   lastSentHotkeys = "[]";
-  pendingEventAck = 0;
+  if (!preserveEventAck) pendingEventAck = 0;
   if (lastSentFullscreen) root?.send({ type: "fullscreen", fullscreen: false });
   lastSentFullscreen = false;
   menuBar = { menuBarIcon: true, themes: [] };

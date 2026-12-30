@@ -272,6 +272,7 @@ final class RuntimeBridge {
             self.process = proc
             self.stdinPipe = inPipe
             self.stdoutPipe = outPipe
+            onWorkerReset?()
         } catch {
             onLog?("error", "Failed to launch bun runtime: \(error.localizedDescription)")
         }

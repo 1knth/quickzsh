@@ -539,6 +539,68 @@ struct TextInputTests {
         #expect(restoredApps.isEmpty)
     }
 
+    @Test func globalClickOutsideOnSiblingOverlayDiscardsFocusOwnedByAnotherSurface() {
+        _ = NSApplication.shared
+        var restoredApps: [pid_t] = []
+        let externalApp = NSRunningApplication.current
+        let coordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: {},
+            activateApp: { restoredApps.append($0.processIdentifier) }
+        )
+
+        let overlaySpec = GenericSurfaceSpec(
+            screen: .primary,
+            fullscreen: true,
+            showInFullscreen: true,
+            onClickOutside: "dismiss-all"
+        )
+        let overlay = GenericSurfaceController(
+            id: "overlay-backdrop",
+            spec: overlaySpec,
+            root: UINode(type: .box),
+            focusCoordinator: coordinator
+        )
+
+        let inputNode = UINode(type: .textInput)
+        inputNode.autoFocus = true
+        inputNode.width = 160
+        inputNode.height = 30
+        let inputSurface = GenericSurfaceController(
+            id: "sibling-input",
+            spec: GenericSurfaceSpec(
+                anchor: "center",
+                screen: .primary,
+                width: .points(200),
+                height: 60,
+                showInFullscreen: true
+            ),
+            root: inputNode,
+            focusCoordinator: coordinator
+        )
+
+        var dismissed = false
+        overlay.onEvent = { _, handler, _, _, _ in
+            if handler == "dismiss-all" {
+                dismissed = true
+                inputSurface.shutdown()
+                overlay.shutdown()
+            }
+        }
+
+        overlay.start()
+        inputSurface.start()
+        #expect(coordinator.activeControl != nil)
+        #expect(coordinator.previousApp === externalApp)
+
+        overlay.handleGlobalClickOutside()
+        #expect(dismissed == true)
+        #expect(coordinator.activeControl == nil)
+        #expect(coordinator.previousApp == nil)
+        #expect(restoredApps.isEmpty)
+    }
+
     @Test func preservesPreviousAppAcrossFocusTransferAndRestoresOnUnmount() {
         _ = NSApplication.shared
         var restoredApps: [pid_t] = []
@@ -720,5 +782,85 @@ struct RuntimeBridgeTests {
 
         #expect(readyPids.count == 2)
         #expect(readyPids[0] != readyPids[1])
+    }
+
+    @Test func advancesWorkerResetAfterAsyncTeardownSoEditsDuringReloadResync() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("quickzsh-bridge-edit-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let entryFile = dir.appendingPathComponent("shell.tsx")
+        try "export default null;\n".write(to: entryFile, atomically: true, encoding: .utf8)
+
+        let runnerSource = """
+        process.stdout.write(JSON.stringify({ type: "log", level: "info", message: `ready:${process.pid}` }) + "\\n");
+        let buf = "";
+        process.stdin.setEncoding("utf8");
+        for await (const chunk of process.stdin) {
+          buf += chunk;
+          if (buf.includes('"shutdown"')) {
+            await Bun.sleep(100);
+            process.exit(0);
+          }
+        }
+        """
+        try runnerSource.write(to: dir.appendingPathComponent("runner.ts"), atomically: true, encoding: .utf8)
+
+        let bunPath = RuntimeBridge.resolveBunPath()
+        try #require(FileManager.default.isExecutableFile(atPath: bunPath))
+
+        var readyPids: [String] = []
+        var latestEventAck: UInt64 = 0
+        let bridge = RuntimeBridge(
+            explicitEntry: entryFile.path,
+            runtimeDir: dir.path,
+            bunPath: bunPath,
+            reloadShutdownTimeout: 0.4
+        )
+        bridge.onWorkerReset = {
+            latestEventAck = TextInputEventSequence.current
+        }
+        bridge.onLog = { _, message in
+            if message.hasPrefix("ready:") {
+                readyPids.append(String(message.dropFirst("ready:".count)))
+            }
+        }
+        bridge.start()
+
+        let startDeadline = Date().addingTimeInterval(3)
+        while readyPids.count < 1 && Date() < startDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try #require(readyPids.count == 1)
+
+        let node = UINode(type: .textInput)
+        node.textValue = ""
+        node.onChange = "on-change"
+        let input = TextInputContainerView(node: node, frame: CGRect(x: 0, y: 0, width: 180, height: 30))
+        var droppedSeq: UInt64 = 0
+        input.onEvent = { _, _, seq in
+            if let seq { droppedSeq = seq }
+        }
+
+        bridge.reload()
+        input.simulateUserTextEdit("typed-during-teardown")
+        #expect(droppedSeq > latestEventAck)
+
+        let reloadDeadline = Date().addingTimeInterval(3)
+        while readyPids.count < 2 && Date() < reloadDeadline {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        bridge.stop()
+
+        #expect(latestEventAck >= droppedSeq)
+        input.update(
+            node: node.shallowCopy(),
+            frame: input.frame,
+            insets: NSEdgeInsetsZero,
+            visible: true,
+            acknowledgedSeq: latestEventAck
+        )
+        #expect(input.currentText == "")
+        _ = input.teardown(restoration: .discard)
     }
 }

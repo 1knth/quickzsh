@@ -1518,4 +1518,25 @@ describe("serialization", () => {
       { type: "hotkeys", hotkeys: [] },
     ]);
   });
+
+  test("eventSeq received while unmounted during in-process entry reload is acknowledged on next render", async () => {
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Surface, { id: "reload", children: jsx(TextInput, { value: "" }) }), (m) => messages.push(m));
+
+    unmount(true);
+    await handleMessage({ type: "event", surfaceId: "reload", handlerId: "stale:onChange", text: "x", eventSeq: 9 });
+    await flush();
+
+    render(jsx(Surface, { id: "reload", children: jsx(TextInput, { value: "" }) }), (m) => messages.push(m));
+    const commitAfterReload = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(commitAfterReload.eventAck).toBe(9);
+
+    unmount();
+    await handleMessage({ type: "event", surfaceId: "reload", handlerId: "stale:onChange", text: "y", eventSeq: 10 });
+    unmount();
+    const freshMessages: RuntimeMessage[] = [];
+    render(jsx(Surface, { id: "reload", children: jsx(TextInput, { value: "" }) }), (m) => freshMessages.push(m));
+    const cleanCommit = freshMessages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(cleanCommit.eventAck).toBeUndefined();
+  });
 });

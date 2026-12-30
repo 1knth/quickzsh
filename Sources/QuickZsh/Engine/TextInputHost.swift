@@ -338,10 +338,11 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         self.node = node
         let nextStyle = AppliedStyle(node)
         let styleChanged = appliedStyle != nextStyle
-        let layoutChanged = appliedFrame != frame || !Self.insetsEqual(appliedInsets, insets)
+        let sizeOrInsetsChanged = appliedFrame.size != frame.size || !Self.insetsEqual(appliedInsets, insets)
 
-        if self.frame != frame {
+        if appliedFrame != frame {
             self.frame = frame
+            appliedFrame = frame
         }
         self.insets = insets
         if isHidden == visible {
@@ -354,22 +355,21 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
             applyStyle(nextStyle)
         }
         let multilineTextChanged = syncValue(acknowledgedSeq: acknowledgedSeq)
-        if layoutChanged || styleChanged || multilineTextChanged {
+        if sizeOrInsetsChanged || styleChanged || multilineTextChanged {
             layoutInnerControl()
-            appliedFrame = frame
             appliedInsets = insets
         }
     }
 
     func updateLayout(frame: CGRect, insets: NSEdgeInsets, visible: Bool) {
-        let layoutChanged = appliedFrame != frame || !Self.insetsEqual(appliedInsets, insets)
-        if layoutChanged {
-            self.insets = insets
-            if self.frame != frame {
-                self.frame = frame
-            }
-            layoutInnerControl()
+        let sizeOrInsetsChanged = appliedFrame.size != frame.size || !Self.insetsEqual(appliedInsets, insets)
+        if appliedFrame != frame {
+            self.frame = frame
             appliedFrame = frame
+        }
+        if sizeOrInsetsChanged {
+            self.insets = insets
+            layoutInnerControl()
             appliedInsets = insets
         }
         if isHidden == visible {
