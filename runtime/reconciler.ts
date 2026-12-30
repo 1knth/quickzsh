@@ -119,7 +119,8 @@ let lastSubscribedTopics = "";
 const hotkeyHandlers = new Map<string, { owner: object; fn: () => void }[]>();
 const hotkeyErrorListeners = new Set<(errors: HotkeyError[]) => void>();
 let currentHotkeyErrors: HotkeyError[] = [];
-let lastSentHotkeys = "";
+let lastSentHotkeys = "[]";
+let pendingEventAck = 0;
 let menuBar: { menuBarIcon: boolean; themes: MenuBarTheme[]; windowManagers?: MenuBarTheme[] } = {
   menuBarIcon: true,
   themes: [],
@@ -453,7 +454,7 @@ export function useHotkeys(bindings: Record<string, () => void>) {
         else hotkeyHandlers.delete(hotkey);
       }
     };
-  }, [hotkeys.join(" ")]);
+  }, [JSON.stringify(hotkeys)]);
 }
 
 export function useHotkeyErrors(): HotkeyError[] {
@@ -494,7 +495,7 @@ function syncMenuBar() {
 function syncHotkeys() {
   if (!root) return;
   const hotkeys = [...hotkeyHandlers.keys()].sort();
-  const key = hotkeys.join(" ");
+  const key = JSON.stringify(hotkeys);
   if (key === lastSentHotkeys) return;
   lastSentHotkeys = key;
   root.send({ type: "hotkeys", hotkeys });
@@ -1392,26 +1393,33 @@ function commit() {
   syncHotkeys();
   syncMenuBar();
 
+  const eventAck = pendingEventAck;
+  pendingEventAck = 0;
+
   const usePatch = process.env.QUICKZSH_PATCH === "1" && hasSentInitialCommit && lastSurfaces !== null;
   if (usePatch) {
     const patch = buildPatchMessage(lastSurfaces!, surfaces);
-    if (!patch) return;
-    lastSurfaces = surfaces;
-    if (root.send === sendToHost) {
-      process.stdout.write(JSON.stringify(patch) + "\n");
-    } else {
-      root.send(patch);
+    if (!patch) {
+      if (eventAck > 0) root.send({ type: "ack", eventAck });
+      return;
     }
+    if (eventAck > 0) patch.eventAck = eventAck;
+    lastSurfaces = surfaces;
+    root.send(patch);
     return;
   }
 
-  if (lastSurfaces !== null && deepEqual(lastSurfaces, surfaces)) return;
+  if (lastSurfaces !== null && deepEqual(lastSurfaces, surfaces)) {
+    if (eventAck > 0) root.send({ type: "ack", eventAck });
+    return;
+  }
   lastSurfaces = surfaces;
   hasSentInitialCommit = true;
   if (root.send === sendToHost) {
-    process.stdout.write(`{"type":"commit","surfaces":${JSON.stringify(surfaces)}}\n`);
+    const suffix = eventAck > 0 ? `,"eventAck":${eventAck}` : "";
+    process.stdout.write(`{"type":"commit","surfaces":${JSON.stringify(surfaces)}${suffix}}\n`);
   } else {
-    root.send({ type: "commit", surfaces });
+    root.send(eventAck > 0 ? { type: "commit", surfaces, eventAck } : { type: "commit", surfaces });
   }
 }
 
@@ -1435,8 +1443,9 @@ export function renderTree(vnode: VNode) {
 }
 
 export function unmount() {
-  if (lastSentHotkeys) root?.send({ type: "hotkeys", hotkeys: [] });
-  lastSentHotkeys = "";
+  if (lastSentHotkeys !== "[]") root?.send({ type: "hotkeys", hotkeys: [] });
+  lastSentHotkeys = "[]";
+  pendingEventAck = 0;
   if (lastSentFullscreen) root?.send({ type: "fullscreen", fullscreen: false });
   lastSentFullscreen = false;
   menuBar = { menuBarIcon: true, themes: [] };
@@ -1468,6 +1477,10 @@ export function unmount() {
 
 export async function handleMessage(message: HostMessage) {
   if (message.type === "event") {
+    if (message.eventSeq !== undefined && message.eventSeq > pendingEventAck) {
+      pendingEventAck = message.eventSeq;
+      scheduleRender();
+    }
     handlers.get(message.handlerId!)?.(message.text !== undefined ? message.text : message.value);
   }
   if (message.type === "hotkey") {

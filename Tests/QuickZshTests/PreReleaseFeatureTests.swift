@@ -142,11 +142,20 @@ struct SurfaceAndProtocolTests {
         #expect(windowMsg.windowCommand?.windowId == 9)
         #expect(windowMsg.windowCommand?.displayId == 69733248)
 
-        let hostEvent = HostMessage(type: "event", surfaceId: "search", handlerId: "h1", text: "updated")
+        let hostEvent = HostMessage(type: "event", surfaceId: "search", handlerId: "h1", text: "updated", eventSeq: 12)
         let encoded = try JSONEncoder().encode(hostEvent)
         let decoded = try JSONDecoder().decode(HostMessage.self, from: encoded)
         #expect(decoded.text == "updated")
         #expect(decoded.value == nil)
+        #expect(decoded.eventSeq == 12)
+
+        let ackMsg = try FastRuntimeDecoder.decodeMessage(Data(#"{"type":"ack","eventAck":42}"#.utf8))
+        #expect(ackMsg.type == "ack")
+        #expect(ackMsg.eventAck == 42)
+
+        let patchWithAck = try FastRuntimeDecoder.decodeMessage(Data(#"{"type":"patch","order":["search"],"eventAck":43}"#.utf8))
+        #expect(patchWithAck.type == "patch")
+        #expect(patchWithAck.eventAck == 43)
     }
 
     @Test func resolvesNumericDisplayTargetsWithoutFallbackAndKeysPositionsPerDisplay() {
@@ -242,9 +251,9 @@ struct TextInputTests {
         node.onFocus = "on-focus"
         node.onBlur = "on-blur"
 
-        var events: [(String, String?)] = []
+        var events: [(String, String?, UInt64?)] = []
         let input = TextInputContainerView(node: node, frame: CGRect(x: 0, y: 0, width: 200, height: 32), coordinator: coordinator)
-        input.onEvent = { handler, text in events.append((handler, text)) }
+        input.onEvent = { handler, text, seq in events.append((handler, text, seq)) }
         panel.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 240, height: 80))
         panel.contentView?.addSubview(input)
 
@@ -254,23 +263,56 @@ struct TextInputTests {
         #expect(coordinator.previousApp === externalApp)
         #expect(events.map(\.0) == ["on-focus"])
 
+        input.simulateUserTextEdit("a")
+        let seq1 = events.last?.2 ?? 0
         input.simulateUserTextEdit("ab")
-        input.simulateUserTextEdit("abc")
-        let staleNode = node.shallowCopy()
-        staleNode.textValue = "ab"
-        input.update(node: staleNode, frame: input.frame, insets: NSEdgeInsetsZero, visible: true)
-        #expect(input.currentText == "abc")
+        let seq2 = events.last?.2 ?? 0
+        input.simulateUserTextEdit("a")
+        let seq3 = events.last?.2 ?? 0
+        #expect(seq1 < seq2 && seq2 < seq3)
+
+        let staleFirst = node.shallowCopy()
+        staleFirst.textValue = "a"
+        input.update(node: staleFirst, frame: input.frame, insets: NSEdgeInsetsZero, visible: true, acknowledgedSeq: seq1)
+        #expect(input.currentText == "a")
+
+        let staleSecond = node.shallowCopy()
+        staleSecond.textValue = "ab"
+        input.update(node: staleSecond, frame: input.frame, insets: NSEdgeInsetsZero, visible: true, acknowledgedSeq: seq2)
+        #expect(input.currentText == "a")
+
+        let finalEcho = node.shallowCopy()
+        finalEcho.textValue = "a"
+        input.update(node: finalEcho, frame: input.frame, insets: NSEdgeInsetsZero, visible: true, acknowledgedSeq: seq3)
+        #expect(input.currentText == "a")
 
         let clearedNode = node.shallowCopy()
         clearedNode.textValue = ""
-        input.update(node: clearedNode, frame: input.frame, insets: NSEdgeInsetsZero, visible: true)
+        input.update(node: clearedNode, frame: input.frame, insets: NSEdgeInsetsZero, visible: true, acknowledgedSeq: seq3)
         #expect(input.currentText == "")
 
+        input.simulateUserTextEdit("x")
         input.triggerSubmit()
+        let submitSeq = events.last?.2 ?? 0
+        input.syncAcknowledgedSeq(submitSeq)
+        #expect(input.currentText == "")
+
+        let clampedNode = node.shallowCopy()
+        clampedNode.textValue = "abc"
+        input.update(node: clampedNode, frame: input.frame, insets: NSEdgeInsetsZero, visible: true, acknowledgedSeq: submitSeq)
+        #expect(input.currentText == "abc")
+        input.simulateUserTextEdit("abcd")
+        let clampSeq = events.last?.2 ?? 0
+        input.syncAcknowledgedSeq(clampSeq)
+        #expect(input.currentText == "abc")
+
         input.triggerEscape()
         #expect(panel.canBecomeKey == false)
         #expect(restoredApps == [externalApp.processIdentifier])
-        #expect(events.map(\.0) == ["on-focus", "on-change", "on-change", "on-submit", "on-blur", "on-escape"])
+        #expect(events.map(\.0) == [
+            "on-focus", "on-change", "on-change", "on-change",
+            "on-change", "on-submit", "on-change", "on-blur", "on-escape",
+        ])
 
         input.focus(placeCaretAtEnd: true)
         #expect(panel.canBecomeKey == true)
@@ -281,6 +323,220 @@ struct TextInputTests {
 
         _ = input.teardown(restoration: .keepPending)
         panel.close()
+    }
+
+    @Test func tabCyclesOrConsumesFocusAndAppKitFocusTransferRegistersWithCoordinator() async throws {
+        _ = NSApplication.shared
+        var restoredApps: [pid_t] = []
+        let externalApp = NSRunningApplication.current
+        let coordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: {},
+            activateApp: { restoredApps.append($0.processIdentifier) }
+        )
+
+        let panel = SurfacePanel(
+            contentRect: CGRect(x: 0, y: 0, width: 240, height: 120),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        let content = NSView(frame: CGRect(x: 0, y: 0, width: 240, height: 120))
+        panel.contentView = content
+
+        let firstNode = UINode(type: .textInput)
+        firstNode.onFocus = "f1"
+        firstNode.onBlur = "b1"
+        var events: [String] = []
+
+        let first = TextInputContainerView(node: firstNode, frame: CGRect(x: 0, y: 0, width: 200, height: 32), coordinator: coordinator)
+        first.onEvent = { handler, _, _ in events.append(handler) }
+        content.addSubview(first)
+
+        first.focus(placeCaretAtEnd: true)
+        let firstField = try #require(first.subviews.first as? NSTextField)
+        let editor = NSTextView(frame: .zero)
+
+        let tabHandledAlone = first.control(firstField, textView: editor, doCommandBy: #selector(NSResponder.insertTab(_:)))
+        #expect(tabHandledAlone == true)
+        #expect(first.isFocused == true)
+        #expect(panel.canBecomeKey == true)
+        #expect(coordinator.previousApp === externalApp)
+        #expect(restoredApps.isEmpty)
+
+        let secondNode = UINode(type: .textInput)
+        secondNode.onFocus = "f2"
+        secondNode.onBlur = "b2"
+        let second = TextInputContainerView(node: secondNode, frame: CGRect(x: 0, y: 40, width: 200, height: 32), coordinator: coordinator)
+        second.onEvent = { handler, _, _ in events.append(handler) }
+        content.addSubview(second)
+
+        let tabHandledSibling = first.control(firstField, textView: editor, doCommandBy: #selector(NSResponder.insertTab(_:)))
+        #expect(tabHandledSibling == true)
+        #expect(coordinator.activeControl === second)
+        #expect(second.isFocused == true)
+        #expect(first.isFocused == false)
+        #expect(coordinator.previousApp === externalApp)
+
+        let secondField = try #require(second.subviews.first as? NSTextField)
+        let backtabHandled = second.control(secondField, textView: editor, doCommandBy: #selector(NSResponder.insertBacktab(_:)))
+        #expect(backtabHandled == true)
+        #expect(coordinator.activeControl === first)
+        #expect(first.isFocused == true)
+
+        #expect(panel.makeFirstResponder(secondField) == true)
+        try await Task.sleep(nanoseconds: 50_000_000)
+        #expect(coordinator.activeControl === second)
+        #expect(coordinator.activePanel === panel)
+        #expect(panel.canBecomeKey == true)
+        #expect(coordinator.previousApp === externalApp)
+        #expect(restoredApps.isEmpty)
+
+        second.triggerEscape()
+        #expect(panel.canBecomeKey == false)
+        #expect(restoredApps == [externalApp.processIdentifier])
+        #expect(events == ["f1", "b1", "f2", "b2", "f1", "b1", "f2", "b2"])
+
+        _ = first.teardown(restoration: .keepPending)
+        _ = second.teardown(restoration: .keepPending)
+        panel.close()
+    }
+
+    @Test func cachesStyleOnUnrelatedUpdatesSizesMultilineWithPaddingAndHandlesCapsLockKeyEquivalent() throws {
+        _ = NSApplication.shared
+        let singleNode = UINode(type: .textInput)
+        singleNode.placeholder = "Search"
+        singleNode.size = 14
+        singleNode.textValue = "hello"
+        let single = TextInputContainerView(
+            node: singleNode,
+            frame: CGRect(x: 0, y: 0, width: 200, height: 34),
+            insets: NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
+        )
+        let field = try #require(single.subviews.first as? NSTextField)
+        let initialPlaceholder = try #require(field.placeholderAttributedString)
+
+        single.update(
+            node: singleNode.shallowCopy(),
+            frame: CGRect(x: 0, y: 0, width: 200, height: 34),
+            insets: NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8),
+            visible: true
+        )
+        #expect(field.placeholderAttributedString === initialPlaceholder)
+
+        let updatedPlaceholderNode = singleNode.shallowCopy()
+        updatedPlaceholderNode.placeholder = "Filter"
+        single.update(
+            node: updatedPlaceholderNode,
+            frame: CGRect(x: 0, y: 0, width: 200, height: 34),
+            insets: NSEdgeInsets(top: 4, left: 8, bottom: 4, right: 8),
+            visible: true
+        )
+        #expect(field.placeholderAttributedString?.string == "Filter")
+        #expect(field.placeholderAttributedString !== initialPlaceholder)
+
+        let multiNode = UINode(type: .textInput)
+        multiNode.multiline = true
+        multiNode.textValue = "hello"
+        let insets = NSEdgeInsets(top: 10, left: 10, bottom: 10, right: 10)
+        let multi = TextInputContainerView(
+            node: multiNode,
+            frame: CGRect(x: 0, y: 0, width: 200, height: 100),
+            insets: insets
+        )
+        let scroll = try #require(multi.subviews.first as? NSScrollView)
+        let textView = try #require(scroll.documentView as? NSTextView)
+        #expect(scroll.frame == CGRect(x: 10, y: 10, width: 180, height: 80))
+        #expect(textView.frame.height == 80)
+
+        multi.update(
+            node: multiNode,
+            frame: CGRect(x: 0, y: 0, width: 200, height: 180),
+            insets: insets,
+            visible: true
+        )
+        #expect(scroll.frame == CGRect(x: 10, y: 10, width: 180, height: 160))
+        #expect(textView.frame.height == 160)
+
+        let panel = SurfacePanel(
+            contentRect: CGRect(x: 0, y: 0, width: 220, height: 190),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.contentView = NSView(frame: CGRect(x: 0, y: 0, width: 220, height: 190))
+        panel.contentView?.addSubview(multi)
+        panel.allowsKeyFocus = true
+        panel.orderFrontRegardless()
+        panel.makeKey()
+        panel.makeFirstResponder(textView)
+        textView.selectedRange = NSRange(location: 0, length: 0)
+        if panel.isKeyWindow, let keyEvent = NSEvent.keyEvent(
+            with: .keyDown,
+            location: .zero,
+            modifierFlags: [.command, .capsLock],
+            timestamp: 0,
+            windowNumber: panel.windowNumber,
+            context: nil,
+            characters: "a",
+            charactersIgnoringModifiers: "a",
+            isARepeat: false,
+            keyCode: 0
+        ) {
+            #expect(panel.performKeyEquivalent(with: keyEvent) == true)
+            #expect(textView.selectedRange == NSRange(location: 0, length: 5))
+        }
+
+        _ = single.teardown(restoration: .discard)
+        _ = multi.teardown(restoration: .discard)
+        panel.orderOut(nil)
+        panel.close()
+    }
+
+    @Test func globalClickOutsideDiscardsPreviousAppBeforeUnmountingSurface() {
+        _ = NSApplication.shared
+        var restoredApps: [pid_t] = []
+        let externalApp = NSRunningApplication.current
+        let coordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: {},
+            activateApp: { restoredApps.append($0.processIdentifier) }
+        )
+
+        let inputNode = UINode(type: .textInput)
+        inputNode.autoFocus = true
+        inputNode.width = 160
+        inputNode.height = 30
+        let spec = GenericSurfaceSpec(
+            anchor: "top-right",
+            screen: .primary,
+            width: .points(200),
+            height: 60,
+            showInFullscreen: true,
+            onClickOutside: "dismiss"
+        )
+        let controller = GenericSurfaceController(
+            id: "popup-test",
+            spec: spec,
+            root: inputNode,
+            focusCoordinator: coordinator
+        )
+        var dismissed = false
+        controller.onEvent = { _, handler, _, _, _ in
+            if handler == "dismiss" {
+                dismissed = true
+                controller.shutdown()
+            }
+        }
+        controller.start()
+        #expect(coordinator.previousApp === externalApp)
+
+        controller.handleGlobalClickOutside()
+        #expect(dismissed == true)
+        #expect(coordinator.previousApp == nil)
+        #expect(restoredApps.isEmpty)
     }
 
     @Test func preservesPreviousAppAcrossFocusTransferAndRestoresOnUnmount() {
@@ -315,9 +571,9 @@ struct TextInputTests {
 
         var events: [String] = []
         let first = TextInputContainerView(node: firstNode, frame: CGRect(x: 0, y: 0, width: 200, height: 32), coordinator: coordinator)
-        first.onEvent = { handler, _ in events.append(handler) }
+        first.onEvent = { handler, _, _ in events.append(handler) }
         let second = TextInputContainerView(node: secondNode, frame: CGRect(x: 0, y: 40, width: 200, height: 80), coordinator: coordinator)
-        second.onEvent = { handler, _ in events.append(handler) }
+        second.onEvent = { handler, _, _ in events.append(handler) }
         content.addSubview(first)
         content.addSubview(second)
 

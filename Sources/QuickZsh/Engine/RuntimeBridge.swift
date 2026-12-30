@@ -10,6 +10,8 @@ final class RuntimeBridge {
 
     var onCommit: (([SurfaceDescriptor]) -> Void)?
     var onPatch: ((PatchPayload) -> Void)?
+    var onEventAck: ((UInt64, Bool) -> Void)?
+    var onWorkerReset: (() -> Void)?
     var onCtlReply: ((String, String) -> Void)?
     var onLog: ((String, String) -> Void)?
     var onSubscribe: ((Set<String>) -> Void)?
@@ -130,6 +132,7 @@ final class RuntimeBridge {
         onSubscribe?([])
         onHotkeys?([])
         onFullscreen?(false)
+        onWorkerReset?()
 
         if oldProc?.isRunning == true || pendingTeardowns > 0 {
             pendingTeardowns += 1
@@ -275,6 +278,9 @@ final class RuntimeBridge {
     }
 
     private func dispatch(_ msg: RuntimeMessage) {
+        if let ack = msg.eventAck {
+            onEventAck?(ack, msg.type == "ack")
+        }
         switch msg.type {
         case "commit":
             onCommit?(msg.surfaces ?? [])
@@ -282,6 +288,8 @@ final class RuntimeBridge {
             if let patch = msg.patch {
                 onPatch?(patch)
             }
+        case "ack":
+            break
         case "ctlReply":
             if let reqID = msg.requestId {
                 onCtlReply?(reqID, msg.output ?? "ok")

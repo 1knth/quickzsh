@@ -50,6 +50,7 @@ import {
   useFile,
   useFrontApp,
   useHotkeyErrors,
+  useHotkeys,
   useMemo,
   useNetwork,
   useRef,
@@ -1458,5 +1459,63 @@ describe("serialization", () => {
     await handleMessage({ type: "hotkeyErrors", hotkeyErrors: [] });
     await flush();
     expect((messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>).surfaces[0]!.root!.text).toBe("ok");
+  });
+
+  test("eventSeq emits eventAck on commits/patches and standalone ack when controlled updates have no diff", async () => {
+    const prevPatchEnv = process.env.QUICKZSH_PATCH;
+    process.env.QUICKZSH_PATCH = "1";
+    try {
+      const messages: RuntimeMessage[] = [];
+      function SearchBox() {
+        const [query, setQuery] = useState("");
+        return jsx(Surface, {
+          id: "search",
+          children: jsx(TextInput, {
+            value: query,
+            onChange: (next) => setQuery(next.slice(0, 3)),
+            onSubmit: () => setQuery(""),
+          }),
+        });
+      }
+
+      render(jsx(SearchBox, {}), (m) => messages.push(m));
+      const initial = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+      const input = initial.surfaces[0]!.root!;
+
+      void handleMessage({ type: "event", surfaceId: "search", handlerId: input.onChange, text: "a", eventSeq: 1 });
+      void handleMessage({ type: "event", surfaceId: "search", handlerId: input.onSubmit, text: "a", eventSeq: 2 });
+      await flush();
+      expect(messages.at(-1)).toEqual({ type: "ack", eventAck: 2 });
+
+      await handleMessage({ type: "event", surfaceId: "search", handlerId: input.onChange, text: "abc", eventSeq: 3 });
+      await flush();
+      const patchMsg = messages.at(-1) as Extract<RuntimeMessage, { type: "patch" }>;
+      expect(patchMsg.type).toBe("patch");
+      expect(patchMsg.eventAck).toBe(3);
+
+      await handleMessage({ type: "event", surfaceId: "search", handlerId: input.onChange, text: "abcd", eventSeq: 4 });
+      await flush();
+      expect(messages.at(-1)).toEqual({ type: "ack", eventAck: 4 });
+    } finally {
+      if (prevPatchEnv === undefined) delete process.env.QUICKZSH_PATCH;
+      else process.env.QUICKZSH_PATCH = prevPatchEnv;
+    }
+  });
+
+  test("useHotkeys sends empty-string hotkeys instead of skipping them as unchanged", async () => {
+    const messages: RuntimeMessage[] = [];
+    function BadShortcut() {
+      useHotkeys({ "": () => {} });
+      return jsx(Surface, { id: "bad", children: jsx(Text, { children: "x" }) });
+    }
+
+    render(jsx(BadShortcut, {}), (m) => messages.push(m));
+    expect(messages.filter((m) => m.type === "hotkeys")).toEqual([{ type: "hotkeys", hotkeys: [""] }]);
+
+    unmount();
+    expect(messages.filter((m) => m.type === "hotkeys")).toEqual([
+      { type: "hotkeys", hotkeys: [""] },
+      { type: "hotkeys", hotkeys: [] },
+    ]);
   });
 });

@@ -29,6 +29,7 @@ final class ShellHost {
     private var lastDescriptors: [String: SurfaceDescriptor] = [:]
     private var pendingCtl: [String: (String) -> Void] = [:]
     private var nextCtlID: Int = 1
+    private var latestEventAck: UInt64 = 0
 
     init(explicitEntry: String?) {
         let bridge = RuntimeBridge(explicitEntry: explicitEntry)
@@ -42,6 +43,20 @@ final class ShellHost {
         }
         bridge.onPatch = { [weak self] patch in
             self?.applyPatch(patch)
+        }
+        bridge.onEventAck = { [weak self] ack, standalone in
+            guard let self else { return }
+            if ack > self.latestEventAck {
+                self.latestEventAck = ack
+            }
+            if standalone {
+                for surface in self.surfaces.values {
+                    surface.syncEventAck(self.latestEventAck)
+                }
+            }
+        }
+        bridge.onWorkerReset = { [weak self] in
+            self?.latestEventAck = TextInputEventSequence.current
         }
         bridge.onCtlReply = { [weak self] reqID, output in
             guard let self, let cb = self.pendingCtl.removeValue(forKey: reqID) else { return }
@@ -206,6 +221,7 @@ final class ShellHost {
 
         for desc in descriptors {
             if lastDescriptors[desc.id] == desc {
+                surfaces[desc.id]?.syncEventAck(latestEventAck)
                 continue
             }
             applySurfaceDescriptor(desc)
@@ -235,7 +251,11 @@ final class ShellHost {
             let nextRoot = FastRuntimeDecoder.applyPatches(sp.ops, to: currentRoot)
             desc.root = nextRoot
             lastDescriptors[sp.id] = desc
-            surface.updatePatched(ops: sp.ops, nextRoot: nextRoot)
+            surface.updatePatched(ops: sp.ops, nextRoot: nextRoot, acknowledgedSeq: latestEventAck)
+        }
+        let patchedIDs = Set(patch.patches.map(\.id)).union(patch.replace.map(\.id))
+        for (id, surface) in surfaces where !patchedIDs.contains(id) {
+            surface.syncEventAck(latestEventAck)
         }
         if !patch.remove.isEmpty || !patch.replace.isEmpty {
             syncDesktop()
@@ -310,11 +330,18 @@ final class ShellHost {
         lastDescriptors[desc.id] = desc
         let spec = desc.surface ?? GenericSurfaceSpec()
         if let existing = surfaces[desc.id] {
-            existing.update(spec: spec, root: desc.root)
+            existing.update(spec: spec, root: desc.root, acknowledgedSeq: latestEventAck)
         } else {
-            let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root)
-            surface.onEvent = { [weak self] surfaceId, handlerId, value, text in
-                self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value, text: text))
+            let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root, acknowledgedSeq: latestEventAck)
+            surface.onEvent = { [weak self] surfaceId, handlerId, value, text, eventSeq in
+                self?.bridge.send(HostMessage(
+                    type: "event",
+                    surfaceId: surfaceId,
+                    handlerId: handlerId,
+                    value: value,
+                    text: text,
+                    eventSeq: eventSeq
+                ))
             }
             surface.neighborFrames = { [weak self] in
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
@@ -496,7 +523,7 @@ final class ShellHost {
             existing.update(spec: spec, root: row)
         } else {
             let toast = GenericSurfaceController(id: "__error_toast", spec: spec, root: row)
-            toast.onEvent = { [weak self] _, _, _, _ in
+            toast.onEvent = { [weak self] _, _, _, _, _ in
                 self?.hideErrorToast()
             }
             errorToast = toast
@@ -572,7 +599,7 @@ final class ShellHost {
             exit: .preset("fade")
         )
         let tint = GenericSurfaceController(id: "__tint", spec: spec, root: clickArea)
-        tint.onEvent = { [weak self] _, _, _, _ in
+        tint.onEvent = { [weak self] _, _, _, _, _ in
             self?.setEditMode(false)
         }
         self.tint = tint

@@ -79,8 +79,9 @@
 Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
 
 - **Runtime → Host (`RuntimeMessage`):**
-  - `commit`: Full snapshot of mounted `SurfaceDescriptor`s.
-  - `patch`: Incremental `order`, `remove`, `replace`, and per-surface `NodePatch` operations applied directly against retained `NodeLayerTree` nodes when possible.
+  - `commit`: Full snapshot of mounted `SurfaceDescriptor`s (plus optional `eventAck`).
+  - `patch`: Incremental `order`, `remove`, `replace`, and per-surface `NodePatch` operations applied directly against retained `NodeLayerTree` nodes when possible (plus optional `eventAck`).
+  - `ack`: Standalone `eventAck` when a sequenced input event produced no tree diff.
   - `subscribe`: Active `SystemMonitor` topics currently used by mounted hooks (cleared on worker reload so re-subscriptions push fresh snapshots immediately).
   - `menuBar`: Whether to show the menu bar icon, and the themes to list in its menu.
   - `hotkeys`: The system-wide shortcuts to register.
@@ -89,7 +90,7 @@ Messages travel as single-line JSON frames over Bun's `stdout` / `stdin`:
   - `log`: Structured runtime diagnostics forwarded to `stderr`; `level: "error"` also surfaces a bottom-right error toast.
   - `reloadRequest`: Requests a clean worker restart when shared helpers or `quickzsh reload` trigger a full reload.
 - **Host → Runtime (`HostMessage`):**
-  - `event`: Native pointer/control/input callbacks (`onClick`, `onRightClick`, `onScroll`, `onHoverStart`, `onHoverEnd`, `onChange`, `onCommit`, `onSubmit`, `onEscape`, `onFocus`, `onBlur`, `onClickOutside`) referenced by handler id, carrying numeric `value` or string `text`.
+  - `event`: Native pointer/control/input callbacks (`onClick`, `onRightClick`, `onScroll`, `onHoverStart`, `onHoverEnd`, `onChange`, `onCommit`, `onSubmit`, `onEscape`, `onFocus`, `onBlur`, `onClickOutside`) referenced by handler id, carrying numeric `value` or string `text` (and monotonic `eventSeq` for text input edits/submits).
   - `system`: Snapshot pushed by `SystemMonitor` for a subscribed topic.
   - `hotkey`: A registered shortcut was pressed.
   - `hotkeyErrors`: Structured list of currently rejected shortcuts (`invalid`, `conflict`, `failed`).

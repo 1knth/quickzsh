@@ -8,6 +8,17 @@ struct TextInputDescriptor {
     let node: UINode
 }
 
+enum TextInputEventSequence {
+    private static var counter: UInt64 = 0
+
+    static var current: UInt64 { counter }
+
+    static func next() -> UInt64 {
+        counter &+= 1
+        return counter
+    }
+}
+
 final class SurfacePanel: NSPanel {
     var allowsKeyFocus = false
     override var canBecomeKey: Bool { allowsKeyFocus }
@@ -27,7 +38,7 @@ final class SurfacePanel: NSPanel {
               let chars = event.charactersIgnoringModifiers?.lowercased() else {
             return false
         }
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let action: Selector?
         switch (flags, chars) {
         case (.command, "x"): action = #selector(NSText.cut(_:))
@@ -54,8 +65,8 @@ final class TextInputFocusCoordinator {
     static let shared = TextInputFocusCoordinator()
 
     private(set) var previousApp: NSRunningApplication?
-    private weak var activePanel: SurfacePanel?
-    private weak var activeControl: TextInputContainerView?
+    private(set) weak var activePanel: SurfacePanel?
+    private(set) weak var activeControl: TextInputContainerView?
 
     private let currentPID: () -> pid_t
     private let frontmostApp: () -> NSRunningApplication?
@@ -116,9 +127,23 @@ final class TextInputFocusCoordinator {
             }
             return
         }
+        registerFocus(control: control, panel: panel)
+        activateSelf()
+        panel.makeKey()
+    }
 
+    func adoptFocus(control: TextInputContainerView, panel: SurfacePanel) {
+        if activeControl === control && activePanel === panel {
+            control.notifyFocused()
+            return
+        }
+        registerFocus(control: control, panel: panel)
+        control.notifyFocused()
+    }
+
+    private func registerFocus(control: TextInputContainerView, panel: SurfacePanel) {
         if activeControl == nil {
-            if let front = frontmostApp(), front.processIdentifier != currentPID() {
+            if previousApp == nil, let front = frontmostApp(), front.processIdentifier != currentPID() {
                 previousApp = front
             }
         } else if let oldControl = activeControl, oldControl !== control {
@@ -131,19 +156,33 @@ final class TextInputFocusCoordinator {
                 oldPanel.allowsKeyFocus = false
             }
         }
-
         Self.ensureEditMenu()
         panel.allowsKeyFocus = true
         activeControl = control
         activePanel = panel
-        activateSelf()
-        panel.makeKey()
     }
 
     func beginFocus(control: TextInputContainerView, panel: SurfacePanel, placeCaretAtEnd: Bool) {
         prepareFocus(control: control, panel: panel)
         control.focusResponder(in: panel, placeCaretAtEnd: placeCaretAtEnd)
         control.notifyFocused()
+    }
+
+    func controlDidEndEditing(_ control: TextInputContainerView) {
+        guard activeControl === control || control.isFocused else { return }
+        let panel = activeControl === control ? activePanel : (control.window as? SurfacePanel)
+        if activeControl === control {
+            activeControl = nil
+            activePanel = nil
+        }
+        control.notifyBlurred()
+        DispatchQueue.main.async { [weak self, weak panel] in
+            guard let self, self.activeControl == nil else { return }
+            if let panel {
+                panel.allowsKeyFocus = false
+            }
+            self.previousApp = nil
+        }
     }
 
     func endFocus(control: TextInputContainerView, restoration: TextInputFocusRestoration) {
@@ -213,28 +252,61 @@ final class TextInputFocusCoordinator {
 }
 
 final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDelegate {
+    private struct AppliedStyle: Equatable {
+        let fontName: String?
+        let size: Double?
+        let weight: String?
+        let tabular: Bool
+        let monospace: Bool
+        let color: String?
+        let placeholder: String?
+        let placeholderColor: String?
+        let textAlign: String?
+
+        init(_ node: UINode) {
+            fontName = node.font
+            size = node.size
+            weight = node.weight
+            tabular = node.tabular ?? false
+            monospace = node.monospace ?? false
+            color = node.color
+            placeholder = node.placeholder
+            placeholderColor = node.placeholderColor
+            textAlign = node.textAlign
+        }
+    }
+
     override var isFlipped: Bool { true }
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     let isMultiline: Bool
     var isInteractionEnabled = true
-    var onEvent: ((_ handlerId: String, _ text: String?) -> Void)?
+    var onEvent: ((_ handlerId: String, _ text: String?, _ eventSeq: UInt64?) -> Void)?
     private(set) var isFocused = false
 
-    private unowned let coordinator: TextInputFocusCoordinator
+    private let coordinator: TextInputFocusCoordinator
     private var node: UINode
-    private var insets: NSEdgeInsets = NSEdgeInsetsZero
+    private var insets: NSEdgeInsets
     private var field: QuickTextField?
     private var scrollView: NSScrollView?
     private var textView: QuickTextView?
+    private var appliedStyle: AppliedStyle?
+    private var appliedFrame = CGRect.null
+    private var appliedInsets = NSEdgeInsets(top: -1, left: -1, bottom: -1, right: -1)
     private var applyingProgrammaticValue = false
-    private var lastAppliedNodeValue: String?
-    private var pendingSentValues: [String] = []
+    private var lastEditSeq: UInt64 = 0
+    private var lastEmittedText: String?
 
-    init(node: UINode, frame: CGRect, coordinator: TextInputFocusCoordinator = .shared) {
+    init(
+        node: UINode,
+        frame: CGRect,
+        insets: NSEdgeInsets = NSEdgeInsetsZero,
+        coordinator: TextInputFocusCoordinator = .shared
+    ) {
         self.node = node
         self.isMultiline = node.multiline == true
+        self.insets = insets
         self.coordinator = coordinator
         super.init(frame: frame)
         wantsLayer = true
@@ -256,36 +328,61 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         focus(placeCaretAtEnd: true)
     }
 
-    func update(node: UINode, frame: CGRect, insets: NSEdgeInsets, visible: Bool) {
+    func update(
+        node: UINode,
+        frame: CGRect,
+        insets: NSEdgeInsets,
+        visible: Bool,
+        acknowledgedSeq: UInt64 = TextInputEventSequence.current
+    ) {
         self.node = node
-        self.insets = insets
+        let nextStyle = AppliedStyle(node)
+        let styleChanged = appliedStyle != nextStyle
+        let layoutChanged = appliedFrame != frame || !Self.insetsEqual(appliedInsets, insets)
+
         if self.frame != frame {
             self.frame = frame
         }
-        isHidden = !visible
+        self.insets = insets
+        if isHidden == visible {
+            isHidden = !visible
+        }
         if !visible && isFocused {
             coordinator.endFocus(control: self, restoration: .restoreNow)
         }
-        applyAppearanceAndValue()
-        layoutInnerControl()
+        if styleChanged {
+            applyStyle(nextStyle)
+        }
+        let multilineTextChanged = syncValue(acknowledgedSeq: acknowledgedSeq)
+        if layoutChanged || styleChanged || multilineTextChanged {
+            layoutInnerControl()
+            appliedFrame = frame
+            appliedInsets = insets
+        }
     }
 
     func updateLayout(frame: CGRect, insets: NSEdgeInsets, visible: Bool) {
-        let layoutChanged = self.frame != frame
-            || self.insets.top != insets.top
-            || self.insets.left != insets.left
-            || self.insets.bottom != insets.bottom
-            || self.insets.right != insets.right
+        let layoutChanged = appliedFrame != frame || !Self.insetsEqual(appliedInsets, insets)
         if layoutChanged {
             self.insets = insets
-            self.frame = frame
+            if self.frame != frame {
+                self.frame = frame
+            }
             layoutInnerControl()
+            appliedFrame = frame
+            appliedInsets = insets
         }
         if isHidden == visible {
             isHidden = !visible
         }
         if !visible && isFocused {
             coordinator.endFocus(control: self, restoration: .restoreNow)
+        }
+    }
+
+    func syncAcknowledgedSeq(_ acknowledgedSeq: UInt64) {
+        if syncValue(acknowledgedSeq: acknowledgedSeq) {
+            layoutInnerControl()
         }
     }
 
@@ -335,7 +432,7 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         guard !isFocused else { return }
         isFocused = true
         if let handler = node.onFocus {
-            onEvent?(handler, nil)
+            onEvent?(handler, nil, nil)
         }
     }
 
@@ -343,7 +440,7 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         guard isFocused else { return }
         isFocused = false
         if let handler = node.onBlur {
-            onEvent?(handler, nil)
+            onEvent?(handler, nil, nil)
         }
     }
 
@@ -364,6 +461,7 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         textView?.onDidBlur = nil
         textView?.onSubmit = nil
         textView?.onEscape = nil
+        textView?.onBacktab = nil
         onEvent = nil
         removeFromSuperview()
         return wasFocused
@@ -385,9 +483,9 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
     }
 
     func triggerSubmit() {
-        if let handler = node.onSubmit {
-            onEvent?(handler, currentText)
-        }
+        guard let handler = node.onSubmit else { return }
+        let seq = TextInputEventSequence.next()
+        onEvent?(handler, currentText, seq)
     }
 
     func triggerEscape() {
@@ -411,6 +509,14 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
             handleEscape()
             return true
         }
+        if commandSelector == #selector(NSResponder.insertTab(_:)) {
+            cycleSiblingFocus(forward: true)
+            return true
+        }
+        if commandSelector == #selector(NSResponder.insertBacktab(_:)) {
+            cycleSiblingFocus(forward: false)
+            return true
+        }
         return false
     }
 
@@ -422,19 +528,38 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
 
     private func handleUserEdited(_ text: String) {
         guard let handler = node.onChange else { return }
-        pendingSentValues.append(text)
-        if pendingSentValues.count > 64 {
-            pendingSentValues.removeFirst(pendingSentValues.count - 64)
-        }
-        onEvent?(handler, text)
+        let seq = TextInputEventSequence.next()
+        lastEditSeq = seq
+        lastEmittedText = text
+        onEvent?(handler, text, seq)
     }
 
     private func handleEscape() {
         let escapeHandler = node.onEscape
         coordinator.endFocus(control: self, restoration: .restoreNow)
         if let escapeHandler {
-            onEvent?(escapeHandler, nil)
+            onEvent?(escapeHandler, nil, nil)
         }
+    }
+
+    private func handleDidBecomeFirstResponder() {
+        if let panel = window as? SurfacePanel {
+            coordinator.adoptFocus(control: self, panel: panel)
+        } else {
+            notifyFocused()
+        }
+    }
+
+    private func cycleSiblingFocus(forward: Bool) {
+        guard let siblings = superview?.subviews
+            .compactMap({ $0 as? TextInputContainerView })
+            .filter({ $0.isInteractionEnabled && !$0.isHidden }),
+              siblings.count > 1,
+              let index = siblings.firstIndex(where: { $0 === self }) else {
+            return
+        }
+        let nextIndex = (index + (forward ? 1 : -1) + siblings.count) % siblings.count
+        siblings[nextIndex].focus(placeCaretAtEnd: true)
     }
 
     private func prepareForMouseDown() {
@@ -450,8 +575,17 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         notifyFocused()
     }
 
+    private func innerRect() -> CGRect {
+        CGRect(
+            x: insets.left,
+            y: insets.top,
+            width: max(1, bounds.width - insets.left - insets.right),
+            height: max(1, bounds.height - insets.top - insets.bottom)
+        )
+    }
+
     private func setupSingleLine() {
-        let f = QuickTextField(frame: bounds)
+        let f = QuickTextField(frame: innerRect())
         f.isBordered = false
         f.isBezeled = false
         f.drawsBackground = false
@@ -465,26 +599,31 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         f.delegate = self
         f.onPrepareFocus = { [weak self] in self?.prepareForMouseDown() }
         f.onEnsureFocused = { [weak self] in self?.ensureFocusedAfterMouseDown() }
-        f.onDidFocus = { [weak self] in self?.notifyFocused() }
+        f.onDidFocus = { [weak self] in self?.handleDidBecomeFirstResponder() }
         f.onDidBlur = { [weak self] in
             guard let self else { return }
-            self.coordinator.endFocus(control: self, restoration: .discard)
+            self.coordinator.controlDidEndEditing(self)
         }
         addSubview(f)
         self.field = f
-        applyAppearanceAndValue()
+        let initialStyle = AppliedStyle(node)
+        applyStyle(initialStyle)
+        syncValue(acknowledgedSeq: TextInputEventSequence.current)
         layoutInnerControl()
+        appliedFrame = frame
+        appliedInsets = insets
     }
 
     private func setupMultiline() {
-        let scroll = NSScrollView(frame: bounds)
+        let inner = innerRect()
+        let scroll = NSScrollView(frame: inner)
         scroll.drawsBackground = false
         scroll.borderType = .noBorder
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = true
         scroll.hasHorizontalScroller = false
 
-        let tv = QuickTextView(frame: CGRect(origin: .zero, size: bounds.size))
+        let tv = QuickTextView(frame: CGRect(origin: .zero, size: inner.size))
         tv.drawsBackground = false
         tv.isEditable = true
         tv.isSelectable = true
@@ -503,65 +642,58 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
         tv.delegate = self
         tv.onPrepareFocus = { [weak self] in self?.prepareForMouseDown() }
         tv.onEnsureFocused = { [weak self] in self?.ensureFocusedAfterMouseDown() }
-        tv.onDidFocus = { [weak self] in self?.notifyFocused() }
+        tv.onDidFocus = { [weak self] in self?.handleDidBecomeFirstResponder() }
         tv.onDidBlur = { [weak self] in
             guard let self else { return }
-            self.coordinator.endFocus(control: self, restoration: .discard)
+            self.coordinator.controlDidEndEditing(self)
         }
         tv.onSubmit = { [weak self] in self?.triggerSubmit() }
         tv.onEscape = { [weak self] in self?.handleEscape() }
+        tv.onBacktab = { [weak self] in self?.cycleSiblingFocus(forward: false) }
 
         scroll.documentView = tv
         addSubview(scroll)
         self.scrollView = scroll
         self.textView = tv
-        applyAppearanceAndValue()
+        let initialStyle = AppliedStyle(node)
+        applyStyle(initialStyle)
+        syncValue(acknowledgedSeq: TextInputEventSequence.current)
         layoutInnerControl()
+        appliedFrame = frame
+        appliedInsets = insets
     }
 
-    private func resolvedFont() -> NSFont {
+    private func resolvedFont(_ style: AppliedStyle) -> NSFont {
         IslandFont.make(
-            size: CGFloat(node.size ?? 13),
-            weight: IslandFont.weight(node.weight),
-            tabular: node.tabular ?? false,
-            monospace: node.monospace ?? false,
-            family: node.font
+            size: CGFloat(style.size ?? 13),
+            weight: IslandFont.weight(style.weight),
+            tabular: style.tabular,
+            monospace: style.monospace,
+            family: style.fontName
         )
     }
 
-    private func resolvedAlignment() -> NSTextAlignment {
-        node.textAlign == "center" ? .center : node.textAlign == "right" ? .right : .left
+    private func resolvedAlignment(_ textAlign: String?) -> NSTextAlignment {
+        textAlign == "center" ? .center : textAlign == "right" ? .right : .left
     }
 
-    private func shouldApplyProgrammaticValue(_ nextValue: String, current: String, composing: Bool) -> Bool {
-        if nextValue == current {
-            if let idx = pendingSentValues.lastIndex(of: nextValue) {
-                pendingSentValues.removeFirst(idx + 1)
-            }
-            lastAppliedNodeValue = nextValue
-            return false
-        }
-        if let idx = pendingSentValues.firstIndex(of: nextValue), idx < pendingSentValues.count - 1 {
-            pendingSentValues.removeFirst(idx + 1)
-            lastAppliedNodeValue = nextValue
-            return false
-        }
-        if nextValue == lastAppliedNodeValue && !pendingSentValues.isEmpty {
-            return false
-        }
-        if composing && nextValue == lastAppliedNodeValue {
-            return false
-        }
-        pendingSentValues.removeAll()
-        lastAppliedNodeValue = nextValue
-        return true
+    private func shouldApplyProgrammaticValue(
+        _ nextValue: String,
+        current: String,
+        acknowledgedSeq: UInt64,
+        composing: Bool
+    ) -> Bool {
+        guard acknowledgedSeq >= lastEditSeq else { return false }
+        guard nextValue != current else { return false }
+        return !composing || nextValue != lastEmittedText
     }
 
-    private func applyAppearanceAndValue() {
-        let font = resolvedFont()
-        let textColor = IslandPalette.parseColor(node.color, fallback: IslandPalette.primary)
-        let placeholderColor = IslandPalette.parseColor(node.placeholderColor, fallback: IslandPalette.faint)
-        let align = resolvedAlignment()
+    private func applyStyle(_ style: AppliedStyle) {
+        appliedStyle = style
+        let font = resolvedFont(style)
+        let textColor = IslandPalette.parseColor(style.color, fallback: IslandPalette.primary)
+        let placeholderColor = IslandPalette.parseColor(style.placeholderColor, fallback: IslandPalette.faint)
+        let align = resolvedAlignment(style.textAlign)
         let para = NSMutableParagraphStyle()
         para.alignment = align
 
@@ -569,7 +701,7 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
             field.font = font
             field.textColor = textColor
             field.alignment = align
-            if let placeholder = node.placeholder, !placeholder.isEmpty {
+            if let placeholder = style.placeholder, !placeholder.isEmpty {
                 field.placeholderAttributedString = NSAttributedString(
                     string: placeholder,
                     attributes: [.font: font, .foregroundColor: placeholderColor, .paragraphStyle: para]
@@ -577,18 +709,7 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
             } else {
                 field.placeholderAttributedString = nil
             }
-            let editor = field.currentEditor() as? NSTextView
-            editor?.insertionPointColor = textColor
-            if let nextValue = node.textValue,
-               shouldApplyProgrammaticValue(nextValue, current: field.stringValue, composing: editor?.hasMarkedText() == true) {
-                applyingProgrammaticValue = true
-                field.stringValue = nextValue
-                if let editor {
-                    let end = (nextValue as NSString).length
-                    editor.selectedRange = NSRange(location: end, length: 0)
-                }
-                applyingProgrammaticValue = false
-            }
+            (field.currentEditor() as? NSTextView)?.insertionPointColor = textColor
         } else if let textView {
             textView.font = font
             textView.textColor = textColor
@@ -599,30 +720,57 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
                 .foregroundColor: textColor,
                 .paragraphStyle: para,
             ]
-            textView.placeholderText = node.placeholder
+            textView.placeholderText = style.placeholder
             textView.placeholderColor = placeholderColor
             textView.placeholderAlignment = align
-            if let nextValue = node.textValue,
-               shouldApplyProgrammaticValue(nextValue, current: textView.string, composing: textView.hasMarkedText()) {
-                applyingProgrammaticValue = true
-                textView.string = nextValue
-                let end = (nextValue as NSString).length
-                textView.selectedRange = NSRange(location: end, length: 0)
-                applyingProgrammaticValue = false
-            }
             textView.needsDisplay = true
         }
     }
 
-    private func layoutInnerControl() {
-        let inner = CGRect(
-            x: insets.left,
-            y: insets.top,
-            width: max(1, bounds.width - insets.left - insets.right),
-            height: max(1, bounds.height - insets.top - insets.bottom)
-        )
+    @discardableResult
+    private func syncValue(acknowledgedSeq: UInt64) -> Bool {
+        guard let nextValue = node.textValue else { return false }
         if let field {
-            let font = field.font ?? resolvedFont()
+            let editor = field.currentEditor() as? NSTextView
+            if shouldApplyProgrammaticValue(
+                nextValue,
+                current: field.stringValue,
+                acknowledgedSeq: acknowledgedSeq,
+                composing: editor?.hasMarkedText() == true
+            ) {
+                applyingProgrammaticValue = true
+                field.stringValue = nextValue
+                if let editor {
+                    let end = (nextValue as NSString).length
+                    editor.selectedRange = NSRange(location: end, length: 0)
+                }
+                applyingProgrammaticValue = false
+            }
+            return false
+        }
+        if let textView {
+            if shouldApplyProgrammaticValue(
+                nextValue,
+                current: textView.string,
+                acknowledgedSeq: acknowledgedSeq,
+                composing: textView.hasMarkedText()
+            ) {
+                applyingProgrammaticValue = true
+                textView.string = nextValue
+                let end = (nextValue as NSString).length
+                textView.selectedRange = NSRange(location: end, length: 0)
+                textView.needsDisplay = true
+                applyingProgrammaticValue = false
+                return true
+            }
+        }
+        return false
+    }
+
+    private func layoutInnerControl() {
+        let inner = innerRect()
+        if let field {
+            let font = field.font ?? resolvedFont(AppliedStyle(node))
             let lineHeight = ceil(font.ascender - font.descender + 4)
             let fieldHeight = min(inner.height, lineHeight)
             let fieldY = inner.minY + floor((inner.height - fieldHeight) / 2)
@@ -632,10 +780,22 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
             textView.minSize = CGSize(width: inner.width, height: inner.height)
             textView.maxSize = CGSize(width: inner.width, height: CGFloat.greatestFiniteMagnitude)
             textView.textContainer?.containerSize = CGSize(width: inner.width, height: CGFloat.greatestFiniteMagnitude)
-            if textView.frame.width != inner.width {
-                textView.frame.size.width = inner.width
+            let contentHeight: CGFloat
+            if let layoutManager = textView.layoutManager, let textContainer = textView.textContainer {
+                layoutManager.ensureLayout(for: textContainer)
+                contentHeight = max(inner.height, ceil(layoutManager.usedRect(for: textContainer).height))
+            } else {
+                contentHeight = max(inner.height, textView.frame.height)
+            }
+            let nextSize = CGSize(width: inner.width, height: contentHeight)
+            if textView.frame.size != nextSize {
+                textView.frame.size = nextSize
             }
         }
+    }
+
+    private static func insetsEqual(_ lhs: NSEdgeInsets, _ rhs: NSEdgeInsets) -> Bool {
+        lhs.top == rhs.top && lhs.left == rhs.left && lhs.bottom == rhs.bottom && lhs.right == rhs.right
     }
 }
 
@@ -681,6 +841,7 @@ private final class QuickTextView: NSTextView {
     var onDidBlur: (() -> Void)?
     var onSubmit: (() -> Void)?
     var onEscape: (() -> Void)?
+    var onBacktab: (() -> Void)?
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
@@ -710,12 +871,12 @@ private final class QuickTextView: NSTextView {
     override func keyDown(with event: NSEvent) {
         let isReturn = event.keyCode == 36 || event.keyCode == 76
         if isReturn && !hasMarkedText() {
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            if flags.contains(.command) && !flags.contains(.control) && !flags.contains(.option), let onSubmit {
+            let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+            if flags == .command, let onSubmit {
                 onSubmit()
                 return
             }
-            if flags.contains(.shift) {
+            if flags == .shift {
                 insertNewline(nil)
                 return
             }
@@ -724,9 +885,15 @@ private final class QuickTextView: NSTextView {
     }
 
     override func doCommand(by selector: Selector) {
-        if !hasMarkedText() && selector == #selector(NSResponder.cancelOperation(_:)) {
-            onEscape?()
-            return
+        if !hasMarkedText() {
+            if selector == #selector(NSResponder.cancelOperation(_:)) {
+                onEscape?()
+                return
+            }
+            if selector == #selector(NSResponder.insertBacktab(_:)) {
+                onBacktab?()
+                return
+            }
         }
         super.doCommand(by: selector)
     }

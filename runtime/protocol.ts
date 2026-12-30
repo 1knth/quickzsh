@@ -454,14 +454,16 @@ export interface MenuBarTheme {
 }
 
 export type RuntimeMessage =
-  | { type: "commit"; surfaces: SurfaceDescriptor[] }
+  | { type: "commit"; surfaces: SurfaceDescriptor[]; eventAck?: number }
   | {
       type: "patch";
       order: string[];
       remove?: string[];
       replace?: SurfaceDescriptor[];
       patches?: SurfacePatch[];
+      eventAck?: number;
     }
+  | { type: "ack"; eventAck: number }
   | { type: "ctlReply"; requestId?: string; output: string }
   | { type: "log"; level: string; message: string }
   | { type: "reloadRequest" }
@@ -478,6 +480,7 @@ export interface HostMessage {
   handlerId?: string;
   value?: number;
   text?: string;
+  eventSeq?: number;
   requestId?: string;
   args?: string[];
   topic?: SystemTopic;

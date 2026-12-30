@@ -3,7 +3,7 @@ import QuartzCore
 
 final class GenericSurfaceController {
     let id: String
-    var onEvent: ((_ surfaceId: String, _ handlerId: String, _ value: Double?, _ text: String?) -> Void)?
+    var onEvent: ((_ surfaceId: String, _ handlerId: String, _ value: Double?, _ text: String?, _ eventSeq: UInt64?) -> Void)?
     var neighborFrames: (() -> [CGRect])?
     var onDragChange: ((_ isDragging: Bool) -> Void)?
 
@@ -26,6 +26,8 @@ final class GenericSurfaceController {
 
     private var spec: GenericSurfaceSpec
     private var root: UINode?
+    private var acknowledgedSeq: UInt64
+    private let focusCoordinator: TextInputFocusCoordinator
     private var slots: [WindowSlot] = []
     private var started = false
     private var screenObserver: NSObjectProtocol?
@@ -62,10 +64,18 @@ final class GenericSurfaceController {
         return ThemePreviewCapture.SurfaceLayer(frame: slot.panel.frame, layer: layer)
     }
 
-    init(id: String, spec: GenericSurfaceSpec, root: UINode?) {
+    init(
+        id: String,
+        spec: GenericSurfaceSpec,
+        root: UINode?,
+        acknowledgedSeq: UInt64 = TextInputEventSequence.current,
+        focusCoordinator: TextInputFocusCoordinator = .shared
+    ) {
         self.id = id
         self.spec = spec
         self.root = root
+        self.acknowledgedSeq = acknowledgedSeq
+        self.focusCoordinator = focusCoordinator
         dragClock.onTick = { [weak self] dt in self?.stepDrag(dt: dt) }
     }
 
@@ -90,12 +100,13 @@ final class GenericSurfaceController {
         syncClickOutsideMonitors()
     }
 
-    func update(spec: GenericSurfaceSpec, root: UINode?) {
+    func update(spec: GenericSurfaceSpec, root: UINode?, acknowledgedSeq: UInt64 = TextInputEventSequence.current) {
         let needsRebuild = self.spec.screen != spec.screen
             || self.spec.fullscreen != spec.fullscreen
         let specChanged = self.spec != spec
         self.spec = spec
         self.root = root
+        self.acknowledgedSeq = acknowledgedSeq
         guard started else { return }
         syncClickOutsideMonitors()
         if needsRebuild {
@@ -107,18 +118,26 @@ final class GenericSurfaceController {
         }
     }
 
-    func updatePatched(ops: [NodePatch], nextRoot: UINode) {
+    func updatePatched(ops: [NodePatch], nextRoot: UINode, acknowledgedSeq: UInt64 = TextInputEventSequence.current) {
         self.root = nextRoot
+        self.acknowledgedSeq = acknowledgedSeq
         guard !slots.isEmpty else { return }
         var allHandledDirect = true
         for slot in slots {
-            if !slot.view.applyPatchDirect(ops: ops, newRoot: nextRoot) {
+            if !slot.view.applyPatchDirect(ops: ops, newRoot: nextRoot, acknowledgedSeq: acknowledgedSeq) {
                 allHandledDirect = false
                 break
             }
         }
         if !allHandledDirect {
             updateRoot(nextRoot)
+        }
+    }
+
+    func syncEventAck(_ acknowledgedSeq: UInt64) {
+        self.acknowledgedSeq = acknowledgedSeq
+        for slot in slots {
+            slot.view.syncEventAck(acknowledgedSeq)
         }
     }
 
@@ -129,7 +148,7 @@ final class GenericSurfaceController {
         if autoSized {
             for slot in slots {
                 guard let screen = screen(for: slot) else {
-                    slot.view.update(node: nextRoot, spec: spec)
+                    slot.view.update(node: nextRoot, spec: spec, acknowledgedSeq: acknowledgedSeq)
                     continue
                 }
                 let nextSize = surfaceSize(for: screen)
@@ -148,11 +167,11 @@ final class GenericSurfaceController {
                     setPanelFrame(slot.panel, nextFrame)
                     slot.view.frame = CGRect(origin: .zero, size: nextSize)
                 }
-                slot.view.update(node: nextRoot, spec: spec)
+                slot.view.update(node: nextRoot, spec: spec, acknowledgedSeq: acknowledgedSeq)
             }
         } else {
             for slot in slots {
-                slot.view.update(node: nextRoot, spec: spec)
+                slot.view.update(node: nextRoot, spec: spec, acknowledgedSeq: acknowledgedSeq)
             }
         }
     }
@@ -242,9 +261,7 @@ final class GenericSurfaceController {
         guard clickOutsideMonitors.isEmpty else { return }
         let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: clicks, handler: { [weak self] _ in
-            guard let self, self.hasVisibleSlot else { return }
-            self.pressedOutside = false
-            self.fireClickOutside()
+            self?.handleGlobalClickOutside()
         }) {
             clickOutsideMonitors.append(global)
         }
@@ -285,9 +302,18 @@ final class GenericSurfaceController {
         clickOutsideMonitors.removeAll()
     }
 
+    func handleGlobalClickOutside() {
+        guard hasVisibleSlot else { return }
+        pressedOutside = false
+        for slot in slots {
+            focusCoordinator.resignIfOwned(by: slot.panel, restoration: .discard)
+        }
+        fireClickOutside()
+    }
+
     private func fireClickOutside() {
         guard hasVisibleSlot, let handler = spec.onClickOutside else { return }
-        onEvent?(id, handler, nil, nil)
+        onEvent?(id, handler, nil, nil, nil)
     }
 
     private func startDrag(slotIndex: Int, grabPoint: CGPoint) {
@@ -513,12 +539,16 @@ final class GenericSurfaceController {
             panel.acceptsMouseMovedEvents = true
             panel.isReleasedWhenClosed = false
 
-            let view = GenericSurfaceView(frame: CGRect(origin: .zero, size: size), scale: max(screen.backingScaleFactor, 1))
+            let view = GenericSurfaceView(
+                frame: CGRect(origin: .zero, size: size),
+                scale: max(screen.backingScaleFactor, 1),
+                focusCoordinator: focusCoordinator
+            )
             view.allowsAutoFocus = index == autoFocusIndex
             view.setDisplay(displayID)
-            view.onEvent = { [weak self] handler, value, text in
+            view.onEvent = { [weak self] handler, value, text, eventSeq in
                 guard let self else { return }
-                self.onEvent?(self.id, handler, value, text)
+                self.onEvent?(self.id, handler, value, text, eventSeq)
             }
             view.onLift = { [weak self] grabPoint in self?.startDrag(slotIndex: index, grabPoint: grabPoint) }
             panel.contentView = view
@@ -527,7 +557,7 @@ final class GenericSurfaceController {
             panel.alphaValue = visible ? 1 : 0
             panel.ignoresMouseEvents = !visible
             view.setSurfaceVisible(visible)
-            view.update(node: root, spec: spec)
+            view.update(node: root, spec: spec, acknowledgedSeq: acknowledgedSeq)
             if let enterPatch = spec.enter?.resolved {
                 view.playEnter(patch: enterPatch, config: SpringConfig.resolve(spec.spring) ?? .open)
             }
@@ -535,16 +565,17 @@ final class GenericSurfaceController {
 
             let slot = WindowSlot(panel: panel, view: view, displayID: displayID)
             applyInteractionState(to: slot)
-            view.syncTextInputs()
+            view.syncTextInputs(acknowledgedSeq: acknowledgedSeq)
             slots.append(slot)
 
+            let coordinator = focusCoordinator
             let keyObserver = NotificationCenter.default.addObserver(
                 forName: NSWindow.didResignKeyNotification,
                 object: panel,
                 queue: .main
             ) { [weak panel] _ in
                 guard let panel else { return }
-                TextInputFocusCoordinator.shared.panelDidResignKey(panel)
+                coordinator.panelDidResignKey(panel)
             }
             keyObservers.append(keyObserver)
 
@@ -581,7 +612,7 @@ final class GenericSurfaceController {
             slot.view.frame = CGRect(origin: .zero, size: size)
             slot.view.tree.scale = max(screen.backingScaleFactor, 1)
             slot.view.setDisplay(displayID)
-            slot.view.update(node: root, spec: spec)
+            slot.view.update(node: root, spec: spec, acknowledgedSeq: acknowledgedSeq)
             applyInteractionState(to: slot)
         }
     }
@@ -747,7 +778,7 @@ private final class GenericSurfaceView: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     let tree: NodeLayerTree
-    var onEvent: ((_ handlerId: String, _ value: Double?, _ text: String?) -> Void)?
+    var onEvent: ((_ handlerId: String, _ value: Double?, _ text: String?, _ eventSeq: UInt64?) -> Void)?
     var allowsAutoFocus = true
     var isDraggable = false
     var isEditing = false {
@@ -757,11 +788,12 @@ private final class GenericSurfaceView: NSView {
             tree.handleHover(at: nil)
             syncTextInputInteraction()
             if isEditing, let panel = window as? SurfacePanel {
-                TextInputFocusCoordinator.shared.resignIfOwned(by: panel, restoration: .restoreNow)
+                focusCoordinator.resignIfOwned(by: panel, restoration: .restoreNow)
             }
         }
     }
     var onLift: ((_ grabPoint: CGPoint) -> Void)?
+    private let focusCoordinator: TextInputFocusCoordinator
     private var surfaceVisible = true
     private var textInputs: [String: TextInputContainerView] = [:]
     private var autoFocusedKeys: Set<String> = []
@@ -797,8 +829,9 @@ private final class GenericSurfaceView: NSView {
     private var lastAppliedBounds: CGRect = .zero
     private var surfaceStyleApplied = false
 
-    init(frame frameRect: NSRect, scale: CGFloat) {
+    init(frame frameRect: NSRect, scale: CGFloat, focusCoordinator: TextInputFocusCoordinator = .shared) {
         self.tree = NodeLayerTree(scale: scale)
+        self.focusCoordinator = focusCoordinator
         super.init(frame: frameRect)
         surfaceLayer.isGeometryFlipped = true
         layer = surfaceLayer
@@ -822,7 +855,7 @@ private final class GenericSurfaceView: NSView {
         chromeView.addSubview(contentView)
 
         tree.onEvent = { [weak self] handler, value in
-            self?.onEvent?(handler, value, nil)
+            self?.onEvent?(handler, value, nil, nil)
         }
         tree.onNeedAnimation = { [weak self] in self?.startClock() }
         clock.onTick = { [weak self] dt in
@@ -1083,12 +1116,18 @@ private final class GenericSurfaceView: NSView {
         tracking = area
     }
 
-    func applyPatchDirect(ops: [NodePatch], newRoot: UINode) -> Bool {
+    func applyPatchDirect(ops: [NodePatch], newRoot: UINode, acknowledgedSeq: UInt64) -> Bool {
         let applied = tree.applyPatchDirect(ops: ops, newRoot: newRoot, in: CGRect(origin: .zero, size: bounds.size), animated: true)
         if applied && !textInputs.isEmpty {
-            syncTextInputs()
+            syncTextInputs(acknowledgedSeq: acknowledgedSeq)
         }
         return applied
+    }
+
+    func syncEventAck(_ acknowledgedSeq: UInt64) {
+        for input in textInputs.values {
+            input.syncAcknowledgedSeq(acknowledgedSeq)
+        }
     }
 
     func setSurfaceVisible(_ visible: Bool) {
@@ -1096,11 +1135,11 @@ private final class GenericSurfaceView: NSView {
         surfaceVisible = visible
         syncTextInputInteraction()
         if !visible, let panel = window as? SurfacePanel {
-            TextInputFocusCoordinator.shared.resignIfOwned(by: panel, restoration: .restoreNow)
+            focusCoordinator.resignIfOwned(by: panel, restoration: .restoreNow)
         }
     }
 
-    func update(node: UINode?, spec: GenericSurfaceSpec) {
+    func update(node: UINode?, spec: GenericSurfaceSpec, acknowledgedSeq: UInt64) {
         let radius = CGFloat(spec.radius ?? (spec.fullscreen == true ? 0 : 12))
         let boundsChanged = lastAppliedBounds != bounds
         if boundsChanged {
@@ -1154,7 +1193,7 @@ private final class GenericSurfaceView: NSView {
             surfaceStyleApplied = true
         }
         tree.update(node: node, in: CGRect(origin: .zero, size: bounds.size), animated: true)
-        syncTextInputs()
+        syncTextInputs(acknowledgedSeq: acknowledgedSeq)
     }
 
     private func syncTextInputInteraction() {
@@ -1170,7 +1209,7 @@ private final class GenericSurfaceView: NSView {
         }
     }
 
-    func syncTextInputs() {
+    func syncTextInputs(acknowledgedSeq: UInt64) {
         let descriptors = tree.textInputDescriptors()
         if descriptors.isEmpty && textInputs.isEmpty { return }
 
@@ -1192,16 +1231,27 @@ private final class GenericSurfaceView: NSView {
                         removedFocused = true
                     }
                 }
-                let created = TextInputContainerView(node: desc.node, frame: desc.frame)
-                created.onEvent = { [weak self] handler, text in
-                    self?.onEvent?(handler, nil, text)
+                let created = TextInputContainerView(
+                    node: desc.node,
+                    frame: desc.frame,
+                    insets: desc.insets,
+                    coordinator: focusCoordinator
+                )
+                created.onEvent = { [weak self] handler, text, eventSeq in
+                    self?.onEvent?(handler, nil, text, eventSeq)
                 }
                 contentView.addSubview(created)
                 textInputs[desc.key] = created
                 view = created
             }
             view.isInteractionEnabled = interactionEnabled
-            view.update(node: desc.node, frame: desc.frame, insets: desc.insets, visible: desc.visible)
+            view.update(
+                node: desc.node,
+                frame: desc.frame,
+                insets: desc.insets,
+                visible: desc.visible,
+                acknowledgedSeq: acknowledgedSeq
+            )
 
             if desc.node.autoFocus == true {
                 if !autoFocusedKeys.contains(desc.key), desc.visible, canAutoFocusNow {
@@ -1227,7 +1277,7 @@ private final class GenericSurfaceView: NSView {
         if let pendingAutoFocus {
             pendingAutoFocus.focus(placeCaretAtEnd: true)
         } else if removedFocused {
-            TextInputFocusCoordinator.shared.restorePreviousAppIfUnfocused()
+            focusCoordinator.restorePreviousAppIfUnfocused()
         }
     }
 
@@ -1241,10 +1291,10 @@ private final class GenericSurfaceView: NSView {
         textInputs.removeAll()
         autoFocusedKeys.removeAll()
         if let panel = window as? SurfacePanel {
-            TextInputFocusCoordinator.shared.resignIfOwned(by: panel, restoration: .restoreNow)
+            focusCoordinator.resignIfOwned(by: panel, restoration: .restoreNow)
         }
         if hadFocused {
-            TextInputFocusCoordinator.shared.restorePreviousAppIfUnfocused()
+            focusCoordinator.restorePreviousAppIfUnfocused()
         }
     }
 
@@ -1344,7 +1394,7 @@ private final class GenericSurfaceView: NSView {
     }
 
     override func mouseDown(with event: NSEvent) {
-        TextInputFocusCoordinator.shared.resignAny(restoration: .restoreDeferred)
+        focusCoordinator.resignAny(restoration: .restoreDeferred)
         if isEditing {
             lift(at: event.locationInWindow)
             return

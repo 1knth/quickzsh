@@ -646,6 +646,7 @@ struct RuntimeMessage {
     var themes: [MenuBarTheme]?
     var windowManagers: [MenuBarTheme]?
     var fullscreen: Bool?
+    var eventAck: UInt64?
 }
 
 struct WindowCommand {
@@ -824,6 +825,7 @@ struct HostMessage: Codable {
     var handlerId: String?
     var value: Double?
     var text: String?
+    var eventSeq: UInt64?
     var requestId: String?
     var args: [String]?
     var topic: String?
@@ -1771,6 +1773,7 @@ struct FastRuntimeDecoder {
         var themes: [MenuBarTheme]?
         var windowManagers: [MenuBarTheme]?
         var fullscreen: Bool?
+        var eventAck: UInt64?
 
         if try peek() == 0x7D {
             idx += 1
@@ -1821,6 +1824,11 @@ struct FastRuntimeDecoder {
             }
             else if sliceEquals(key, "control") { control = try parseString() }
             else if sliceEquals(key, "value") { value = try parseDouble() }
+            else if sliceEquals(key, "eventAck") {
+                let raw = try parseInt()
+                guard let parsed = UInt64(exactly: raw) else { throw FastJSONError.invalidNumber(idx) }
+                eventAck = parsed
+            }
             else { try skipValue() }
 
             let sep = try peek()
@@ -1847,7 +1855,8 @@ struct FastRuntimeDecoder {
                     menuBarIcon: menuBarIcon,
                     themes: themes,
                     windowManagers: windowManagers,
-                    fullscreen: fullscreen
+                    fullscreen: fullscreen,
+                    eventAck: eventAck
                 )
             } else {
                 throw FastJSONError.unexpectedByte(sep, idx)
