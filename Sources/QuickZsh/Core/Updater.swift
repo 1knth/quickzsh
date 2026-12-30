@@ -69,7 +69,7 @@ struct RemoteRelease: Equatable {
     var releaseURL: URL
     var assetName: String
     var downloadURL: URL
-    var sha256: String?
+    var sha256: String
 }
 
 enum UpdateState: Equatable {
@@ -641,10 +641,47 @@ final class Updater {
         "objects.githubusercontent.com",
         "release-assets.githubusercontent.com",
     ]
+    private static let releasePathPrefix = "/1knth/quickzsh/releases/"
+    private static let downloadPathPrefix = "/1knth/quickzsh/releases/download/"
 
     static func isTrustedGitHubURL(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == "https", let host = url.host?.lowercased() else { return false }
+        guard url.scheme?.lowercased() == "https",
+              url.port == nil,
+              url.user == nil,
+              url.password == nil,
+              let host = url.host?.lowercased(),
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: true),
+              components.scheme?.lowercased() == "https",
+              components.port == nil,
+              components.user == nil,
+              components.password == nil,
+              components.host?.lowercased() == host else {
+            return false
+        }
         return trustedHosts.contains(host)
+    }
+
+    private static func isPinnedGitHubURL(_ url: URL, pathPrefix: String) -> Bool {
+        guard isTrustedGitHubURL(url),
+              url.host?.lowercased() == "github.com",
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: true) else {
+            return false
+        }
+        let rawPath = components.percentEncodedPath
+        guard rawPath.hasPrefix(pathPrefix), rawPath.count > pathPrefix.count else {
+            return false
+        }
+        for rawSegment in rawPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false) {
+            guard !rawSegment.isEmpty,
+                  let segment = String(rawSegment).removingPercentEncoding,
+                  segment != ".",
+                  segment != "..",
+                  !segment.contains("/"),
+                  !segment.contains("\\") else {
+                return false
+            }
+        }
+        return components.path == url.standardized.path
     }
 
     static func parseRelease(data: Data, preferBundledBun: Bool = true) throws -> RemoteRelease {
@@ -657,8 +694,9 @@ final class Updater {
         guard let tagName = json["tag_name"] as? String, let version = ReleaseVersion(tagName) else {
             throw UpdateError.invalidResponse("Release tag is missing or invalid")
         }
-        guard let htmlString = json["html_url"] as? String, let releaseURL = URL(string: htmlString),
-              isTrustedGitHubURL(releaseURL) else {
+        guard let htmlString = json["html_url"] as? String,
+              let releaseURL = URL(string: htmlString),
+              isPinnedGitHubURL(releaseURL, pathPrefix: releasePathPrefix) else {
             throw UpdateError.untrustedURL(json["html_url"] as? String ?? "")
         }
         let assets = json["assets"] as? [[String: Any]] ?? []
@@ -670,30 +708,33 @@ final class Updater {
             guard lower.contains("quickzsh"), lower.hasSuffix(".dmg") else { return nil }
             return (name, url, asset["digest"])
         }
-        guard let chosen = candidates.first(where: {
+        let preferred = candidates.first {
             let withoutBun = $0.name.lowercased().contains("without-bun")
             return preferBundledBun ? !withoutBun : withoutBun
-        }) ?? candidates.first else {
+        }
+        let chosen: (name: String, url: URL, rawDigest: Any?)
+        if let preferred {
+            chosen = preferred
+        } else if !preferBundledBun, let fallback = candidates.first {
+            chosen = fallback
+        } else {
             throw UpdateError.noSupportedAsset
         }
-        guard isTrustedGitHubURL(chosen.url) else {
+        guard isPinnedGitHubURL(chosen.url, pathPrefix: downloadPathPrefix) else {
             throw UpdateError.untrustedURL(chosen.url.absoluteString)
         }
-        let sha256: String?
-        if let rawDigest = chosen.rawDigest, !(rawDigest is NSNull) {
-            guard let digestString = rawDigest as? String else {
-                throw UpdateError.invalidResponse("Release asset has malformed digest")
-            }
-            let trimmed = digestString.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.isEmpty {
-                sha256 = nil
-            } else if let parsed = parseSHA256Digest(trimmed) {
-                sha256 = parsed
-            } else {
-                throw UpdateError.invalidResponse("Release asset has malformed digest")
-            }
-        } else {
-            sha256 = nil
+        guard let rawDigest = chosen.rawDigest, !(rawDigest is NSNull) else {
+            throw UpdateError.invalidResponse("Release asset is missing a SHA-256 digest")
+        }
+        guard let digestString = rawDigest as? String else {
+            throw UpdateError.invalidResponse("Release asset has malformed digest")
+        }
+        let trimmedDigest = digestString.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedDigest.isEmpty else {
+            throw UpdateError.invalidResponse("Release asset is missing a SHA-256 digest")
+        }
+        guard let sha256 = parseSHA256Digest(trimmedDigest) else {
+            throw UpdateError.invalidResponse("Release asset has malformed digest")
         }
         return RemoteRelease(
             tagName: tagName,
@@ -711,7 +752,7 @@ final class Updater {
         let prefix = "sha256:"
         guard lower.hasPrefix(prefix) else { return nil }
         let hex = String(lower.dropFirst(prefix.count))
-        guard hex.count == 64, hex.allSatisfy({ $0.isHexDigit }) else { return nil }
+        guard hex.count == 64, hex.allSatisfy({ $0.isASCII && $0.isHexDigit }) else { return nil }
         return hex
     }
 
@@ -727,8 +768,7 @@ final class Updater {
         return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    static func verifyChecksum(ofFile url: URL, expected: String?) throws {
-        guard let expected else { return }
+    static func verifyChecksum(ofFile url: URL, expected: String) throws {
         let actual = try sha256Hex(ofFile: url)
         guard actual == expected else {
             Log.write("error", "update SHA-256 mismatch: expected \(expected), got \(actual)")
@@ -938,7 +978,7 @@ final class Updater {
         return try outcome.get()
     }
 
-    private static func downloadAndStage(
+    static func downloadAndStage(
         _ release: RemoteRelease,
         userAgent: String,
         session: URLSession = Updater.defaultSession,
@@ -946,7 +986,7 @@ final class Updater {
     ) throws -> (appURL: URL, tempDir: URL) {
         let fm = FileManager.default
         let tempDir = fm.temporaryDirectory.appendingPathComponent("quickzsh-update-\(UUID().uuidString)")
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         do {
             let downloaded = tempDir.appendingPathComponent("update.dmg")
             try downloadFile(from: release.downloadURL, to: downloaded, userAgent: userAgent, session: session)
@@ -970,7 +1010,9 @@ final class Updater {
         userAgent: String,
         session: URLSession
     ) throws {
-        guard isTrustedGitHubURL(url) else { throw UpdateError.untrustedURL(url.absoluteString) }
+        guard isPinnedGitHubURL(url, pathPrefix: downloadPathPrefix) else {
+            throw UpdateError.untrustedURL(url.absoluteString)
+        }
         var request = URLRequest(url: url, timeoutInterval: 120)
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         let semaphore = DispatchSemaphore(value: 0)
@@ -998,18 +1040,33 @@ final class Updater {
         try outcome.get()
     }
 
+    private static func isRegularDirectory(_ url: URL) -> Bool {
+        let freshURL = URL(fileURLWithPath: url.path, isDirectory: false)
+        let values = try? freshURL.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+        return values?.isDirectory == true && values?.isSymbolicLink == false
+    }
+
+    private static func isRegularFile(_ url: URL) -> Bool {
+        let freshURL = URL(fileURLWithPath: url.path, isDirectory: false)
+        let values = try? freshURL.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+        return values?.isRegularFile == true && values?.isSymbolicLink == false
+    }
+
     static func extractFromDMG(_ dmgURL: URL, to stagedApp: URL, tempDir: URL) throws {
         let mountDir = tempDir.appendingPathComponent("mount")
-        try FileManager.default.createDirectory(at: mountDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(
+            at: mountDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
         let attach = runProcess("/usr/bin/hdiutil", ["attach", dmgURL.path, "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mountDir.path])
         guard attach.status == 0 else {
             Log.write("error", "hdiutil attach failed: \(attach.output)")
             throw UpdateError.extractionFailed("The update could not be unpacked. Your current version is unchanged.")
         }
         defer { _ = runProcess("/usr/bin/hdiutil", ["detach", mountDir.path, "-force"]) }
-        let sourceApp = mountDir.appendingPathComponent("QuickZsh.app")
-        let sourceValues = try? sourceApp.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-        guard sourceValues?.isDirectory == true, sourceValues?.isSymbolicLink != true else {
+        let sourceApp = mountDir.appendingPathComponent("QuickZsh.app", isDirectory: false)
+        guard isRegularDirectory(sourceApp) else {
             Log.write("error", "DMG does not contain QuickZsh.app")
             throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
         }
@@ -1021,29 +1078,44 @@ final class Updater {
     }
 
     static func validateBundle(at appURL: URL, expectedVersion: ReleaseVersion? = nil) throws {
-        let infoURL = appURL.appendingPathComponent("Contents/Info.plist")
-        guard let info = NSDictionary(contentsOf: infoURL),
-              info["CFBundleIdentifier"] as? String == bundleIdentifier else {
-            Log.write("error", "update bundle identifier mismatch at \(appURL.path)")
-            throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
+        let invalidBundle = UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
+        guard isRegularDirectory(appURL) else {
+            Log.write("error", "update bundle is not a directory at \(appURL.path)")
+            throw invalidBundle
+        }
+        let contentsURL = appURL.appendingPathComponent("Contents", isDirectory: false)
+        guard isRegularDirectory(contentsURL) else {
+            Log.write("error", "update bundle Contents is not a directory at \(appURL.path)")
+            throw invalidBundle
+        }
+        let infoURL = contentsURL.appendingPathComponent("Info.plist", isDirectory: false)
+        guard isRegularFile(infoURL),
+              let info = NSDictionary(contentsOf: infoURL),
+              info["CFBundleIdentifier"] as? String == bundleIdentifier,
+              info["CFBundleExecutable"] as? String == "quickzsh" else {
+            Log.write("error", "update bundle Info.plist validation failed at \(appURL.path)")
+            throw invalidBundle
         }
         if let expectedVersion {
             guard let stagedVersionString = bundleVersion(at: appURL),
                   let stagedVersion = ReleaseVersion(stagedVersionString),
                   stagedVersion == expectedVersion else {
                 Log.write("error", "update bundle version mismatch at \(appURL.path): expected \(expectedVersion)")
-                throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
+                throw invalidBundle
             }
         }
-        let executable = appURL.appendingPathComponent("Contents/MacOS/quickzsh")
-        guard FileManager.default.isExecutableFile(atPath: executable.path) else {
-            Log.write("error", "update missing quickzsh executable at \(appURL.path)")
-            throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
+        let macOSURL = contentsURL.appendingPathComponent("MacOS", isDirectory: false)
+        let executable = macOSURL.appendingPathComponent("quickzsh", isDirectory: false)
+        guard isRegularDirectory(macOSURL),
+              isRegularFile(executable),
+              FileManager.default.isExecutableFile(atPath: executable.path) else {
+            Log.write("error", "update missing executable quickzsh binary at \(appURL.path)")
+            throw invalidBundle
         }
         let verify = runProcess("/usr/bin/codesign", ["--verify", "--strict", "--deep", appURL.path])
         guard verify.status == 0 else {
             Log.write("error", "update codesign verification failed: \(verify.output)")
-            throw UpdateError.invalidBundle("The update could not be verified. Your current version is unchanged.")
+            throw invalidBundle
         }
     }
 
