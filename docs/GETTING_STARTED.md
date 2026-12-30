@@ -11,7 +11,19 @@ The [DMG](#install-from-a-dmg) needs only **macOS 14 or newer**. Building from s
 
 ## 2. Install
 
-Install from the [DMG](#install-from-a-dmg), or clone the repository and run the installer:
+### Install from a DMG
+
+1. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest). It includes [Bun](https://bun.sh), which runs your theme and widget files. If you already have Bun, the one ending in `-without-bun` is a much smaller download.
+2. Open the DMG and drag QuickZsh to Applications.
+3. Open QuickZsh from Applications.
+
+macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
+
+Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon, so look for the QuickZsh icon in the menu bar. To update later, choose **Check for Updates...** from that icon or run `quickzsh update`.
+
+### Build from source
+
+Or clone the repository and run the installer:
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git
@@ -28,16 +40,6 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
 ```
 
 Run `quickzsh doctor` anytime to confirm everything is healthy.
-
-### Install from a DMG
-
-1. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest). It includes [Bun](https://bun.sh), which runs your theme and widget files. If you already have Bun, the one ending in `-without-bun` is a much smaller download.
-2. Open the DMG and drag QuickZsh to Applications.
-3. Open QuickZsh from Applications.
-
-macOS blocks the first open because the app isn't notarized by Apple. Go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to QuickZsh.
-
-Opening the app creates your config, links the `quickzsh` command and starts QuickZsh at login. It has no Dock icon, so look for the QuickZsh icon in the menu bar. To update later, choose **Check for Updates...** from that icon or run `quickzsh update`.
 
 ## 3. What's on screen right now
 

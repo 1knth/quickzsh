@@ -109,7 +109,7 @@ If the Bun worker exits unexpectedly, `RuntimeBridge` restarts it automatically 
 
 Geometry (`bounds`, `position`, `cornerRadius`), `opacity`, `transform`, `shadowOpacity`, `shadowPath`, and concave `earRadius` `PillShape` paths animate directly inside WindowServer via `CASpringAnimation` seeded from `presentation()` values with zero CPU ticks.
 
-Frame-driven effects (RGB-preserving color interpolation, delayed `enter`/`exit` patches, ambient `animate` loops, marquee scrolling, equalizer bars, and slider/segmented drag physics) use 2-substep 4th-order Runge-Kutta (RK4) `SpringValue` stepping driven by `CADisplayLink` batched into one `CATransaction` per frame. When all CPU-driven effects settle, `DisplayClock.stop()` halts the `CADisplayLink` so idle surfaces consume 0% CPU.
+Frame-driven effects (RGB-preserving color interpolation, delayed `enter`/`exit` patches, ambient `animate` loops, marquee scrolling, equalizer bars, and slider/segmented drag physics) use 2-substep 4th-order Runge-Kutta (RK4) `SpringValue` stepping driven by `CADisplayLink` batched into one `CATransaction` per frame. When all CPU-driven effects settle, `DisplayClock.stop()` halts the `CADisplayLink` so idle surfaces stop scheduling animation frames.
 
 | Preset | Stiffness (`k`) | Damping (`c`) | Typical use |
 | --- | --- | --- | --- |

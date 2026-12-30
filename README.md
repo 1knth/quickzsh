@@ -17,7 +17,7 @@ These four [themes come with quickzsh](#themes), and the app drew the pictures. 
 ## Features
 
 - **Instant hot reload:** Saving `style.css` updates the screen without resetting anything. Saving a widget restarts only that widget, so its counters and open menus reset. Saving `shell.tsx`, a theme or a shared module restarts every widget. Window positions are kept.
-- **Native AppKit & Core Animation, 0% idle CPU:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the render loop halts completely once animations settle.
+- **Native AppKit & Core Animation:** No WebView, no bundler, and no `node_modules`. Geometry, opacity, and transforms animate inside macOS WindowServer via `CASpringAnimation`, and the animation loop stops once transitions settle.
 - **Built-in reactive macOS hooks:** Lazy native monitors for battery, audio, network, CPU/memory, disk, front app, display/notch geometry, appearance, files (`useFile`), and shell commands (`useCommand`)—listeners only run while a mounted widget uses them.
 - **Edit Layout:** Choose it from the menu bar icon to drag any widget into place. Widgets line up with screen edges, centers and each other, and lock back onto their default spot. Hold Option (⌥) to place one freely.
 - **CSS theming & live themes:** Style widgets globally in `style.css` (variables, `:hover`, `:active`, selectors) and switch whole layouts with `Alt+P` or `quickzsh theme`.
@@ -26,7 +26,11 @@ These four [themes come with quickzsh](#themes), and the app drew the pictures. 
 
 ## Install
 
-Requires **macOS 14+**. The [DMG](https://github.com/1knth/quickzsh/releases/latest) includes everything else. Building from source also needs **Xcode Command Line Tools** (`xcode-select --install`) and **[Bun](https://bun.sh)**.
+Requires **macOS 14+**. Download the DMG from the [latest release](https://github.com/1knth/quickzsh/releases/latest), drag QuickZsh to Applications, and open it.
+
+macOS blocks the first open because the app isn't notarized by Apple: open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to QuickZsh. Opening the app creates your config, links the `quickzsh` command, adds a menu bar icon, and starts at login. Bun is included; choose the `-without-bun` DMG for a smaller download if you already have [Bun](https://bun.sh). See [Install from a DMG](docs/GETTING_STARTED.md#install-from-a-dmg) for details.
+
+**Or build from source** (also needs **Xcode Command Line Tools** via `xcode-select --install` and **[Bun](https://bun.sh)**):
 
 ```bash
 git clone https://github.com/1knth/quickzsh.git
@@ -35,7 +39,6 @@ cd quickzsh
 ```
 
 - **`./scripts/install.sh`** checks prerequisites, builds `/Applications/QuickZsh.app`, links `~/.local/bin/quickzsh`, scaffolds `~/.config/quickzsh/` on first install (never overwriting existing files), and registers a login LaunchAgent (`--no-service` skips login startup; `--no-init` skips config scaffolding).
-- **From a DMG:** Download it from the [latest release](https://github.com/1knth/quickzsh/releases/latest), then drag QuickZsh to Applications and open it. It creates your config, links the `quickzsh` command, adds a menu bar icon and starts at login. Bun is included; choose the `-without-bun` DMG for a much smaller download if you already have [Bun](https://bun.sh). See [Install from a DMG](docs/GETTING_STARTED.md#install-from-a-dmg) for the security prompt.
 - **Menu bar icon:** Switch themes, open your config folder, move windows, see the log, check for updates or quit. Hide it with `<Shell menuBarIcon={false}>`. You can also update from the terminal with `quickzsh update` (`--check` to only check).
 - **Verify setup anytime:** Run `quickzsh doctor` to check macOS, Bun, PATH, daemon status, signing, window manager detection, Spotify `.env`, and whether media controls are on.
 - **First time using quickzsh?** A **Welcome** card appears after the first install and teaches the basics by having you do them. Skip it for a one-page summary, or read [Getting Started](docs/GETTING_STARTED.md).
