@@ -18,7 +18,6 @@ import type {
   NodePatch,
   RuntimeMessage,
   ScreenSnapshot,
-  SpaceSnapshot,
   SurfaceDescriptor,
   SurfacePatch,
   SystemStatsSnapshot,
@@ -644,10 +643,6 @@ export function useScreen(): ScreenSnapshot {
     menuBarHeight: 32,
     displays: [],
   });
-}
-
-export function useSpaces(): SpaceSnapshot[] {
-  return useSystemTopic<SpaceSnapshot[]>("spaces", []);
 }
 
 export function useDisk(): DiskSnapshot {

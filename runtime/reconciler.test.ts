@@ -12,7 +12,6 @@ import {
   Circle,
   Column,
   createContext,
-  experimental,
   forceCommit,
   handleMessage,
   Icon,
@@ -1311,50 +1310,6 @@ describe("serialization", () => {
 
     const built = renderTree(surface(textInput("abc")).id("built"));
     expect(built.surfaces[0]!.root).toMatchObject({ type: "text-input", value: "abc" });
-  });
-
-  test("experimental.useSpaces subscribes lazily to spaces without re-rendering useScreen consumers", async () => {
-    expect("useSpaces" in coreRuntime).toBe(false);
-    expect(coreRuntime.experimental.useSpaces).toBe(experimental.useSpaces);
-
-    const messages: RuntimeMessage[] = [];
-    let screenRenders = 0;
-
-    function ScreenOnly() {
-      screenRenders++;
-      const screen = useScreen();
-      return jsx(Surface, { id: "layout", children: jsx(Text, { children: `${screen.width}` }) });
-    }
-    function SpaceBar() {
-      const spaces = experimental.useSpaces();
-      const summary = spaces
-        .map((s) => `${s.displayId}:${s.spaceId ?? "null"}:${s.desktopNumber ?? "null"}/${s.desktopCount}:${s.isFullscreen}`)
-        .join("|");
-      return jsx(Surface, { id: "spaces", children: jsx(Text, { children: summary }) });
-    }
-
-    render(jsxs(Box, { children: [jsx(ScreenOnly, {}), jsx(SpaceBar, {})] }), (m) => messages.push(m));
-    expect(messages.find((m) => m.type === "subscribe")).toEqual({
-      type: "subscribe",
-      topics: ["screen", "spaces"],
-    });
-    expect(screenRenders).toBe(1);
-
-    await handleMessage({
-      type: "system",
-      topic: "spaces",
-      data: {
-        spaces: [
-          { displayId: 1, spaceId: 3, desktopNumber: 2, desktopCount: 4, isFullscreen: false },
-          { displayId: 2, spaceId: null, desktopNumber: null, desktopCount: 0, isFullscreen: false },
-        ],
-      },
-    });
-    await flush();
-
-    expect(screenRenders).toBe(1);
-    const commit = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
-    expect(commit.surfaces.find((s) => s.id === "spaces")!.root!.text).toBe("1:3:2/4:false|2:null:null/0:false");
   });
 
   test("numeric Surface screen, placeWindow displayId, and WindowSnapshot metadata serialize cleanly", async () => {

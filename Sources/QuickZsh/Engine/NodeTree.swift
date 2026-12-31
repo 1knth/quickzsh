@@ -759,27 +759,6 @@ struct ControlsSnapshot: Codable, Equatable {
     var outputId: UInt32
 }
 
-struct SpaceSnapshot: Codable, Equatable {
-    var displayId: UInt32
-    var spaceId: UInt64?
-    var desktopNumber: Int?
-    var desktopCount: Int
-    var isFullscreen: Bool
-
-    private enum CodingKeys: String, CodingKey {
-        case displayId, spaceId, desktopNumber, desktopCount, isFullscreen
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(displayId, forKey: .displayId)
-        try container.encode(spaceId, forKey: .spaceId)
-        try container.encode(desktopNumber, forKey: .desktopNumber)
-        try container.encode(desktopCount, forKey: .desktopCount)
-        try container.encode(isFullscreen, forKey: .isFullscreen)
-    }
-}
-
 struct WindowSnapshot: Codable, Equatable {
     var id: Int
     var cgWindowId: UInt32?
@@ -810,7 +789,6 @@ struct SystemDataPayload: Codable, Equatable {
     var battery: BatterySnapshot?
     var system: SystemStatsSnapshot?
     var screen: ScreenSnapshot?
-    var spaces: [SpaceSnapshot]?
     var disk: DiskSnapshot?
     var network: NetworkSnapshot?
     var audio: AudioSnapshot?

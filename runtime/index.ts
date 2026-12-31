@@ -1,5 +1,3 @@
-import { useSpaces } from "./reconciler";
-
 export { Fragment, type Child, type ComponentFn, type VNode } from "./jsx-runtime";
 export * from "./builder";
 export * from "./components";
@@ -41,7 +39,6 @@ export {
   type FileSnapshot,
   type Send,
 } from "./reconciler";
-export const experimental = { useSpaces };
 export {
   useBatteryHealth,
   useBluetooth,

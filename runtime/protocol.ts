@@ -359,14 +359,6 @@ export interface WindowSnapshot {
   displayId?: number;
 }
 
-export interface SpaceSnapshot {
-  displayId: number;
-  spaceId: number | null;
-  desktopNumber: number | null;
-  desktopCount: number;
-  isFullscreen: boolean;
-}
-
 export type HotkeyErrorReason = "invalid" | "conflict" | "failed";
 
 export interface HotkeyError {
@@ -411,7 +403,6 @@ export type SystemTopic =
   | "battery"
   | "system"
   | "screen"
-  | "spaces"
   | "disk"
   | "network"
   | "audio"
@@ -424,7 +415,6 @@ export interface SystemDataPayload {
   battery?: BatterySnapshot;
   system?: SystemStatsSnapshot;
   screen?: ScreenSnapshot;
-  spaces?: SpaceSnapshot[];
   disk?: DiskSnapshot;
   network?: NetworkSnapshot;
   audio?: AudioSnapshot;
