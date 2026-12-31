@@ -12,6 +12,7 @@ import {
   Circle,
   Column,
   createContext,
+  experimental,
   forceCommit,
   handleMessage,
   Icon,
@@ -55,7 +56,6 @@ import {
   useNetwork,
   useRef,
   useScreen,
-  useSpaces,
   useState,
   useSystemStats,
   useWindows,
@@ -1313,7 +1313,10 @@ describe("serialization", () => {
     expect(built.surfaces[0]!.root).toMatchObject({ type: "text-input", value: "abc" });
   });
 
-  test("useSpaces subscribes lazily to spaces without re-rendering useScreen consumers", async () => {
+  test("experimental.useSpaces subscribes lazily to spaces without re-rendering useScreen consumers", async () => {
+    expect("useSpaces" in coreRuntime).toBe(false);
+    expect(coreRuntime.experimental.useSpaces).toBe(experimental.useSpaces);
+
     const messages: RuntimeMessage[] = [];
     let screenRenders = 0;
 
@@ -1323,7 +1326,7 @@ describe("serialization", () => {
       return jsx(Surface, { id: "layout", children: jsx(Text, { children: `${screen.width}` }) });
     }
     function SpaceBar() {
-      const spaces = useSpaces();
+      const spaces = experimental.useSpaces();
       const summary = spaces
         .map((s) => `${s.displayId}:${s.spaceId ?? "null"}:${s.desktopNumber ?? "null"}/${s.desktopCount}:${s.isFullscreen}`)
         .join("|");

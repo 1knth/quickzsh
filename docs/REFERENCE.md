@@ -160,7 +160,7 @@ Native monitors activate lazily when subscribed and emit current values immediat
 | `useFrontApp()` | `NSWorkspace` activation notifications | `name`, `bundleId` |
 | `useAppearance()` | macOS theme & accent notifications | `dark`, `accentColor` |
 | `useScreen()` | Display parameter notifications | `width`, `height`, `visibleWidth`, `visibleHeight`, `scale`, `hasNotch`, `notchWidth`, `notchHeight`, `notchCenterX`, `menuBarHeight`, `displays` |
-| `useSpaces()` | Active Space & display notifications | Per-display array of `{ displayId, spaceId, desktopNumber, desktopCount, isFullscreen }` (`spaceId` and `desktopNumber` are `null` when unavailable or in full screen). Independent of `useScreen()` |
+| `experimental.useSpaces()` | Active Space & display notifications | **Experimental, read-only.** Per-display array of `{ displayId, spaceId, desktopNumber, desktopCount, isFullscreen }` backed by private `SkyLight.framework` APIs; `spaceId` and `desktopNumber` degrade to `null` when unavailable, in full screen, or if macOS changes. Independent of `useScreen()` |
 | `useBatteryHealth()` | Once, when mounted | `null` until the first reading (or on desktop Macs), then `percent` (of its capacity when new), `cycles` |
 | `useNetworkAddresses()` | On network change, then 15 s while online | `router`, `dns` (empty when offline) |
 | `useBluetooth()` | 5 s timer | `null` until the first reading, then `on`, `devices` (each with `name`, `kind`, `connected`, and `battery` such as `"80%"` when known) |
@@ -353,7 +353,7 @@ The LaunchAgent does not inherit terminal environment variables. Pass an explici
 - **Opt-in keyboard focus:** Windows are non-activating panels (`canBecomeKey = false`) by default and only take key focus while a `<TextInput>` is actively focused; otherwise key presses are delivered only through `useHotkeys` or `useTextInput`.
 - **No scrollable containers:** `overflow: hidden` clips only; there is no general scroll view (multiline `<TextInput>` scrolls internally).
 - **Percentage `width` is window-only:** `"100%"` works on `Surface`/`Pill`/`Card` `width` props, not on child nodes or CSS `width`.
-- **Private SkyLight APIs:** Fullscreen-space visibility detection, `useSpaces()`, and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully if macOS changes them.
+- **Private SkyLight APIs:** Fullscreen-space visibility detection, the experimental read-only `experimental.useSpaces()` hook, and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully (returning `null` Space IDs for `experimental.useSpaces()`) if macOS changes them.
 - **Ad-hoc signing resets TCC permissions:** Sign with a persistent local certificate (`QuickZsh Local Signing` or `QUICKZSH_SIGN_IDENTITY`) to keep Bluetooth and Automation approvals across rebuilds.
 - **State resets on reload:** Saving a widget resets that widget's `useState` and `useRef`. Saving `shell.tsx`, a theme or a shared helper, or running `quickzsh reload`, resets them for every widget. Dragged window positions, the chosen theme and taskbar pins stay saved on disk.
 - **`ctl` timeout:** `quickzsh ctl` commands time out after 1.5 seconds.

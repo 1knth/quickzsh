@@ -15,7 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `useReservedSpace({ top, bottom, left, right })` keeps windows clear of bars on any edge (all four sides with Ring; top and bottom with yabai). With Ring, windows now leave room for the Gruvbox vertical bar.
 - `useHotkeys` accepts `delete` and `forward-delete`, and multiple mounted components can register different shortcuts at the same time.
 - Native `<TextInput>` primitive with opt-in key focus (single-line `NSTextField` and multiline `NSScrollView` + `NSTextView`, standard `Cmd+C/V/X/A/Z` editing, IME composition, `autoFocus`, and restoring the previously active app on `Escape`, blur, edit mode, hide, or unmount).
-- `useSpaces()` hook for per-display macOS Space state (`displayId`, `spaceId`, `desktopNumber`, `desktopCount`, `isFullscreen`) on its own lazy `spaces` topic so `useScreen()` surfaces do not re-render on Space switches.
+- `experimental.useSpaces()` experimental, read-only hook for per-display macOS Space state (`displayId`, `spaceId`, `desktopNumber`, `desktopCount`, `isFullscreen`) backed by private `SkyLight.framework` APIs (degrading to `null` IDs if macOS changes), on its own lazy `spaces` topic so `useScreen()` surfaces do not re-render on Space switches.
 - Numeric `CGDirectDisplayID` targeting on `<Surface screen={id}>` (cleanly mounting zero windows while disconnected and remounting on reconnect), optional `displayId` targeting on `placeWindow(windowId, frame, displayId?)`, and optional `cgWindowId`, `bounds`, and `displayId` fields on `WindowSnapshot` in `useWindows()`.
 - `useHotkeyErrors()` hook surfacing structured shortcut registration failures (`invalid`, `conflict`, `failed`) in TSX alongside host error logs.
 
