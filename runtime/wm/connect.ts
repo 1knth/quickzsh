@@ -55,6 +55,7 @@ export interface WindowManagerActionHandlers {
   focusTab?: (id: number) => unknown;
   cycleTab?: (direction: CycleDirection) => unknown;
   focusWindow?: (id: number) => unknown;
+  moveWindowToWorkspace?: (windowId: number, workspaceName: string) => unknown;
   setLayout?: (layout: WindowLayout) => unknown;
   toggleFullscreen?: () => unknown;
 }
@@ -315,6 +316,10 @@ export function createWindowManager(
   if (actions.focusWindow) {
     const handler = actions.focusWindow;
     connector.focusWindow = (windowId) => invoke(() => handler(windowId), true);
+  }
+  if (actions.moveWindowToWorkspace) {
+    const handler = actions.moveWindowToWorkspace;
+    connector.moveWindowToWorkspace = (windowId, workspaceName) => invoke(() => handler(windowId, workspaceName), true);
   }
   if (actions.setLayout) {
     const handler = actions.setLayout;

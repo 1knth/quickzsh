@@ -571,6 +571,18 @@ class RingConnector implements WindowManagerConnector {
     this.send(RUN_COMMAND, `[con_id=${id}] focus`);
   }
 
+  moveWindowToWorkspace(windowId: number, workspaceName: string) {
+    const { workspaces } = this.state;
+    const source = workspaces.find((workspace) => workspace.windows?.some((window) => window.id === windowId));
+    const fromLaterMonitor = workspaces.some(
+      (workspace) => workspace.output === source?.output && readWorkspaceName(workspace.name).monitor > 1,
+    );
+    const toFirstMonitorNumber = /^\d/.test(workspaceName) && readWorkspaceName(workspaceName).monitor === 1;
+    const viaFirstMonitor = fromLaterMonitor && toFirstMonitorNumber ? "move container to output 1, " : "";
+    const move = `move --no-auto-back-and-forth container to workspace "${escapeCommandArg(workspaceName)}"`;
+    this.send(RUN_COMMAND, `[con_id=${windowId}] ${viaFirstMonitor}${move}`);
+  }
+
   focusTab(id: number) {
     this.focusWindow(id);
   }

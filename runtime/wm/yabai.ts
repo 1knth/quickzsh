@@ -109,6 +109,8 @@ export function createYabaiConnector(options: YabaiConnectorOptions = {}): Windo
     focusWorkspace: (name: string) => run(binary, "-m", "space", "--focus", name.split(":")[0] ?? name),
     cycleWorkspace: (direction: CycleDirection) => run(binary, "-m", "space", "--focus", direction),
     focusWindow: (id: number) => run(binary, "-m", "window", "--focus", String(id)),
+    moveWindowToWorkspace: (windowId: number, workspaceName: string) =>
+      run(binary, "-m", "window", String(windowId), "--space", workspaceName.split(":")[0]),
     focusTab: (id: number) => run(binary, "-m", "window", "--focus", String(id)),
     cycleTab: (direction: CycleDirection) =>
       run(binary, "-m", "window", "--focus", direction === "prev" ? "stack.prev" : "stack.next"),
