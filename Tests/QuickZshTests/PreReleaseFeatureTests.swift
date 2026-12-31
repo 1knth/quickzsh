@@ -196,6 +196,20 @@ struct SurfaceAndProtocolTests {
         #expect(GenericSurfaceController.positionKey(id: "bar", screen: .display(200), displayID: 200) == "bar@200")
         #expect(GenericSurfaceController.positionKey(id: "bar", screen: .all, displayID: 200) == "bar@200")
         #expect(GenericSurfaceController.positionKey(id: "bar", screen: .main, displayID: 100) == "bar")
+
+        let disconnectedController = GenericSurfaceController(
+            id: "ext-bar",
+            spec: GenericSurfaceSpec(anchor: "top-left", screen: .display(999_999), width: .points(420), height: 54),
+            root: nil
+        )
+        #expect(disconnectedController.statusSummary() == "surface=ext-bar anchor=top-left size=420x54 windows=0/0")
+
+        let percentFallbackController = GenericSurfaceController(
+            id: "ext-pct",
+            spec: GenericSurfaceSpec(anchor: "bottom", screen: .display(999_999), width: .percent(1), height: 40),
+            root: nil
+        )
+        #expect(percentFallbackController.statusSummary() == "surface=ext-pct anchor=bottom size=320x40 windows=0/0")
     }
 }
 
@@ -656,6 +670,224 @@ struct TextInputTests {
         _ = first.teardown(restoration: .keepPending)
         panel.close()
     }
+
+    @Test func mountingTextInputsWithoutAutoFocusDoesNotFocusOrLatchPreviousAppUntilClicked() throws {
+        _ = NSApplication.shared
+        var restoredApps: [pid_t] = []
+        let externalApp = NSRunningApplication.current
+        let coordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: {},
+            activateApp: { restoredApps.append($0.processIdentifier) }
+        )
+
+        let singleNode = UINode(type: .textInput)
+        singleNode.key = "single"
+        singleNode.width = 180
+        singleNode.height = 30
+        singleNode.padding = 4
+        singleNode.textValue = "hello world"
+        singleNode.onFocus = "single-focus"
+        singleNode.onBlur = "single-blur"
+        singleNode.onChange = "single-change"
+
+        let multiNode = UINode(type: .textInput)
+        multiNode.key = "multi"
+        multiNode.multiline = true
+        multiNode.autoFocus = false
+        multiNode.width = 180
+        multiNode.height = 60
+        multiNode.textValue = "alpha beta"
+        multiNode.onFocus = "multi-focus"
+        multiNode.onBlur = "multi-blur"
+        multiNode.onChange = "multi-change"
+
+        let root = UINode(type: .column)
+        root.gap = 8
+        root.children = [singleNode, multiNode]
+
+        var events: [(String, String?)] = []
+        let controller = GenericSurfaceController(
+            id: "no-autofocus-test",
+            spec: GenericSurfaceSpec(
+                anchor: "center",
+                screen: .primary,
+                width: .points(220),
+                height: 120,
+                showInFullscreen: true
+            ),
+            root: root,
+            focusCoordinator: coordinator
+        )
+        controller.onEvent = { _, handler, _, text, _ in
+            events.append((handler, text))
+        }
+        controller.start()
+
+        let panel = try #require(controller.panels.first)
+        #expect(panel.allowsKeyFocus == false)
+        #expect(panel.canBecomeKey == false)
+        #expect(coordinator.activeControl == nil)
+        #expect(coordinator.previousApp == nil)
+        #expect(events.isEmpty)
+
+        func collectContainers(in view: NSView) -> [TextInputContainerView] {
+            var found: [TextInputContainerView] = []
+            if let container = view as? TextInputContainerView {
+                found.append(container)
+            }
+            for child in view.subviews {
+                found.append(contentsOf: collectContainers(in: child))
+            }
+            return found
+        }
+
+        let containers = collectContainers(in: try #require(panel.contentView))
+        let singleContainer = try #require(containers.first { !$0.isMultiline })
+        let multiContainer = try #require(containers.first { $0.isMultiline })
+        let singleField = try #require(singleContainer.subviews.first as? NSTextField)
+        let multiScroll = try #require(multiContainer.subviews.first as? NSScrollView)
+        let multiView = try #require(multiScroll.documentView as? NSTextView)
+
+        #expect(singleField.acceptsFirstResponder == false)
+        #expect(multiView.acceptsFirstResponder == false)
+
+        func click(_ view: NSView, at point: CGPoint, eventNumber: Int) throws {
+            let windowPoint = view.convert(point, to: nil)
+            let now = ProcessInfo.processInfo.systemUptime
+            let down = try #require(NSEvent.mouseEvent(
+                with: .leftMouseDown,
+                location: windowPoint,
+                modifierFlags: [],
+                timestamp: now,
+                windowNumber: panel.windowNumber,
+                context: nil,
+                eventNumber: eventNumber,
+                clickCount: 1,
+                pressure: 1
+            ))
+            let up = try #require(NSEvent.mouseEvent(
+                with: .leftMouseUp,
+                location: windowPoint,
+                modifierFlags: [],
+                timestamp: now,
+                windowNumber: panel.windowNumber,
+                context: nil,
+                eventNumber: eventNumber,
+                clickCount: 1,
+                pressure: 0
+            ))
+            let mode = CFRunLoopMode("quickzsh.test.click" as CFString)
+            let runLoop = CFRunLoopGetMain()
+            let timer = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + 5, 0, 0, 0) { _ in }
+            CFRunLoopAddTimer(runLoop, timer, mode)
+            defer { CFRunLoopRemoveTimer(runLoop, timer, mode) }
+            CFRunLoopPerformBlock(runLoop, mode.rawValue) {
+                NSApp.postEvent(up, atStart: true)
+                panel.sendEvent(down)
+                _ = NSApp.nextEvent(matching: .leftMouseUp, until: .distantPast, inMode: .eventTracking, dequeue: true)
+                CFRunLoopStop(runLoop)
+            }
+            _ = CFRunLoopRunInMode(mode, 1.0, false)
+        }
+
+        try click(singleField, at: CGPoint(x: 24, y: 10), eventNumber: 1)
+        #expect(panel.allowsKeyFocus == true)
+        #expect(singleField.acceptsFirstResponder == true)
+        #expect(coordinator.activeControl === singleContainer)
+        #expect(coordinator.previousApp === externalApp)
+        #expect(singleContainer.ownsFirstResponder(in: panel) == true)
+        let singleRange = try #require(singleField.currentEditor()?.selectedRange)
+        #expect(singleRange.length == 0)
+        #expect(singleRange.location > 0 && singleRange.location < "hello world".count)
+        #expect(events.map(\.0) == ["single-focus"])
+
+        singleContainer.simulateUserTextEdit("typed")
+        #expect(events.last?.0 == "single-change")
+        #expect(events.last?.1 == "typed")
+
+        singleContainer.triggerEscape()
+        #expect(panel.allowsKeyFocus == false)
+        #expect(singleField.acceptsFirstResponder == false)
+        #expect(restoredApps == [externalApp.processIdentifier])
+        #expect(events.map(\.0) == ["single-focus", "single-change", "single-blur"])
+
+        try click(multiView, at: CGPoint(x: 24, y: 8), eventNumber: 2)
+        #expect(panel.allowsKeyFocus == true)
+        #expect(multiView.acceptsFirstResponder == true)
+        #expect(coordinator.activeControl === multiContainer)
+        #expect(multiContainer.ownsFirstResponder(in: panel) == true)
+        let multiRange = multiView.selectedRange()
+        #expect(multiRange.length == 0)
+        #expect(multiRange.location > 0 && multiRange.location < "alpha beta".count)
+        #expect(events.map(\.0) == ["single-focus", "single-change", "single-blur", "multi-focus"])
+
+        multiContainer.simulateUserTextEdit("line1\nline2")
+        #expect(events.last?.0 == "multi-change")
+        #expect(events.last?.1 == "line1\nline2")
+
+        multiContainer.triggerEscape()
+        #expect(panel.allowsKeyFocus == false)
+        #expect(events.map(\.0) == ["single-focus", "single-change", "single-blur", "multi-focus", "multi-change", "multi-blur"])
+
+        try click(singleContainer, at: CGPoint(x: 2, y: 2), eventNumber: 3)
+        #expect(panel.allowsKeyFocus == true)
+        #expect(coordinator.activeControl === singleContainer)
+        #expect(singleContainer.ownsFirstResponder(in: panel) == true)
+        #expect(events.last?.0 == "single-focus")
+
+        controller.shutdown()
+
+        var autoFocusRestores: [pid_t] = []
+        let autoFocusCoordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: {},
+            activateApp: { autoFocusRestores.append($0.processIdentifier) }
+        )
+        let autoNode = singleNode.shallowCopy()
+        autoNode.autoFocus = true
+        let autoController = GenericSurfaceController(
+            id: "autofocus-test",
+            spec: GenericSurfaceSpec(anchor: "center", screen: .primary, width: .points(220), height: 80, showInFullscreen: true),
+            root: autoNode,
+            focusCoordinator: autoFocusCoordinator
+        )
+        var autoEvents: [String] = []
+        autoController.onEvent = { _, handler, _, _, _ in autoEvents.append(handler) }
+        autoController.start()
+        let autoPanel = try #require(autoController.panels.first)
+        #expect(autoPanel.allowsKeyFocus == true)
+        #expect(autoFocusCoordinator.activeControl != nil)
+        #expect(autoFocusCoordinator.previousApp === externalApp)
+        #expect(autoEvents == ["single-focus"])
+        autoController.shutdown()
+        #expect(autoFocusRestores == [externalApp.processIdentifier])
+
+        var cleanRestores: [pid_t] = []
+        let cleanCoordinator = TextInputFocusCoordinator(
+            currentPID: { externalApp.processIdentifier + 1 },
+            frontmostApp: { externalApp },
+            activateSelf: {},
+            activateApp: { cleanRestores.append($0.processIdentifier) }
+        )
+        let untouched = GenericSurfaceController(
+            id: "untouched-no-autofocus",
+            spec: GenericSurfaceSpec(anchor: "center", screen: .primary, width: .points(220), height: 80, showInFullscreen: true),
+            root: singleNode.shallowCopy(),
+            focusCoordinator: cleanCoordinator
+        )
+        var untouchedFocusCount = 0
+        untouched.onEvent = { _, handler, _, _, _ in
+            if handler == "single-focus" { untouchedFocusCount += 1 }
+        }
+        untouched.start()
+        untouched.shutdown()
+        #expect(untouchedFocusCount == 0)
+        #expect(cleanCoordinator.previousApp == nil)
+        #expect(cleanRestores.isEmpty)
+    }
 }
 
 @Suite("RuntimeBridge")
@@ -780,7 +1012,7 @@ struct RuntimeBridgeTests {
         }
         bridge.stop()
 
-        #expect(readyPids.count == 2)
+        try #require(readyPids.count == 2)
         #expect(readyPids[0] != readyPids[1])
     }
 

@@ -543,11 +543,8 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
     }
 
     private func handleDidBecomeFirstResponder() {
-        if let panel = window as? SurfacePanel {
-            coordinator.adoptFocus(control: self, panel: panel)
-        } else {
-            notifyFocused()
-        }
+        guard let panel = window as? SurfacePanel, panel.allowsKeyFocus else { return }
+        coordinator.adoptFocus(control: self, panel: panel)
     }
 
     private func cycleSiblingFocus(forward: Bool) {
@@ -568,11 +565,23 @@ final class TextInputContainerView: NSView, NSTextFieldDelegate, NSTextViewDeleg
     }
 
     private func ensureFocusedAfterMouseDown() {
-        guard isInteractionEnabled, !isHidden, let panel = window as? SurfacePanel else { return }
+        guard isInteractionEnabled,
+              !isHidden,
+              let panel = window as? SurfacePanel,
+              panel.allowsKeyFocus,
+              coordinator.activeControl === self else { return }
         if !ownsFirstResponder(in: panel) {
             focusResponder(in: panel, placeCaretAtEnd: false)
         }
-        notifyFocused()
+        if ownsFirstResponder(in: panel) {
+            if let editor = field?.currentEditor() as? NSTextView {
+                editor.allowsUndo = true
+                editor.insertionPointColor = field?.textColor ?? IslandPalette.primary
+            }
+            notifyFocused()
+        } else {
+            coordinator.controlDidEndEditing(self)
+        }
     }
 
     private func innerRect() -> CGRect {
@@ -804,12 +813,20 @@ private final class QuickTextField: NSTextField {
     var onEnsureFocused: (() -> Void)?
     var onDidFocus: (() -> Void)?
     var onDidBlur: (() -> Void)?
+    private var handlingMouseDown = false
+
+    override var acceptsFirstResponder: Bool {
+        guard (window as? SurfacePanel)?.allowsKeyFocus == true else { return false }
+        return super.acceptsFirstResponder
+    }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
+        handlingMouseDown = true
         onPrepareFocus?()
         super.mouseDown(with: event)
+        handlingMouseDown = false
         onEnsureFocused?()
     }
 
@@ -827,6 +844,7 @@ private final class QuickTextField: NSTextField {
 
     override func textDidEndEditing(_ notification: Notification) {
         super.textDidEndEditing(notification)
+        guard !handlingMouseDown else { return }
         onDidBlur?()
     }
 }
@@ -843,10 +861,18 @@ private final class QuickTextView: NSTextView {
     var onEscape: (() -> Void)?
     var onBacktab: (() -> Void)?
 
+    override var acceptsFirstResponder: Bool {
+        guard (window as? SurfacePanel)?.allowsKeyFocus == true else { return false }
+        return super.acceptsFirstResponder
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         onPrepareFocus?()
+        if window?.firstResponder !== self {
+            window?.makeFirstResponder(self)
+        }
         super.mouseDown(with: event)
         onEnsureFocused?()
     }

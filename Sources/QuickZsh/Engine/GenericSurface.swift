@@ -52,6 +52,10 @@ final class GenericSurfaceController {
         slots.map(\.view.visibleFrameOnScreen)
     }
 
+    var panels: [SurfacePanel] {
+        slots.map(\.panel)
+    }
+
     func previewLayer(on screen: NSScreen) -> ThemePreviewCapture.SurfaceLayer? {
         let screenID = NotchMetrics.displayID(for: screen)
         let match = slots.first { $0.displayID == screenID } ?? slots.first
@@ -178,7 +182,20 @@ final class GenericSurfaceController {
 
     func statusSummary() -> String {
         let visibleCount = slots.filter { $0.panel.alphaValue > 0 }.count
-        let size = slots.first?.panel.frame.size ?? targetScreens().first.map { surfaceSize(for: $0) } ?? CGSize(width: 320, height: 120)
+        let size: CGSize
+        if let existing = slots.first?.panel.frame.size {
+            size = existing
+        } else if let screen = targetScreens().first {
+            size = surfaceSize(for: screen)
+        } else {
+            let width: CGFloat
+            if case .points(let w) = spec.width {
+                width = max(1, CGFloat(w))
+            } else {
+                width = 320
+            }
+            size = CGSize(width: width, height: spec.height.map { max(1, CGFloat($0)) } ?? 120)
+        }
         let pos = spec.fullscreen == true ? "fullscreen" : (spec.x != nil || spec.y != nil) ? "custom" : (spec.anchor ?? "top-right")
         return "surface=\(id) anchor=\(pos) size=\(Int(size.width))x\(Int(size.height)) windows=\(visibleCount)/\(slots.count)"
     }
