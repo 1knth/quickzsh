@@ -24,6 +24,7 @@ export {
   useEffect,
   useFile,
   useFrontApp,
+  useHotkeyErrors,
   useHotkeys,
   useInterval,
   useMemo,

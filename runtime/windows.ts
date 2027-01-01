@@ -8,8 +8,12 @@ export function controlWindow(windowId: number, action: WindowAction) {
   sendMessage({ type: "window", action, windowId });
 }
 
-export function placeWindow(windowId: number, frame: WindowFrame) {
-  sendMessage({ type: "window", action: "place", windowId, frame });
+export function placeWindow(windowId: number, frame: WindowFrame, displayId?: number) {
+  sendMessage(
+    displayId === undefined
+      ? { type: "window", action: "place", windowId, frame }
+      : { type: "window", action: "place", windowId, frame, displayId },
+  );
 }
 
 export function controlApp(pid: number, action: AppAction) {

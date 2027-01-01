@@ -10,6 +10,8 @@ final class RuntimeBridge {
 
     var onCommit: (([SurfaceDescriptor]) -> Void)?
     var onPatch: ((PatchPayload) -> Void)?
+    var onEventAck: ((UInt64, Bool) -> Void)?
+    var onWorkerReset: (() -> Void)?
     var onCtlReply: ((String, String) -> Void)?
     var onLog: ((String, String) -> Void)?
     var onSubscribe: ((Set<String>) -> Void)?
@@ -23,20 +25,29 @@ final class RuntimeBridge {
     private var stdinPipe: Pipe?
     private var stdoutPipe: Pipe?
     private var workerGen: UInt64 = 0
+    private var pendingTeardowns = 0
     private var stopping = false
     private var launchTime: CFTimeInterval = 0
     private var restartAttempt = 0
     private var restartWork: DispatchWorkItem?
+    private let reloadShutdownTimeout: TimeInterval
 
     private let decodeQueue = DispatchQueue(label: "com.quickzsh.bridge.decode", qos: .userInteractive)
     private let writeQueue = DispatchQueue(label: "com.quickzsh.bridge.write", qos: .userInteractive)
+    private let teardownQueue = DispatchQueue(label: "com.quickzsh.bridge.teardown", qos: .userInitiated)
     private let encoder = JSONEncoder()
 
-    init(explicitEntry: String?) {
+    init(
+        explicitEntry: String?,
+        runtimeDir: String? = nil,
+        bunPath: String? = nil,
+        reloadShutdownTimeout: TimeInterval = 0.3
+    ) {
         self.explicitEntry = explicitEntry
         self.entryPath = Self.resolveEntryPath(explicitEntry)
-        self.runtimeDir = Self.resolveRuntimeDir()
-        self.bunPath = Self.resolveBunPath()
+        self.runtimeDir = runtimeDir ?? Self.resolveRuntimeDir()
+        self.bunPath = bunPath ?? Self.resolveBunPath()
+        self.reloadShutdownTimeout = reloadShutdownTimeout
     }
 
     deinit {
@@ -70,20 +81,10 @@ final class RuntimeBridge {
         stdoutPipe = nil
 
         if let proc, proc.isRunning {
-            writeQueue.async { [encoder] in
-                if var data = try? encoder.encode(HostMessage(type: "shutdown")) {
-                    data.append(0x0A)
-                    try? inPipe?.fileHandleForWriting.write(contentsOf: data)
-                }
-                try? inPipe?.fileHandleForWriting.close()
-            }
-            let deadline = Date().addingTimeInterval(0.35)
-            while proc.isRunning && Date() < deadline {
-                usleep(5_000)
-            }
-            if proc.isRunning {
-                proc.terminate()
-            }
+            Self.shutdownProcess(proc, stdinPipe: inPipe, writeQueue: writeQueue, encoder: encoder, timeout: 0.35)
+        }
+        if pendingTeardowns > 0 {
+            teardownQueue.sync {}
         }
     }
 
@@ -93,6 +94,29 @@ final class RuntimeBridge {
             guard proc.isRunning, var data = try? encoder.encode(message) else { return }
             data.append(0x0A)
             try? pipe.fileHandleForWriting.write(contentsOf: data)
+        }
+    }
+
+    private static func shutdownProcess(
+        _ proc: Process,
+        stdinPipe: Pipe?,
+        writeQueue: DispatchQueue,
+        encoder: JSONEncoder,
+        timeout: TimeInterval
+    ) {
+        writeQueue.sync {
+            if proc.isRunning, var data = try? encoder.encode(HostMessage(type: "shutdown")) {
+                data.append(0x0A)
+                try? stdinPipe?.fileHandleForWriting.write(contentsOf: data)
+            }
+            try? stdinPipe?.fileHandleForWriting.close()
+        }
+        let deadline = Date().addingTimeInterval(timeout)
+        while proc.isRunning && Date() < deadline {
+            usleep(5_000)
+        }
+        if proc.isRunning {
+            proc.terminate()
         }
     }
 
@@ -108,21 +132,31 @@ final class RuntimeBridge {
         onSubscribe?([])
         onHotkeys?([])
         onFullscreen?(false)
+        onWorkerReset?()
 
-        if let oldProc, oldProc.isRunning {
-            writeQueue.async { [encoder] in
-                if var data = try? encoder.encode(HostMessage(type: "shutdown")) {
-                    data.append(0x0A)
-                    try? oldInPipe?.fileHandleForWriting.write(contentsOf: data)
+        if oldProc?.isRunning == true || pendingTeardowns > 0 {
+            pendingTeardowns += 1
+            let writeQueue = self.writeQueue
+            let encoder = self.encoder
+            let timeout = reloadShutdownTimeout
+            teardownQueue.async { [weak self] in
+                if let oldProc, oldProc.isRunning {
+                    Self.shutdownProcess(oldProc, stdinPipe: oldInPipe, writeQueue: writeQueue, encoder: encoder, timeout: timeout)
                 }
-                try? oldInPipe?.fileHandleForWriting.close()
-            }
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.3) {
-                if oldProc.isRunning {
-                    oldProc.terminate()
+                DispatchQueue.main.async { [weak self] in
+                    guard let self else { return }
+                    self.pendingTeardowns -= 1
+                    guard !self.stopping, self.workerGen == gen else { return }
+                    self.spawnWorker(gen: gen)
                 }
             }
+            return
         }
+
+        spawnWorker(gen: gen)
+    }
+
+    private func spawnWorker(gen: UInt64) {
 
         let runner = URL(fileURLWithPath: runtimeDir).appendingPathComponent("runner.ts").path
         let runtimeTsconfig = URL(fileURLWithPath: runtimeDir).appendingPathComponent("tsconfig.json").path
@@ -238,12 +272,16 @@ final class RuntimeBridge {
             self.process = proc
             self.stdinPipe = inPipe
             self.stdoutPipe = outPipe
+            onWorkerReset?()
         } catch {
             onLog?("error", "Failed to launch bun runtime: \(error.localizedDescription)")
         }
     }
 
     private func dispatch(_ msg: RuntimeMessage) {
+        if let ack = msg.eventAck {
+            onEventAck?(ack, msg.type == "ack")
+        }
         switch msg.type {
         case "commit":
             onCommit?(msg.surfaces ?? [])
@@ -251,6 +289,8 @@ final class RuntimeBridge {
             if let patch = msg.patch {
                 onPatch?(patch)
             }
+        case "ack":
+            break
         case "ctlReply":
             if let reqID = msg.requestId {
                 onCtlReply?(reqID, msg.output ?? "ok")

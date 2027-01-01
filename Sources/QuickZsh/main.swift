@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        TextInputFocusCoordinator.ensureEditMenu()
         BackgroundCursor.allow()
         let shellHost = ShellHost(explicitEntry: explicitEntry)
         self.host = shellHost

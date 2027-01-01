@@ -11,6 +11,7 @@ import type {
   ControlsSnapshot,
   DiskSnapshot,
   FrontAppSnapshot,
+  HotkeyError,
   HostMessage,
   MenuBarTheme,
   NetworkSnapshot,
@@ -25,7 +26,20 @@ import type {
   WindowsSnapshot,
 } from "./protocol";
 
-const EVENT_PROPS = new Set(["onClick", "onRightClick", "onScroll", "onHoverStart", "onHoverEnd", "onChange", "onCommit", "onClickOutside"]);
+const EVENT_PROPS = new Set([
+  "onClick",
+  "onRightClick",
+  "onScroll",
+  "onHoverStart",
+  "onHoverEnd",
+  "onChange",
+  "onCommit",
+  "onSubmit",
+  "onEscape",
+  "onFocus",
+  "onBlur",
+  "onClickOutside",
+]);
 const INHERITED_TEXT_PROPS = ["color", "font", "size", "weight", "letterSpacing", "textAlign"] as const;
 const SURFACE_CONTAINER_PROPS = new Set([
   "padding",
@@ -48,7 +62,7 @@ const INHERITED_TEXT_SET = new Set<string>(INHERITED_TEXT_PROPS);
 const CONTAINER_TAGS = new Set(["surface", "row", "column", "box", "stack"]);
 
 type Cleanup = void | (() => void);
-type EventHandler = (value?: number) => void;
+type EventHandler = (value?: any) => void;
 export type ControlHandler = (args: string[]) => string | void | Promise<string | void>;
 export type Send = (message: RuntimeMessage) => void;
 
@@ -102,7 +116,10 @@ const systemListeners = new Map<string, Set<(value: any) => void>>();
 const systemCache = new Map<string, any>();
 let lastSubscribedTopics = "";
 const hotkeyHandlers = new Map<string, { owner: object; fn: () => void }[]>();
-let lastSentHotkeys = "";
+const hotkeyErrorListeners = new Set<(errors: HotkeyError[]) => void>();
+let currentHotkeyErrors: HotkeyError[] = [];
+let lastSentHotkeys = "[]";
+let pendingEventAck = 0;
 let menuBar: { menuBarIcon: boolean; themes: MenuBarTheme[]; windowManagers?: MenuBarTheme[] } = {
   menuBarIcon: true,
   themes: [],
@@ -436,7 +453,19 @@ export function useHotkeys(bindings: Record<string, () => void>) {
         else hotkeyHandlers.delete(hotkey);
       }
     };
-  }, [hotkeys.join(" ")]);
+  }, [JSON.stringify(hotkeys)]);
+}
+
+export function useHotkeyErrors(): HotkeyError[] {
+  const [errors, setErrors] = useState<HotkeyError[]>(() => currentHotkeyErrors);
+  useEffect(() => {
+    hotkeyErrorListeners.add(setErrors);
+    setErrors((prev) => (deepEqual(prev, currentHotkeyErrors) ? prev : currentHotkeyErrors));
+    return () => {
+      hotkeyErrorListeners.delete(setErrors);
+    };
+  }, []);
+  return errors;
 }
 
 export function setMenuBar(changes: Partial<typeof menuBar>) {
@@ -465,7 +494,7 @@ function syncMenuBar() {
 function syncHotkeys() {
   if (!root) return;
   const hotkeys = [...hotkeyHandlers.keys()].sort();
-  const key = hotkeys.join(" ");
+  const key = JSON.stringify(hotkeys);
   if (key === lastSentHotkeys) return;
   lastSentHotkeys = key;
   root.send({ type: "hotkeys", hotkeys });
@@ -989,7 +1018,7 @@ function renderChildInto(
   const target: Record<string, any> = isStructural ? {} : { type: tag };
   if (!isStructural && key !== undefined) target.key = String(key);
 
-  if (inheritedText && (tag === "text" || tag === "marquee")) {
+  if (inheritedText && (tag === "text" || tag === "marquee" || tag === "text-input")) {
     for (const k in inheritedText) {
       if (inheritedText[k] !== undefined) target[k] = inheritedText[k];
     }
@@ -1032,7 +1061,7 @@ function renderChildInto(
     }
   }
 
-  if (!isContainer && tag !== "text" && tag !== "marquee") {
+  if (!isContainer && tag !== "text" && tag !== "marquee" && tag !== "text-input") {
     nextInheritedText = extractInheritedText(target, nextInheritedText);
   }
 
@@ -1359,31 +1388,38 @@ function commit() {
   syncHotkeys();
   syncMenuBar();
 
+  const eventAck = pendingEventAck;
+  pendingEventAck = 0;
+
   const usePatch = process.env.QUICKZSH_PATCH === "1" && hasSentInitialCommit && lastSurfaces !== null;
   if (usePatch) {
     const patch = buildPatchMessage(lastSurfaces!, surfaces);
-    if (!patch) return;
-    lastSurfaces = surfaces;
-    if (root.send === sendToHost) {
-      process.stdout.write(JSON.stringify(patch) + "\n");
-    } else {
-      root.send(patch);
+    if (!patch) {
+      if (eventAck > 0) root.send({ type: "ack", eventAck });
+      return;
     }
+    if (eventAck > 0) patch.eventAck = eventAck;
+    lastSurfaces = surfaces;
+    root.send(patch);
     return;
   }
 
-  if (lastSurfaces !== null && deepEqual(lastSurfaces, surfaces)) return;
+  if (lastSurfaces !== null && deepEqual(lastSurfaces, surfaces)) {
+    if (eventAck > 0) root.send({ type: "ack", eventAck });
+    return;
+  }
   lastSurfaces = surfaces;
   hasSentInitialCommit = true;
   if (root.send === sendToHost) {
-    process.stdout.write(`{"type":"commit","surfaces":${JSON.stringify(surfaces)}}\n`);
+    const suffix = eventAck > 0 ? `,"eventAck":${eventAck}` : "";
+    process.stdout.write(`{"type":"commit","surfaces":${JSON.stringify(surfaces)}${suffix}}\n`);
   } else {
-    root.send({ type: "commit", surfaces });
+    root.send(eventAck > 0 ? { type: "commit", surfaces, eventAck } : { type: "commit", surfaces });
   }
 }
 
 export function render(vnode: VNode, send: Send = sendToHost) {
-  unmount();
+  unmount(true);
   root = { vnode, send };
   commit();
 }
@@ -1401,9 +1437,10 @@ export function renderTree(vnode: VNode) {
   };
 }
 
-export function unmount() {
-  if (lastSentHotkeys) root?.send({ type: "hotkeys", hotkeys: [] });
-  lastSentHotkeys = "";
+export function unmount(preserveEventAck = false) {
+  if (lastSentHotkeys !== "[]") root?.send({ type: "hotkeys", hotkeys: [] });
+  lastSentHotkeys = "[]";
+  if (!preserveEventAck) pendingEventAck = 0;
   if (lastSentFullscreen) root?.send({ type: "fullscreen", fullscreen: false });
   lastSentFullscreen = false;
   menuBar = { menuBarIcon: true, themes: [] };
@@ -1426,6 +1463,8 @@ export function unmount() {
   handlers.clear();
   controls.clear();
   hotkeyHandlers.clear();
+  hotkeyErrorListeners.clear();
+  currentHotkeyErrors = [];
   systemListeners.clear();
   systemCache.clear();
   lastSubscribedTopics = "";
@@ -1433,10 +1472,21 @@ export function unmount() {
 
 export async function handleMessage(message: HostMessage) {
   if (message.type === "event") {
-    handlers.get(message.handlerId!)?.(message.value);
+    if (message.eventSeq !== undefined && message.eventSeq > pendingEventAck) {
+      pendingEventAck = message.eventSeq;
+      scheduleRender();
+    }
+    handlers.get(message.handlerId!)?.(message.text !== undefined ? message.text : message.value);
   }
   if (message.type === "hotkey") {
     hotkeyHandlers.get(message.hotkey!)?.at(-1)?.fn();
+  }
+  if (message.type === "hotkeyErrors") {
+    const next = message.hotkeyErrors ?? [];
+    if (!deepEqual(currentHotkeyErrors, next)) {
+      currentHotkeyErrors = next;
+      for (const notify of hotkeyErrorListeners) notify(next);
+    }
   }
   if (message.type === "system" && message.topic && message.data) {
     const payload = (message.data as Record<string, any>)[message.topic];

@@ -205,7 +205,7 @@ async function handleFileChanges(changes: Set<string>) {
       setWidgets(await loadWidgets(changedWidgets));
     }
     if (entryChanged) {
-      unmount();
+      unmount(true);
       await import(`${entry}?v=${++reloadSeq}`);
     } else {
       forceCommit();
@@ -227,6 +227,7 @@ async function shutdownAndExit(): Promise<never> {
 process.on("uncaughtException", logError);
 process.on("unhandledRejection", logError);
 process.on("SIGTERM", () => {
+  if (exiting) process.exit(0);
   void shutdownAndExit();
 });
 

@@ -281,6 +281,7 @@ export function useWindowManager(id?: string): WindowManagerSnapshot {
     focusTab: (tabId) => connector?.focusTab?.(tabId),
     cycleTab: (deltaY) => connector?.cycleTab?.(deltaY),
     focusWindow: (id) => connector?.focusWindow?.(id),
+    moveWindowToWorkspace: (windowId, workspaceName) => connector?.moveWindowToWorkspace?.(windowId, workspaceName),
     setLayout: (layout) => connector?.setLayout?.(layout),
     toggleFullscreen: () => connector?.toggleFullscreen?.(),
   };

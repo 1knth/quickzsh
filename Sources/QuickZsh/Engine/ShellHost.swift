@@ -18,6 +18,7 @@ final class ShellHost {
     private var draggedSurface: GenericSurfaceController?
     private var editMode = false
     private var runtimeHotkeys: Set<String> = []
+    private var lastSentHotkeyErrors: [HotkeyError] = []
     private var lastErrorAt: CFTimeInterval = 0
     private var wmFullscreen = false
     private var activeThemeId: String?
@@ -28,6 +29,7 @@ final class ShellHost {
     private var lastDescriptors: [String: SurfaceDescriptor] = [:]
     private var pendingCtl: [String: (String) -> Void] = [:]
     private var nextCtlID: Int = 1
+    private var latestEventAck: UInt64 = 0
 
     init(explicitEntry: String?) {
         let bridge = RuntimeBridge(explicitEntry: explicitEntry)
@@ -41,6 +43,20 @@ final class ShellHost {
         }
         bridge.onPatch = { [weak self] patch in
             self?.applyPatch(patch)
+        }
+        bridge.onEventAck = { [weak self] ack, standalone in
+            guard let self else { return }
+            if ack > self.latestEventAck {
+                self.latestEventAck = ack
+            }
+            if standalone {
+                for surface in self.surfaces.values {
+                    surface.syncEventAck(self.latestEventAck)
+                }
+            }
+        }
+        bridge.onWorkerReset = { [weak self] in
+            self?.latestEventAck = TextInputEventSequence.current
         }
         bridge.onCtlReply = { [weak self] reqID, output in
             guard let self, let cb = self.pendingCtl.removeValue(forKey: reqID) else { return }
@@ -64,8 +80,21 @@ final class ShellHost {
         bridge.onHotkeys = { [weak self] hotkeys in
             guard let self else { return }
             self.runtimeHotkeys = hotkeys
-            for hotkey in self.syncHotkeys() where hotkeys.contains(hotkey) {
-                self.bridge.onLog?("error", "Shortcut '\(hotkey)' is misspelled or already taken")
+            let errors = self.syncHotkeys().filter { hotkeys.contains($0.hotkey) }
+            let previous = self.lastSentHotkeyErrors
+            if errors != previous {
+                self.lastSentHotkeyErrors = errors
+                self.bridge.send(HostMessage(type: "hotkeyErrors", hotkeyErrors: errors))
+            }
+            let previousKeys = Set(previous.map { "\($0.hotkey):\($0.reason.rawValue)" })
+            for error in errors where !previousKeys.contains("\(error.hotkey):\(error.reason.rawValue)") {
+                let detail: String
+                switch error.reason {
+                case .invalid: detail = "is not a valid shortcut"
+                case .conflict: detail = "is already taken"
+                case .failed: detail = "could not be registered"
+                }
+                self.bridge.onLog?("error", "Shortcut '\(error.hotkey)' \(detail)")
             }
         }
         bridge.onMenuBar = { [weak self] iconVisible, themes, windowManagers in
@@ -192,6 +221,7 @@ final class ShellHost {
 
         for desc in descriptors {
             if lastDescriptors[desc.id] == desc {
+                surfaces[desc.id]?.syncEventAck(latestEventAck)
                 continue
             }
             applySurfaceDescriptor(desc)
@@ -221,7 +251,11 @@ final class ShellHost {
             let nextRoot = FastRuntimeDecoder.applyPatches(sp.ops, to: currentRoot)
             desc.root = nextRoot
             lastDescriptors[sp.id] = desc
-            surface.updatePatched(ops: sp.ops, nextRoot: nextRoot)
+            surface.updatePatched(ops: sp.ops, nextRoot: nextRoot, acknowledgedSeq: latestEventAck)
+        }
+        let patchedIDs = Set(patch.patches.map(\.id)).union(patch.replace.map(\.id))
+        for (id, surface) in surfaces where !patchedIDs.contains(id) {
+            surface.syncEventAck(latestEventAck)
         }
         if !patch.remove.isEmpty || !patch.replace.isEmpty {
             syncDesktop()
@@ -275,9 +309,20 @@ final class ShellHost {
             guard let height = spec.height else { return nil }
             return height + (spec.marginY ?? 0)
         }
+        var perDisplay: [CGDirectDisplayID: CGFloat] = [:]
+        var nonSpecificPrimary: CGFloat = 0
+        for bar in bars {
+            guard let h = heightWithMargin(bar) else { continue }
+            if case .display(let displayID) = bar.screen {
+                perDisplay[displayID] = max(perDisplay[displayID] ?? 0, h)
+            } else {
+                nonSpecificPrimary = max(nonSpecificPrimary, h)
+            }
+        }
         systemMonitor.windowMonitor.reservedBottom = ReservedBottom(
-            primary: bars.compactMap(heightWithMargin).max() ?? 0,
-            otherDisplays: bars.filter { $0.screen == "all" }.compactMap(heightWithMargin).max() ?? 0
+            primary: nonSpecificPrimary,
+            otherDisplays: bars.filter { $0.screen == .all }.compactMap(heightWithMargin).max() ?? 0,
+            perDisplay: perDisplay
         )
     }
 
@@ -285,11 +330,18 @@ final class ShellHost {
         lastDescriptors[desc.id] = desc
         let spec = desc.surface ?? GenericSurfaceSpec()
         if let existing = surfaces[desc.id] {
-            existing.update(spec: spec, root: desc.root)
+            existing.update(spec: spec, root: desc.root, acknowledgedSeq: latestEventAck)
         } else {
-            let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root)
-            surface.onEvent = { [weak self] surfaceId, handlerId, value in
-                self?.bridge.send(HostMessage(type: "event", surfaceId: surfaceId, handlerId: handlerId, value: value))
+            let surface = GenericSurfaceController(id: desc.id, spec: spec, root: desc.root, acknowledgedSeq: latestEventAck)
+            surface.onEvent = { [weak self] surfaceId, handlerId, value, text, eventSeq in
+                self?.bridge.send(HostMessage(
+                    type: "event",
+                    surfaceId: surfaceId,
+                    handlerId: handlerId,
+                    value: value,
+                    text: text,
+                    eventSeq: eventSeq
+                ))
             }
             surface.neighborFrames = { [weak self] in
                 self?.surfaces.values.filter { $0.id != desc.id }.flatMap(\.visibleFrames) ?? []
@@ -449,7 +501,7 @@ final class ShellHost {
 
         let spec = GenericSurfaceSpec(
             anchor: "bottom-right",
-            screen: "main",
+            screen: .main,
             marginX: 16,
             marginY: 24,
             level: "overlay",
@@ -471,7 +523,7 @@ final class ShellHost {
             existing.update(spec: spec, root: row)
         } else {
             let toast = GenericSurfaceController(id: "__error_toast", spec: spec, root: row)
-            toast.onEvent = { [weak self] _, _, _ in
+            toast.onEvent = { [weak self] _, _, _, _, _ in
                 self?.hideErrorToast()
             }
             errorToast = toast
@@ -493,7 +545,7 @@ final class ShellHost {
         errorToast = nil
     }
 
-    private func syncHotkeys() -> [String] {
+    private func syncHotkeys() -> [HotkeyError] {
         hotkeyCenter.update(editMode ? runtimeHotkeys.union([Self.escapeHotkey]) : runtimeHotkeys)
     }
 
@@ -537,7 +589,7 @@ final class ShellHost {
         clickArea.onClick = "finish-editing"
 
         let spec = GenericSurfaceSpec(
-            screen: "all",
+            screen: .all,
             level: "status",
             fullscreen: true,
             showInFullscreen: true,
@@ -547,7 +599,7 @@ final class ShellHost {
             exit: .preset("fade")
         )
         let tint = GenericSurfaceController(id: "__tint", spec: spec, root: clickArea)
-        tint.onEvent = { [weak self] _, _, _ in
+        tint.onEvent = { [weak self] _, _, _, _, _ in
             self?.setEditMode(false)
         }
         self.tint = tint

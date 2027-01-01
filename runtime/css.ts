@@ -476,7 +476,7 @@ function applyDeclaration(prop: string, rawVal: string, out: Record<string, any>
       out.anchor = val;
       break;
     case "screen":
-      out.screen = val;
+      out.screen = /^\d+$/.test(val) ? Number(val) : val;
       break;
     case "margin-x": {
       const n = parseNum(val);

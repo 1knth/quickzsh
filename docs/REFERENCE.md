@@ -55,7 +55,7 @@ Running `quickzsh` with no arguments (or a path to an existing `.tsx` file) beha
 | `anchor`, `x`, `y` | | Lower-level equivalents of `at`. `x` and `y` count from the top-left of the whole screen, `y` goes down, and margins are ignored |
 | `marginX`, `marginY` | `16` | Gap from the edge for named anchors. Use `0` to touch the edge. The menu bar and a visible Dock count as edges |
 | `width`, `height` | Fits content | Fixed size in points; `width` also accepts a screen percentage such as `"100%"` |
-| `screen` | `"main"` | `"main"` (the display that is active when the window is placed), `"primary"` (the one with the menu bar in System Settings), `"builtin"`, or `"all"` |
+| `screen` | `"main"` | `"main"` (the display that is active when the window is placed), `"primary"` (the one with the menu bar in System Settings), `"builtin"`, `"all"`, or a numeric display ID from `useScreen().displays[].id` (unmounts while disconnected and remounts on reconnect) |
 | `level` | `"floating"` (`"overlay"` for `Overlay`) | Stacking order, lowest to highest: `"desktop"`, `"normal"`, `"floating"`, `"popover"`, `"status"`, `"above-menu"`, `"menu"`, `"overlay"` |
 | `showInFullscreen` | `true` only for `"above-menu"` and `"overlay"` | Stay visible during native macOS full-screen Spaces and window-manager full screen. When hidden, clicks pass through to the app behind |
 | `clickThrough` | `false` (`true` for `Overlay`) | `true` passes all clicks through; `"auto"` passes clicks only on transparent areas |
@@ -92,6 +92,7 @@ When a single widget file returns multiple windows without explicit `id`s, the f
 | `Spacer` | `width`, `height`, `flex` | Expands to fill free space, or reserves fixed space |
 | `Text` | `text` or children, `size`, `weight`, `color`, `font`, `letterSpacing`, `textAlign`, `maxLines`, `tabular`, `monospace` | `maxLines` defaults to `1`; overflowing single-line text truncates with `…` |
 | `Marquee` | Same as `Text` | Scrolls continuously when text exceeds its available width |
+| `TextInput` | `value`, `placeholder`, `multiline`, `autoFocus`, `color`, `placeholderColor`, `size`, `weight`, `font`, `monospace`, `textAlign`, `onChange(text)`, `onSubmit(text)`, `onEscape`, `onFocus`, `onBlur` | Native AppKit single-line (`NSTextField`) or multiline (`NSScrollView` + `NSTextView`) input with opt-in panel key focus, Edit shortcuts (`Cmd+C/V/X/A/Z`), IME composition, `Return` submit (single-line) / newline (multiline, or `Shift+Return`, with `Cmd+Return` submitting multiline), and `Escape` restoring the previous app |
 | `Icon` | `name`, `size`, `weight`, `color` | Renders an [SF Symbols](https://developer.apple.com/sf-symbols/) glyph; an unknown name draws nothing |
 | `Image` | `src`, `width`, `height` | Loads a remote URL or a full local path (`~/` supported). For a file beside your code, use `import.meta.dir`. Local `.gif` files play. Default size 48 × 48 |
 | `Button` | `label` or children, `icon`, `onClick`, `active`, `tint`, `size`, `diameter` | Pill button when labeled, circular icon button when icon-only |
@@ -180,7 +181,7 @@ These functions change system settings without asking for a macOS permission:
 
 A value your Mac doesn't support, such as `keyboardBrightness` on a Mac mini, is `undefined`. `keepAwake` stays on until you turn it off or QuickZsh quits.
 
-`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window. Until you grant QuickZsh full Accessibility permission (on macOS 27.3+, **All Applications**), `trusted` is `false` (under a per-app grant, only granted apps populate `windows`).
+`useWindows()` lists running apps. Each app's `windows` list has `id`, `title`, `focused`, `minimized` and `fullscreen` for every window, plus optional `cgWindowId`, `bounds` (`[x, y, width, height]` in top-left global coordinates) and `displayId` when available. Until you grant QuickZsh full Accessibility permission (on macOS 27.3+, **All Applications**), `trusted` is `false` (under a per-app grant, only granted apps populate `windows`).
 
 These functions control other apps and their windows. `windowId` is a window's `id`, and `pid` is an app's `pid`:
 
@@ -188,7 +189,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 | --- | --- |
 | `requestWindowAccess()` | Ask macOS for the Accessibility permission |
 | `controlWindow(windowId, action)` | `"focus"` (also brings back a minimized window or hidden app), `"minimize"`, `"close"`, `"fullscreen"` (enters or leaves full screen) or `"next-display"` |
-| `placeWindow(windowId, [x, y, width, height])` | Move and resize a window. The numbers go from `0` to `1`, as a share of the display without the menu bar and Dock: `[0, 0, 0.5, 1]` is the left half |
+| `placeWindow(windowId, [x, y, width, height], displayId?)` | Move and resize a window. The numbers go from `0` to `1`, as a share of the display without the menu bar and Dock: `[0, 0, 0.5, 1]` is the left half. Pass a `displayId` from `useScreen().displays[].id` to target a specific monitor |
 | `controlApp(pid, action)` | `"hide"`, `"unhide"`, `"quit"` or `"force-quit"` |
 
 ### Files and shell commands
@@ -207,7 +208,9 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 `useHotkeys({ "ctrl+alt+k": handler })` registers system-wide shortcuts while the component is mounted. Multiple mounted components can register different keys at the same time. Join `cmd`, `alt`, `ctrl` and `shift` with a character, `left`, `right`, `up`, `down`, `return`, `escape`, `space`, `tab`, `delete` or `forward-delete`. No macOS permission is needed.
 
-`useTextInput(text, onChange)` lets people type into a widget: `useTextInput(search, setSearch)`. It takes lowercase letters, digits, space and delete from the whole Mac while the component is mounted, so mount it only inside something open, such as a search popup.
+`useHotkeyErrors()` returns the currently rejected shortcuts as `{ hotkey, reason }[]` where `reason` is `"invalid"`, `"conflict"`, or `"failed"`.
+
+`useTextInput(text, onChange)` lets people type into a widget without taking window focus: `useTextInput(search, setSearch)`. It takes lowercase letters, digits, space and grapheme-safe delete from the whole Mac while the component is mounted, so mount it only inside something open, such as a search popup. For full native editing (copy/paste, cursor movement, selection, punctuation, IME, multiline), use `<TextInput>`.
 
 `usePopup()` keeps track of which popup is open: `const { open, toggle, close } = usePopup<"wifi" | "sound">()`. Give each popup `onClickOutside={() => close("wifi")}` with its own name, so clicking another button switches popups in one click.
 
@@ -219,7 +222,7 @@ These functions control other apps and their windows. `windowId` is a window's `
 
 | Export | Purpose |
 | --- | --- |
-| `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, tabs, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode, focusTab, cycleTab, focusWindow, setLayout, toggleFullscreen }`, plus `layout`, `shortcuts` and each workspace's `windows` when the window manager reports them. Optional actions safely no-op if unsupported. |
+| `useWindowManager(id?)` | Returns `{ id, name, connected, workspaces, tabs, mode, fullscreen, focusWorkspace, cycleWorkspace, setSpace, leaveMode, focusTab, cycleTab, focusWindow, moveWindowToWorkspace, setLayout, toggleFullscreen }`, plus `layout`, `shortcuts` and each workspace's `windows` when the window manager reports them. Optional actions safely no-op if unsupported. `moveWindowToWorkspace(windowId, workspaceName)` takes the `id` of a window in a workspace's `windows` and the `name` of the workspace to move it to, and leaves you on the current workspace. yabai needs 7.1.25 or later to move windows on recent macOS unless System Integrity Protection is partly disabled. |
 | `useReservedBottom(height)` | Keeps windows clear of a bottom bar. Asks the connected window manager for a gap; with none connected returns `true`, to pass as the window's `reserveSpace` |
 | `useReservedSpace({ top, bottom, left, right })` | The same for bars on any edge. Ring makes room on all four sides, yabai at the top and bottom. Returns `true` only when `bottom > 0` and no connected WM reserves space, to pass as `reserveSpace` on a bottom bar |
 | `connectWindowManager(wm, read, actions)` | Build and register a connector from three separate pieces: `wm` (`{ name, id?, binary?, pollMs?, watch? }`), `read()` returning workspaces/state, and `actions`. `id` defaults from `name` and `binary` defaults from `id`. |
@@ -307,7 +310,7 @@ Custom variables work with `var(--name, fallback)` and `getThemeVar` / `getTheme
 
 ### Supported selectors
 
-`#id`, `.class`, tag names (`surface`, `pill`, `card`, `badge`, `row`, `column`, `stack`, `box`, `text`, `marquee`, `icon`, `button`, `slider`, `segmented`, `equalizer`, `image`, `circle`, `path`, `line`), descendant chains (e.g., `#hello text`), and `:hover` / `:active` (limited to visual patch keys: `opacity`, `scale`, `rotation`, `offsetX`/`offsetY`, `background`, `borderColor`, `radius`).
+`#id`, `.class`, tag names (`surface`, `pill`, `card`, `badge`, `row`, `column`, `stack`, `box`, `text`, `marquee`, `text-input`, `icon`, `button`, `slider`, `segmented`, `equalizer`, `image`, `circle`, `path`, `line`), descendant chains (e.g., `#hello text`), and `:hover` / `:active` (limited to visual patch keys: `opacity`, `scale`, `rotation`, `offsetX`/`offsetY`, `background`, `borderColor`, `radius`).
 
 ### Supported properties
 
@@ -328,7 +331,7 @@ Note: `backdrop-filter: blur(...)` always selects the `hud` material; pass a mat
 
 ## Chainable builder API
 
-For `.ts` files without JSX: `pill`, `card`, `surface`, `overlay`, `row`, `col`, `stack`, `box`, `spacer`, `text`, `marquee`, `icon`, `btn`, `iconBtn`, `ring`, `bar`, `badge`, `circle`, `path`, `line`, `img`, `equalizer`, `slider`, and `fragment`.
+For `.ts` files without JSX: `pill`, `card`, `surface`, `overlay`, `row`, `col`, `stack`, `box`, `spacer`, `text`, `marquee`, `textInput`, `icon`, `btn`, `iconBtn`, `ring`, `bar`, `badge`, `circle`, `path`, `line`, `img`, `equalizer`, `slider`, and `fragment`.
 
 Most methods match prop names. Shorter aliases include `cls` (`className`), `bg` (`background`), `pad` (`padding`), `margin(x, y?)` (`marginX`/`marginY`), `w`/`h`/`minW`/`maxW`/`minH`/`maxH`, `rotate` (`rotation`), `onHover(start?, end?)`, and `keyed` (`key`).
 
@@ -346,8 +349,8 @@ The LaunchAgent does not inherit terminal environment variables. Pass an explici
 ## Limitations
 
 - **macOS 14+ only**; no Linux or Windows support.
-- **No keyboard focus:** Windows are non-activating panels (`canBecomeKey = false`), so key presses are not delivered to widgets, except those taken with `useHotkeys` or `useTextInput`.
-- **No scrollable containers:** `overflow: hidden` clips only; there is no scroll view.
+- **Opt-in keyboard focus:** Windows are non-activating panels (`canBecomeKey = false`) by default and only take key focus while a `<TextInput>` is actively focused; otherwise key presses are delivered only through `useHotkeys` or `useTextInput`.
+- **No scrollable containers:** `overflow: hidden` clips only; there is no general scroll view (multiline `<TextInput>` scrolls internally).
 - **Percentage `width` is window-only:** `"100%"` works on `Surface`/`Pill`/`Card` `width` props, not on child nodes or CSS `width`.
 - **Private SkyLight APIs:** Fullscreen-space visibility detection and `suppressMenuBar` depend on dynamically loaded `SkyLight.framework` symbols and degrade gracefully if macOS changes them.
 - **Ad-hoc signing resets TCC permissions:** Sign with a persistent local certificate (`QuickZsh Local Signing` or `QUICKZSH_SIGN_IDENTITY`) to keep Bluetooth and Automation approvals across rebuilds.

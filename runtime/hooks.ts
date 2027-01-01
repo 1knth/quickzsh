@@ -27,6 +27,16 @@ const FINDER = "/System/Library/CoreServices/Finder.app";
 const LETTERS = [..."abcdefghijklmnopqrstuvwxyz"];
 const DIGITS = [..."0123456789"];
 const INTERFACE_NAME = /^[a-zA-Z0-9._-]+$/;
+const GRAPHEME_SEGMENTER = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+export function deleteLastGrapheme(text: string): string {
+  if (!text) return "";
+  let lastIndex = 0;
+  for (const segment of GRAPHEME_SEGMENTER.segment(text)) {
+    lastIndex = segment.index;
+  }
+  return text.slice(0, lastIndex);
+}
 
 export function usePopup<Name extends string>() {
   const [open, setOpen] = useState<Name | null>(null);
@@ -52,7 +62,7 @@ export function useTextInput(text: string, onChange: (text: string) => void) {
   useHotkeys({
     ...Object.fromEntries(typing),
     space: () => current.current && update(`${current.current} `),
-    delete: () => update(current.current.slice(0, -1)),
+    delete: () => update(deleteLastGrapheme(current.current)),
   });
 }
 

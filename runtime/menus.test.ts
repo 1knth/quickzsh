@@ -5,7 +5,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { AppsMenu, searchApps } from "../examples/themes/gruvbox/components/menus/AppsMenu";
 import { CalendarMenu } from "../examples/themes/gruvbox/components/menus/CalendarMenu";
 import type { MenuStyle } from "../examples/themes/gruvbox/components/menus/Menu";
-import { readBatteryHealth, readBluetooth, readBusyApps, readInstalledApps } from "./hooks";
+import { deleteLastGrapheme, readBatteryHealth, readBluetooth, readBusyApps, readInstalledApps } from "./hooks";
 import { handleMessage, render, Surface, unmount, useHotkeys, useState, useTextInput, type RuntimeMessage, type UINode } from "./index";
 import { jsx, type ComponentFn } from "./jsx-runtime";
 
@@ -223,4 +223,46 @@ test("closing an overlay restores underlying useHotkeys handlers", async () => {
   await flush();
   await press("escape");
   expect([baseHits, overlayHits]).toEqual([2, 1]);
+});
+
+test("useTextInput delete removes whole grapheme clusters cleanly", async () => {
+  expect(deleteLastGrapheme("")).toBe("");
+  expect(deleteLastGrapheme("a")).toBe("");
+  expect(deleteLastGrapheme("abc")).toBe("ab");
+  expect(deleteLastGrapheme("a🐈")).toBe("a");
+  expect(deleteLastGrapheme("hi👨‍👩‍👧‍👦")).toBe("hi");
+  expect(deleteLastGrapheme("👨‍👩‍👧‍👦")).toBe("");
+  expect(deleteLastGrapheme("cafe\u0301")).toBe("caf");
+  expect(deleteLastGrapheme("e\u0301")).toBe("");
+  expect(deleteLastGrapheme("go🇺🇸")).toBe("go");
+  expect(deleteLastGrapheme("ok👍🏽")).toBe("ok");
+
+  let latest = "";
+  let setExternal!: (next: string) => void;
+  function Input() {
+    const [text, setText] = useState("a🐈");
+    latest = text;
+    setExternal = setText;
+    useTextInput(text, setText);
+    return jsx(Surface, { id: "grapheme-input" });
+  }
+  render(jsx(Input, {}), () => {});
+  await flush();
+  await press("delete");
+  expect(latest).toBe("a");
+
+  setExternal("x👨‍👩‍👧‍👦");
+  await flush();
+  await press("delete");
+  expect(latest).toBe("x");
+
+  setExternal("be\u0301");
+  await flush();
+  await press("delete");
+  expect(latest).toBe("b");
+
+  setExternal("");
+  await flush();
+  await press("delete");
+  expect(latest).toBe("");
 });

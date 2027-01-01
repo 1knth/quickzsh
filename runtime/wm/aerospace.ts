@@ -119,6 +119,8 @@ export function createAeroSpaceConnector(options: AeroSpaceConnectorOptions = {}
         run(binary, "workspace", "--wrap-around", direction),
       ),
     focusWindow: (id: number) => run(binary, "focus", "--window-id", String(id)),
+    moveWindowToWorkspace: (windowId: number, workspaceName: string) =>
+      run(binary, "move-node-to-workspace", "--window-id", String(windowId), workspaceName),
     setLayout: (layout: WindowLayout) => run(binary, "layout", LAYOUT_COMMANDS[layout]),
     toggleFullscreen: () => run(binary, "fullscreen"),
     leaveMode: () => run(binary, "mode", "main"),
