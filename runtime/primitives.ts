@@ -60,6 +60,24 @@ export interface TextProps extends Omit<BoxProps, "children"> {
   children?: TextContent;
 }
 
+export interface TextInputProps extends Omit<BoxProps, "children"> {
+  value?: string;
+  placeholder?: string;
+  multiline?: boolean;
+  autoFocus?: boolean;
+  color?: Color;
+  placeholderColor?: Color;
+  size?: number;
+  weight?: FontWeight;
+  font?: string;
+  monospace?: boolean;
+  onChange?: (text: string) => void;
+  onSubmit?: (text: string) => void;
+  onEscape?: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+}
+
 export interface IconProps extends Omit<BoxProps, "children"> {
   name: string;
   size?: number;
@@ -368,6 +386,7 @@ export const Stack = primitive<BoxProps>("stack");
 export const Spacer = primitive<Omit<BoxProps, "children">>("spacer");
 export const Text = textPrimitive("text");
 export const Marquee = textPrimitive("marquee");
+export const TextInput = primitive<TextInputProps>("text-input");
 export const Icon = primitive<IconProps>("icon");
 export const Segmented = primitive<SegmentedProps>("segmented");
 export const Slider = primitive<SliderProps>("slider");

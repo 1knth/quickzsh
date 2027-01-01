@@ -31,8 +31,12 @@ import {
   Shell,
   Slider,
   Surface,
+  surface,
   Text,
   text,
+  TextInput,
+  textInput,
+  placeWindow,
   unmount,
   useAppearance,
   useAudio,
@@ -45,12 +49,15 @@ import {
   useEffect,
   useFile,
   useFrontApp,
+  useHotkeyErrors,
+  useHotkeys,
   useMemo,
   useNetwork,
   useRef,
   useScreen,
   useState,
   useSystemStats,
+  useWindows,
   Widgets,
   type RuntimeMessage,
   type UINode,
@@ -1218,5 +1225,276 @@ describe("serialization", () => {
     } finally {
       setStylesheet("");
     }
+  });
+
+  test("TextInput serializes props and dispatches text events without breaking numeric events", async () => {
+    const events: Array<[string, unknown]> = [];
+    function Form() {
+      const [query, setQuery] = useState("hello");
+      const [sliderVal, setSliderVal] = useState(0.5);
+      return jsx(Surface, {
+        id: "form",
+        children: jsxs(Column, {
+          color: "#eeeeee",
+          font: "Menlo",
+          children: [
+            jsx(TextInput, {
+              value: query,
+              placeholder: "Search…",
+              placeholderColor: "#777777",
+              multiline: true,
+              autoFocus: true,
+              size: 14,
+              weight: "medium",
+              monospace: true,
+              onChange: (next) => {
+                events.push(["change", next]);
+                setQuery(next);
+              },
+              onSubmit: (next) => events.push(["submit", next]),
+              onEscape: () => events.push(["escape", undefined]),
+              onFocus: () => events.push(["focus", undefined]),
+              onBlur: () => events.push(["blur", undefined]),
+            }),
+            jsx(Slider, {
+              value: sliderVal,
+              onChange: (next) => {
+                events.push(["slider", next]);
+                setSliderVal(next);
+              },
+            }),
+          ],
+        }),
+      });
+    }
+
+    const tree = renderTree(jsx(Form, {}));
+    const [inputNode, sliderNode] = tree.surfaces[0]!.root!.children!;
+    expect(inputNode).toMatchObject({
+      type: "text-input",
+      value: "hello",
+      placeholder: "Search…",
+      placeholderColor: "#777777",
+      multiline: true,
+      autoFocus: true,
+      color: "#eeeeee",
+      font: "Menlo",
+      size: 14,
+      weight: "medium",
+      monospace: true,
+    });
+    expect(typeof inputNode!.onChange).toBe("string");
+    expect(typeof inputNode!.onSubmit).toBe("string");
+    expect(typeof inputNode!.onEscape).toBe("string");
+    expect(typeof inputNode!.onFocus).toBe("string");
+    expect(typeof inputNode!.onBlur).toBe("string");
+
+    await handleMessage({ type: "event", surfaceId: "form", handlerId: inputNode!.onFocus });
+    await handleMessage({ type: "event", surfaceId: "form", handlerId: inputNode!.onChange, text: "hello world" });
+    await handleMessage({ type: "event", surfaceId: "form", handlerId: inputNode!.onChange, text: "" });
+    await handleMessage({ type: "event", surfaceId: "form", handlerId: inputNode!.onSubmit, text: "final" });
+    await handleMessage({ type: "event", surfaceId: "form", handlerId: inputNode!.onBlur });
+    await handleMessage({ type: "event", surfaceId: "form", handlerId: inputNode!.onEscape });
+    await handleMessage({ type: "event", surfaceId: "form", handlerId: sliderNode!.onChange, value: 0.75 });
+    await flush();
+
+    expect(events).toEqual([
+      ["focus", undefined],
+      ["change", "hello world"],
+      ["change", ""],
+      ["submit", "final"],
+      ["blur", undefined],
+      ["escape", undefined],
+      ["slider", 0.75],
+    ]);
+
+    const built = renderTree(surface(textInput("abc")).id("built"));
+    expect(built.surfaces[0]!.root).toMatchObject({ type: "text-input", value: "abc" });
+  });
+
+  test("numeric Surface screen, placeWindow displayId, and WindowSnapshot metadata serialize cleanly", async () => {
+    const messages: RuntimeMessage[] = [];
+    setStylesheet("#css-mon { screen: 4242; }");
+    try {
+      function App() {
+        const windows = useWindows();
+        const first = windows.apps[0]?.windows[0];
+        return jsxs(Box, {
+          children: [
+            jsx(Surface, {
+              id: "mon-a",
+              screen: 69733248,
+              children: jsx(Text, {
+                children: first
+                  ? `${first.id}:${first.cgWindowId}:${first.displayId}:${first.bounds?.join(",")}`
+                  : "none",
+              }),
+            }),
+            surface(text("b")).id("mon-b").screen(99),
+            jsx(Surface, { id: "css-mon", children: jsx(Text, { children: "c" }) }),
+          ],
+        });
+      }
+
+      render(jsx(App, {}), (m) => messages.push(m));
+      const initial = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+      expect(initial.surfaces[0]!.surface!.screen).toBe(69733248);
+      expect(initial.surfaces[1]!.surface!.screen).toBe(99);
+      expect(initial.surfaces[2]!.surface!.screen).toBe(4242);
+
+      await handleMessage({
+        type: "system",
+        topic: "windows",
+        data: {
+          windows: {
+            trusted: true,
+            apps: [
+              {
+                pid: 123,
+                name: "Safari",
+                path: "/Applications/Safari.app",
+                active: true,
+                hidden: false,
+                windows: [
+                  {
+                    id: 7,
+                    cgWindowId: 4091,
+                    title: "Docs",
+                    focused: true,
+                    minimized: false,
+                    fullscreen: false,
+                    bounds: [100, 50, 1200, 800],
+                    displayId: 69733248,
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      });
+      await flush();
+
+      const updated = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+      expect(updated.surfaces[0]!.root!.text).toBe("7:4091:69733248:100,50,1200,800");
+
+      placeWindow(7, [0, 0, 0.5, 1]);
+      placeWindow(7, [0.5, 0, 0.5, 1], 69733248);
+      const windowMsgs = messages.filter((m) => m.type === "window");
+      expect(windowMsgs).toEqual([
+        { type: "window", action: "place", windowId: 7, frame: [0, 0, 0.5, 1] },
+        { type: "window", action: "place", windowId: 7, frame: [0.5, 0, 0.5, 1], displayId: 69733248 },
+      ]);
+    } finally {
+      setStylesheet("");
+    }
+  });
+
+  test("useHotkeyErrors reflects host shortcut errors and clears on recovery or unmount", async () => {
+    const messages: RuntimeMessage[] = [];
+    function HotkeyStatus() {
+      const errors = useHotkeyErrors();
+      return jsx(Surface, {
+        id: "hk",
+        children: jsx(Text, { children: errors.map((e) => `${e.hotkey}:${e.reason}`).join(",") || "ok" }),
+      });
+    }
+
+    render(jsx(HotkeyStatus, {}), (m) => messages.push(m));
+    expect((messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>).surfaces[0]!.root!.text).toBe("ok");
+
+    await handleMessage({
+      type: "hotkeyErrors",
+      hotkeyErrors: [
+        { hotkey: "bad+key", reason: "invalid" },
+        { hotkey: "cmd+space", reason: "conflict" },
+      ],
+    });
+    await flush();
+    expect((messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>).surfaces[0]!.root!.text).toBe(
+      "bad+key:invalid,cmd+space:conflict",
+    );
+
+    await handleMessage({ type: "hotkeyErrors", hotkeyErrors: [] });
+    await flush();
+    expect((messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>).surfaces[0]!.root!.text).toBe("ok");
+  });
+
+  test("eventSeq emits eventAck on commits/patches and standalone ack when controlled updates have no diff", async () => {
+    const prevPatchEnv = process.env.QUICKZSH_PATCH;
+    process.env.QUICKZSH_PATCH = "1";
+    try {
+      const messages: RuntimeMessage[] = [];
+      function SearchBox() {
+        const [query, setQuery] = useState("");
+        return jsx(Surface, {
+          id: "search",
+          children: jsx(TextInput, {
+            value: query,
+            onChange: (next) => setQuery(next.slice(0, 3)),
+            onSubmit: () => setQuery(""),
+          }),
+        });
+      }
+
+      render(jsx(SearchBox, {}), (m) => messages.push(m));
+      const initial = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+      const input = initial.surfaces[0]!.root!;
+
+      void handleMessage({ type: "event", surfaceId: "search", handlerId: input.onChange, text: "a", eventSeq: 1 });
+      void handleMessage({ type: "event", surfaceId: "search", handlerId: input.onSubmit, text: "a", eventSeq: 2 });
+      await flush();
+      expect(messages.at(-1)).toEqual({ type: "ack", eventAck: 2 });
+
+      await handleMessage({ type: "event", surfaceId: "search", handlerId: input.onChange, text: "abc", eventSeq: 3 });
+      await flush();
+      const patchMsg = messages.at(-1) as Extract<RuntimeMessage, { type: "patch" }>;
+      expect(patchMsg.type).toBe("patch");
+      expect(patchMsg.eventAck).toBe(3);
+
+      await handleMessage({ type: "event", surfaceId: "search", handlerId: input.onChange, text: "abcd", eventSeq: 4 });
+      await flush();
+      expect(messages.at(-1)).toEqual({ type: "ack", eventAck: 4 });
+    } finally {
+      if (prevPatchEnv === undefined) delete process.env.QUICKZSH_PATCH;
+      else process.env.QUICKZSH_PATCH = prevPatchEnv;
+    }
+  });
+
+  test("useHotkeys sends empty-string hotkeys instead of skipping them as unchanged", async () => {
+    const messages: RuntimeMessage[] = [];
+    function BadShortcut() {
+      useHotkeys({ "": () => {} });
+      return jsx(Surface, { id: "bad", children: jsx(Text, { children: "x" }) });
+    }
+
+    render(jsx(BadShortcut, {}), (m) => messages.push(m));
+    expect(messages.filter((m) => m.type === "hotkeys")).toEqual([{ type: "hotkeys", hotkeys: [""] }]);
+
+    unmount();
+    expect(messages.filter((m) => m.type === "hotkeys")).toEqual([
+      { type: "hotkeys", hotkeys: [""] },
+      { type: "hotkeys", hotkeys: [] },
+    ]);
+  });
+
+  test("eventSeq received while unmounted during in-process entry reload is acknowledged on next render", async () => {
+    const messages: RuntimeMessage[] = [];
+    render(jsx(Surface, { id: "reload", children: jsx(TextInput, { value: "" }) }), (m) => messages.push(m));
+
+    unmount(true);
+    await handleMessage({ type: "event", surfaceId: "reload", handlerId: "stale:onChange", text: "x", eventSeq: 9 });
+    await flush();
+
+    render(jsx(Surface, { id: "reload", children: jsx(TextInput, { value: "" }) }), (m) => messages.push(m));
+    const commitAfterReload = messages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(commitAfterReload.eventAck).toBe(9);
+
+    unmount();
+    await handleMessage({ type: "event", surfaceId: "reload", handlerId: "stale:onChange", text: "y", eventSeq: 10 });
+    unmount();
+    const freshMessages: RuntimeMessage[] = [];
+    render(jsx(Surface, { id: "reload", children: jsx(TextInput, { value: "" }) }), (m) => freshMessages.push(m));
+    const cleanCommit = freshMessages.findLast((m) => m.type === "commit") as Extract<RuntimeMessage, { type: "commit" }>;
+    expect(cleanCommit.eventAck).toBeUndefined();
   });
 });

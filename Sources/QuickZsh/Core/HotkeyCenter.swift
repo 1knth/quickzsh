@@ -1,6 +1,19 @@
 import Carbon.HIToolbox
 
+struct HotkeyError: Codable, Equatable {
+    enum Reason: String, Codable, Equatable, Error {
+        case invalid
+        case conflict
+        case failed
+    }
+
+    let hotkey: String
+    let reason: Reason
+}
+
 final class HotkeyCenter {
+    typealias Registrar = (_ keyCode: UInt32, _ modifiers: UInt32, _ id: EventHotKeyID) -> Result<EventHotKeyRef?, HotkeyError.Reason>
+
     var onPress: ((String) -> Void)?
 
     private static let signature: OSType = 0x515A_5348
@@ -13,16 +26,31 @@ final class HotkeyCenter {
 
     private struct Registration {
         let id: UInt32
-        let ref: EventHotKeyRef
+        let ref: EventHotKeyRef?
     }
 
+    private let registerHotKey: Registrar
+    private let unregisterHotKey: (EventHotKeyRef) -> Void
+    private let shouldInstallHandler: Bool
     private var registrations: [String: Registration] = [:]
     private var nextID: UInt32 = 1
     private var eventHandler: EventHandlerRef?
 
+    init(
+        registerHotKey: Registrar? = nil,
+        unregisterHotKey: ((EventHotKeyRef) -> Void)? = nil,
+        installHandler: Bool = true
+    ) {
+        self.registerHotKey = registerHotKey ?? Self.carbonRegister
+        self.unregisterHotKey = unregisterHotKey ?? { UnregisterEventHotKey($0) }
+        self.shouldInstallHandler = installHandler
+    }
+
     deinit {
         for registration in registrations.values {
-            UnregisterEventHotKey(registration.ref)
+            if let ref = registration.ref {
+                unregisterHotKey(ref)
+            }
         }
         registrations.removeAll()
         if let eventHandler {
@@ -30,30 +58,62 @@ final class HotkeyCenter {
         }
     }
 
-    func update(_ hotkeys: Set<String>) -> [String] {
-        installEventHandler()
+    func update(_ hotkeys: Set<String>) -> [HotkeyError] {
+        if shouldInstallHandler {
+            installEventHandler()
+        }
         for (hotkey, registration) in registrations where !hotkeys.contains(hotkey) {
-            UnregisterEventHotKey(registration.ref)
+            if let ref = registration.ref {
+                unregisterHotKey(ref)
+            }
             registrations[hotkey] = nil
         }
-        return hotkeys.filter { registrations[$0] == nil && !register($0) }
+        var errors: [HotkeyError] = []
+        for hotkey in hotkeys.sorted() where registrations[hotkey] == nil {
+            if let error = register(hotkey) {
+                errors.append(error)
+            }
+        }
+        return errors
     }
 
-    private func register(_ hotkey: String) -> Bool {
-        let parts = hotkey.lowercased().split(separator: "+").map(String.init)
-        guard let key = parts.last, let keyCode = Self.keyCode(for: key) else { return false }
+    static func parse(_ hotkey: String) -> (keyCode: Int, modifiers: Int)? {
+        let parts = hotkey.lowercased().split(separator: "+", omittingEmptySubsequences: false).map(String.init)
+        guard let key = parts.last, !key.isEmpty, let keyCode = keyCode(for: key) else { return nil }
         var modifierFlags = 0
         for name in parts.dropLast() {
-            guard let flag = Self.modifiers[name] else { return false }
+            guard let flag = modifiers[name] else { return nil }
             modifierFlags |= flag
         }
+        return (keyCode, modifierFlags)
+    }
+
+    static func classifyStatus(_ status: OSStatus) -> HotkeyError.Reason {
+        status == OSStatus(eventHotKeyExistsErr) ? .conflict : .failed
+    }
+
+    private static func carbonRegister(keyCode: UInt32, modifiers: UInt32, id: EventHotKeyID) -> Result<EventHotKeyRef?, HotkeyError.Reason> {
         var ref: EventHotKeyRef?
+        let status = RegisterEventHotKey(keyCode, modifiers, id, GetApplicationEventTarget(), 0, &ref)
+        guard status == noErr, let ref else {
+            return .failure(classifyStatus(status))
+        }
+        return .success(ref)
+    }
+
+    private func register(_ hotkey: String) -> HotkeyError? {
+        guard let parsed = Self.parse(hotkey) else {
+            return HotkeyError(hotkey: hotkey, reason: .invalid)
+        }
         let id = EventHotKeyID(signature: Self.signature, id: nextID)
-        let status = RegisterEventHotKey(UInt32(keyCode), UInt32(modifierFlags), id, GetApplicationEventTarget(), 0, &ref)
-        guard status == noErr, let ref else { return false }
-        registrations[hotkey] = Registration(id: nextID, ref: ref)
-        nextID += 1
-        return true
+        switch registerHotKey(UInt32(parsed.keyCode), UInt32(parsed.modifiers), id) {
+        case .success(let ref):
+            registrations[hotkey] = Registration(id: nextID, ref: ref)
+            nextID += 1
+            return nil
+        case .failure(let reason):
+            return HotkeyError(hotkey: hotkey, reason: reason)
+        }
     }
 
     private func installEventHandler() {

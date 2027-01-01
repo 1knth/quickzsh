@@ -287,4 +287,60 @@ struct WindowMonitorTests {
         )
         #expect(legacy == WindowMonitor.AccessState(fullAccess: true, anyAccess: true))
     }
+
+    @Test func desktopLayoutResolvesDisplayIDAndTargetedPlacementFrame() throws {
+        let layout = WindowMonitor.DesktopLayout(
+            displayIDs: [10, 20],
+            displayFrames: [
+                CGRect(x: 0, y: 0, width: 1440, height: 900),
+                CGRect(x: 1440, y: -180, width: 1920, height: 1080),
+            ],
+            usableAreas: [
+                CGRect(x: 0, y: 25, width: 1440, height: 835),
+                CGRect(x: 1440, y: -155, width: 1920, height: 1055),
+            ],
+            displayBottoms: [900, 900],
+            reservedBottoms: [40, 0]
+        )
+
+        #expect(layout.displayID(containing: CGRect(x: 100, y: 100, width: 500, height: 400)) == 10)
+        #expect(layout.displayID(containing: CGRect(x: 1600, y: 0, width: 800, height: 600)) == 20)
+        #expect(layout.displayID(containing: CGRect(x: 1400, y: 0, width: 1000, height: 600)) == 20)
+        #expect(layout.displayID(containing: CGRect(x: 3200, y: 0, width: 400, height: 400)) == 20)
+
+        let placedOnSecondary = layout.placementFrame(
+            fractions: [0, 0, 0.5, 1],
+            targetDisplayID: 20,
+            currentFrame: nil
+        )
+        #expect(placedOnSecondary == CGRect(x: 1440, y: -155, width: 960, height: 1055))
+
+        let placedOnMissing = layout.placementFrame(
+            fractions: [0, 0, 0.5, 1],
+            targetDisplayID: 999,
+            currentFrame: CGRect(x: 100, y: 100, width: 400, height: 300)
+        )
+        #expect(placedOnMissing == nil)
+
+        let placedOnCurrent = layout.placementFrame(
+            fractions: [0.5, 0, 0.5, 1],
+            targetDisplayID: nil,
+            currentFrame: CGRect(x: 100, y: 100, width: 400, height: 300)
+        )
+        #expect(placedOnCurrent == CGRect(x: 720, y: 25, width: 720, height: 835))
+
+        let snapshot = WindowSnapshot(
+            id: 3,
+            cgWindowId: 4091,
+            title: "Editor",
+            focused: true,
+            minimized: false,
+            fullscreen: false,
+            bounds: [100, 50, 1200, 800],
+            displayId: 10
+        )
+        let encoded = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(WindowSnapshot.self, from: encoded)
+        #expect(decoded == snapshot)
+    }
 }

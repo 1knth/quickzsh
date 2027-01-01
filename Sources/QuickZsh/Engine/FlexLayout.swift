@@ -40,6 +40,22 @@ enum FlexLayout {
             } else {
                 base = singleLine
             }
+        case .textInput:
+            let font = IslandFont.make(
+                size: CGFloat(node.size ?? 13),
+                weight: IslandFont.weight(node.weight),
+                tabular: node.tabular ?? false,
+                monospace: node.monospace ?? false,
+                family: node.font
+            )
+            let lineHeight = ceil(font.ascender - font.descender + max(font.leading, 2))
+            let insets = paddingInsets(for: node)
+            let defaultWidth: CGFloat = node.multiline == true ? 200 : 160
+            let defaultHeight: CGFloat = node.multiline == true ? max(lineHeight * 3, 60) : max(lineHeight, 18)
+            base = CGSize(
+                width: defaultWidth + insets.left + insets.right,
+                height: defaultHeight + insets.top + insets.bottom
+            )
         case .button:
             if let label = node.label, !label.isEmpty {
                 let fontSize = CGFloat(node.size ?? 11.5)
@@ -322,7 +338,7 @@ enum FlexLayout {
     }
 
     @inline(__always)
-    private static func paddingInsets(for node: UINode) -> (top: CGFloat, right: CGFloat, bottom: CGFloat, left: CGFloat) {
+    static func paddingInsets(for node: UINode) -> (top: CGFloat, right: CGFloat, bottom: CGFloat, left: CGFloat) {
         let pad = CGFloat(node.padding ?? 0)
         let px = CGFloat(node.paddingX ?? Double(pad))
         let py = CGFloat(node.paddingY ?? Double(pad))

@@ -19,6 +19,7 @@ import {
   Stack,
   Surface,
   Text,
+  TextInput,
   type AtPosition,
   type VisualPatchInput,
 } from "./primitives";
@@ -285,7 +286,7 @@ export class NodeBuilder implements VNode {
     return this.with({ onClickOutside: handler });
   }
 
-  screen(target: ScreenTarget): NodeBuilder {
+  screen(target: ScreenTarget | number): NodeBuilder {
     return this.with({ screen: target });
   }
 
@@ -413,6 +414,8 @@ export const box = (...children: Child[]) => make(Box, { children });
 export const spacer = () => make(Spacer, {});
 export const text = (...content: (string | number)[]) => make(Text, { children: content.join("") });
 export const marquee = (...content: (string | number)[]) => make(Marquee, { children: content.join("") });
+export const textInput = (value = "", onChange?: (text: string) => void) =>
+  make(TextInput, onChange ? { value, onChange } : { value });
 export const icon = (name: string) => make(Icon, { name });
 export const btn = (label: string, onClick?: () => void) => make(Button, { label, onClick });
 export const iconBtn = (symbol: string, onClick?: () => void) => make(Button, { icon: symbol, onClick });
