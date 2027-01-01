@@ -44,6 +44,7 @@ export interface WindowManagerActions {
   focusTab(id: number): void;
   cycleTab(deltaY: number): void;
   focusWindow(id: number): void;
+  moveWindowToWorkspace(windowId: number, workspaceName: string): void;
   setLayout(layout: WindowLayout): void;
   toggleFullscreen(): void;
 }
@@ -67,6 +68,7 @@ export interface WindowManagerConnector {
   focusTab?(id: number): void;
   cycleTab?(deltaY: number): void;
   focusWindow?(id: number): void;
+  moveWindowToWorkspace?(windowId: number, workspaceName: string): void;
   setLayout?(layout: WindowLayout): void;
   toggleFullscreen?(): void;
   refresh?(): void;

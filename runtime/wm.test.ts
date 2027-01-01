@@ -177,6 +177,11 @@ describe("window manager connectors", () => {
     expect(() => latestActions?.cycleWorkspace(1)).not.toThrow();
     expect(() => latestActions?.setSpace(10, 20)).not.toThrow();
     expect(() => latestActions?.leaveMode()).not.toThrow();
+    expect(() => latestActions?.moveWindowToWorkspace(1, "code")).not.toThrow();
+    const moved: [number, string][] = [];
+    custom.connector.moveWindowToWorkspace = (windowId, workspaceName) => moved.push([windowId, workspaceName]);
+    latestActions?.moveWindowToWorkspace(1, "code");
+    expect(moved).toEqual([[1, "code"]]);
 
     custom.push({
       connected: true,
@@ -236,8 +241,18 @@ describe("window manager connectors", () => {
           const workspaces = [
             ...on("Dell", ["2:10", "2:2", "2:1:mail", "agent-docs"]),
             ...on("Built-in", ["5", "agent-ringtest", "1", "2", "3:4", "3:code", "agent"]),
+            ...on("Side", ["7"]),
           ];
           socket.write(encodeFrame(GET_WORKSPACES, workspaces));
+          const tree = {
+            type: "root",
+            nodes: [
+              { type: "workspace", name: "1", nodes: [{ id: 21, type: "con", window: 1 }] },
+              { type: "workspace", name: "2:2", nodes: [{ id: 22, type: "con", window: 2 }] },
+              { type: "workspace", name: "7", nodes: [{ id: 23, type: "con", window: 3 }] },
+            ],
+          };
+          socket.write(encodeFrame(GET_TREE, tree));
         },
         data(_socket, chunk) {
           let buf = Buffer.from(chunk);
@@ -256,13 +271,14 @@ describe("window manager connectors", () => {
     const unsubscribe = connector.subscribe(() => {});
     try {
       const deadline = Date.now() + 1000;
-      while (Date.now() < deadline && connector.getState().workspaces.length === 0) await Bun.sleep(10);
+      while (Date.now() < deadline && !connector.getState().workspaces.some((workspace) => workspace.windows)) await Bun.sleep(10);
       expect(connector.getState().workspaces.map(({ name, label, output, agent }) => [name, label, output, Boolean(agent)])).toEqual([
         ["1", "1", "Built-in", false],
         ["2", "2", "Built-in", false],
         ["3:code", "3", "Built-in", false],
         ["5", "5", "Built-in", false],
         ["3:4", "3:4", "Built-in", false],
+        ["7", "7", "Side", false],
         ["2:1:mail", "2:1", "Dell", false],
         ["2:2", "2:2", "Dell", false],
         ["2:10", "2:10", "Dell", false],
@@ -278,6 +294,23 @@ describe("window manager connectors", () => {
       expect(commands).toContain('focus output "Built-in", workspace --no-auto-back-and-forth "1"');
       expect(commands).toContain('focus output "Dell", workspace --no-auto-back-and-forth "2:1:mail"');
       expect(commands).toContain('workspace --no-auto-back-and-forth "agent-ringtest"');
+
+      commands.length = 0;
+      connector.moveWindowToWorkspace?.(21, "2:2");
+      connector.moveWindowToWorkspace?.(22, "3:code");
+      connector.moveWindowToWorkspace?.(22, "4");
+      connector.moveWindowToWorkspace?.(22, "3:4");
+      connector.moveWindowToWorkspace?.(23, "1");
+      connector.moveWindowToWorkspace?.(22, 'dev "1" \\');
+      await Bun.sleep(20);
+      expect(commands).toEqual([
+        '[con_id=21] move --no-auto-back-and-forth container to workspace "2:2"',
+        '[con_id=22] move container to output 1, move --no-auto-back-and-forth container to workspace "3:code"',
+        '[con_id=22] move container to output 1, move --no-auto-back-and-forth container to workspace "4"',
+        '[con_id=22] move --no-auto-back-and-forth container to workspace "3:4"',
+        '[con_id=23] move --no-auto-back-and-forth container to workspace "1"',
+        '[con_id=22] move --no-auto-back-and-forth container to workspace "dev \\"1\\" \\\\"',
+      ]);
     } finally {
       unsubscribe();
       server.stop(true);
@@ -414,6 +447,7 @@ describe("window manager connectors", () => {
       connector.toggleFullscreen?.();
       connector.cycleWorkspace?.(-1);
       connector.focusTab?.(11);
+      connector.moveWindowToWorkspace?.(11, "1:code");
       connector.leaveMode?.();
       await Bun.sleep(20);
 
@@ -423,6 +457,7 @@ describe("window manager connectors", () => {
       expect(commands).toContain("workspace next_on_output");
       expect(commands).toContain('mode "default"');
       expect(commands).toContain("[con_id=11] focus");
+      expect(commands).toContain('[con_id=11] move --no-auto-back-and-forth container to workspace "1:code"');
       expect(commands).toContain("layout splith");
       expect(commands).toContain("fullscreen toggle");
 
@@ -814,6 +849,7 @@ esac
       connector.focusWorkspace("2");
       connector.cycleWorkspace?.(-1);
       connector.focusWindow?.(102);
+      connector.moveWindowToWorkspace?.(101, "2");
       connector.setLayout?.("tabbed");
       connector.toggleFullscreen?.();
       connector.leaveMode?.();
@@ -824,6 +860,7 @@ esac
       expect(commands).toContain("workspace 2");
       expect(commands).toContain("workspace --no-stdin --wrap-around next");
       expect(commands).toContain("focus --window-id 102");
+      expect(commands).toContain("move-node-to-workspace --window-id 101 2");
       expect(commands).toContain("layout h_accordion");
       expect(commands).toContain("fullscreen");
       expect(commands).toContain("mode main");
@@ -913,6 +950,7 @@ echo "$*" >> "${logFile}"
       connector.focusWorkspace("1:code");
       connector.cycleWorkspace?.(1);
       connector.focusWindow?.(11);
+      connector.moveWindowToWorkspace?.(12, "1:code");
       connector.setLayout?.("columns");
       connector.toggleFullscreen?.();
       await Bun.sleep(100);
@@ -927,6 +965,7 @@ echo "$*" >> "${logFile}"
       expect(commands).toContain("-m space --focus 1");
       expect(commands).toContain("-m space --focus prev");
       expect(commands).toContain("-m window --focus 11");
+      expect(commands).toContain("-m window 12 --space 1");
       expect(commands).toContain("-m space --layout bsp");
       expect(commands).toContain("-m window --toggle zoom-fullscreen");
     } finally {
